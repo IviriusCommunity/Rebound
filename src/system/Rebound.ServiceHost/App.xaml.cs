@@ -1,14 +1,28 @@
 ﻿// Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
+using CommunityToolkit.WinUI.Helpers;
+
+using DesktopFlyouts;
+
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Win32;
+
 using Rebound.Core;
 using Rebound.Core.UI;
 using Rebound.Forge.Engines;
 using Rebound.ServiceHost.Modules;
+using Rebound.ServiceHost.Modules.Menus;
+using Rebound.ServiceHost.Views;
+
 using System;
+using System.Globalization;
 using System.IO;
+
+using Windows.UI.ViewManagement;
+
 using WinUIEx;
 
 namespace Rebound.ServiceHost;
@@ -21,7 +35,13 @@ public partial class App : Application
 
     private static LauncherModule LauncherModule { get; } = new();
 
-    public App() => InitializeComponent();
+    private static MenusModule MenusModule { get; } = new(DispatcherQueue.GetForCurrentThread());
+
+    public App()
+    {
+        InitializeComponent();
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+    }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -40,54 +60,68 @@ public partial class App : Application
         SingleInstanceAppService.Launch();
     }
 
+    public static SystemTrayIcon? TrayIcon { get; set; }
+
+    internal static SystemTrayMenuFlyout? TrayMenuFlyout { get; set; }
+
+    private readonly UISettings _uiSettings = new();
+
+    private DispatcherQueue _dispatcherQueue;
+    private static readonly RegistryKey PersonalizeKey =
+        Registry.CurrentUser.OpenSubKey(
+            @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")!;
+
+    private static bool IsShellDark
+    {
+        get
+        {
+            object? value = PersonalizeKey?.GetValue("SystemUsesLightTheme");
+
+            return value is null || Convert.ToInt32(value, CultureInfo.CurrentCulture) == 0;
+        }
+    }
+
     private async void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
     {
         if (e.IsFirstLaunch)
         {
-            var mainWindow = new WindowEx()
-            {
-                Title = "Rebound",
-                IsVisibleInTray = true,
-            };
-            mainWindow.AppWindow.IsShownInSwitchers = false;
-            mainWindow.MoveAndResize(0, 0, 0, 0);
-            mainWindow.Minimize();
-            mainWindow.ToggleWindowStyle(false, WindowStyle.Visible);
-            mainWindow.ToggleExtendedWindowStyle(true, ExtendedWindowStyle.ToolWindow);
-            mainWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Rebound.ico"));
-            mainWindow.Show();
-            WindowManager.Get(mainWindow).TrayIconSelected += App_TrayIconSelected;
-            WindowManager.Get(mainWindow).TrayIconContextMenu += App_TrayIconContextMenu;
+            _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+
+            TrayMenuFlyout = new();
+
+            TrayIcon = new SystemTrayIcon(
+                iconPath: Path.Combine(AppContext.BaseDirectory, "Assets", $"Rebound{(IsShellDark ? "Dark" : string.Empty)}.ico"),
+                tooltip: "Rebound - Running",
+                id: new Guid("e6e816a0-71ef-425f-bbe1-a20fc7abbef5"));
+
+            TrayIcon.RightClicked += TrayIcon_RightClicked;
+            TrayIcon.Show();
+
+            _uiSettings.ColorValuesChanged += OnColorValuesChanged;
 
             DlLInjectionModule.Start();
             LauncherModule.Start();
+
+            // Unstable
+            //MenusModule.Start();
         }
     }
 
-    private void App_TrayIconSelected(WindowManager sender, TrayIconEventArgs args) => args.Handled = true;
-
-    private void App_TrayIconContextMenu(WindowManager sender, TrayIconEventArgs args)
+    private void OnColorValuesChanged(UISettings sender, object args)
     {
-        var flyout = new MenuFlyout();
-
-        var openItem = new MenuFlyoutItem
+        _dispatcherQueue.TryEnqueue(() =>
         {
-            Text = "Open Rebound Hub",
-            Icon = new FontIcon { Glyph = "\uE80F" }
-        };
-        openItem.Click += (_, _) => ApplicationLaunchEngine.LaunchApp("Rebound.Hub_rcz2tbwv5qzb8");
-        flyout.Items.Add(openItem);
+            TrayIcon?.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", $"Rebound{(IsShellDark ? "Dark" : string.Empty)}.ico"));
+        });
+    }
 
-        flyout.Items.Add(new MenuFlyoutSeparator());
-
-        var exitItem = new MenuFlyoutItem
-        {
-            Text = "Exit Rebound",
-            Icon = new FontIcon { Glyph = "\uE711" }
-        };
-        exitItem.Click += (_, _) => Exit();
-        flyout.Items.Add(exitItem);
-
-        args.Flyout = flyout;
+    private void TrayIcon_RightClicked(object? sender, MouseEventReceivedEventArgs e)
+    {
+        if (sender is SystemTrayIcon trayIcon && trayIcon.TryGetBounds(out var bounds))
+            TrayMenuFlyout?.Show(new()
+            {
+                X = bounds.X + bounds.Width / 2,
+                Y = bounds.Y
+            });
     }
 }
