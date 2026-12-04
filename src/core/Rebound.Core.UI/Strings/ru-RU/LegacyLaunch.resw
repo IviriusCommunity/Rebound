@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="FailedTitle" xml:space="preserve"><value>Не удалось открыть {0}</value></data>
+  <data name="ElevationRequired" xml:space="preserve"><value>Для этого средства нужны права администратора. Можно повторить попытку с разрешения администратора.</value></data>
+  <data name="FailedMessage" xml:space="preserve"><value>Не удалось завершить операцию (ошибка {0}). Повторите попытку из приложения или проверьте журнал.</value></data>
+  <data name="RetryAsAdministrator" xml:space="preserve"><value>Повторить от имени администратора</value></data>
+  <data name="Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="CanceledTitle" xml:space="preserve"><value>Запуск отменён</value></data>
+  <data name="CanceledMessage" xml:space="preserve"><value>Разрешение администратора отменено. Процесс с повышенными правами не был запущен.</value></data>
+  <data name="ExpiredTitle" xml:space="preserve"><value>Срок запроса истёк</value></data>
+  <data name="ExpiredMessage" xml:space="preserve"><value>Этот запрос больше недоступен. Запустите операцию заново из приложения.</value></data>
+</root>

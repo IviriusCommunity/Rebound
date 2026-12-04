@@ -3,8 +3,9 @@
 
 using Rebound.Core.IPC;
 using System;
-using System.Diagnostics;
-using System.Text;
+using System.ComponentModel;
+using System.Security;
+using Rebound.Core;
 
 namespace Rebound.ServiceHost.Modules;
 
@@ -24,30 +25,28 @@ internal partial class LauncherModule : IDisposable
 
     private void LauncherPipeServer_MessageReceived(object? sender, HostMessageReceivedEventArgs args)
     {
-        if (!args.Message.StartsWith("LAUNCH:",
-            StringComparison.OrdinalIgnoreCase))
-            return;
-
-        string[] parts = args.Message[7..].Split(
-            @"\lnbrk\",
-            2,
-            StringSplitOptions.None);
-
-        if (parts.Length == 0 ||
-            string.IsNullOrWhiteSpace(parts[0]))
-            return;
-
-        string arguments = parts.Length > 1
-            ? Encoding.UTF8.GetString(
-                Convert.FromBase64String(parts[1]))
-            : string.Empty;
-
-        Process.Start(new ProcessStartInfo
+        if (sender is not PipeConnection connection) return;
+        if (!LegacyLaunchProtocol.TryParseRequest(args.Message, out var id, out var request))
         {
-            FileName = parts[0],
-            Arguments = arguments,
-            UseShellExecute = true
-        });
+            if (id is not null) connection.WriteMessage(LegacyLaunchProtocol.EncodeResponse(new(id.Value, 5)));
+            return;
+        }
+
+        int errorCode = 0;
+        try
+        {
+            ClientProcessLauncher.Start(connection, request!);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or UnauthorizedAccessException or SecurityException)
+        {
+            errorCode = ex is Win32Exception native ? native.NativeErrorCode : 5;
+            // In particular, ERROR_ELEVATION_REQUIRED must not be retried with
+            // the service token. Elevation belongs to the client's consent flow.
+            ReboundLogger.WriteToLog("Legacy launch", "Client-token launch failed.",
+                LogMessageSeverity.Error, ex);
+        }
+        if (id is not null)
+            connection.WriteMessage(LegacyLaunchProtocol.EncodeResponse(new(id.Value, errorCode)));
     }
 
     public void Dispose() => Dispose(true);

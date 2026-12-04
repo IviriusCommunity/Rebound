@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="FailedTitle" xml:space="preserve"><value>Nu s-a putut deschide {0}</value></data>
+  <data name="ElevationRequired" xml:space="preserve"><value>Acest instrument necesită permisiuni de administrator. Puteți încerca din nou cu aprobarea unui administrator.</value></data>
+  <data name="FailedMessage" xml:space="preserve"><value>Operația nu a putut fi finalizată (eroarea {0}). Încercați din nou din aplicație sau consultați jurnalul.</value></data>
+  <data name="RetryAsAdministrator" xml:space="preserve"><value>Încercați ca administrator</value></data>
+  <data name="Close" xml:space="preserve"><value>Închidere</value></data>
+  <data name="CanceledTitle" xml:space="preserve"><value>Deschidere anulată</value></data>
+  <data name="CanceledMessage" xml:space="preserve"><value>Aprobarea administratorului a fost anulată. Nu a fost pornit niciun proces cu privilegii elevate.</value></data>
+  <data name="ExpiredTitle" xml:space="preserve"><value>Solicitare expirată</value></data>
+  <data name="ExpiredMessage" xml:space="preserve"><value>Această solicitare nu mai este disponibilă. Porniți din nou operația din aplicație.</value></data>
+</root>

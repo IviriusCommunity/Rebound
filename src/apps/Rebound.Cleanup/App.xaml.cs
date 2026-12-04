@@ -9,6 +9,7 @@ using Rebound.Core;
 using Rebound.Core.IPC;
 using Rebound.Core.SystemInformation.Software;
 using Rebound.Core.UI;
+using Rebound.Core.UI.Application;
 using Rebound.Core.UI.Windowing;
 using Rebound.Forge.Engines;
 
@@ -39,7 +40,14 @@ public partial class App : Application
 
     public static DispatcherQueue? UIDispatcher { get; private set; }
 
-    public App() => InitializeComponent();
+    private readonly LegacyLaunchService _legacyLauncher;
+
+    public App()
+    {
+        InitializeComponent();
+        _legacyLauncher = new(() => MainWindow, CreateMainWindow);
+        ReboundPipeClient = _legacyLauncher.PipeClient;
+    }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -60,6 +68,7 @@ public partial class App : Application
 
     private async void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
     {
+        if (LegacyLaunchService.IsNotificationActivation(e)) return;
         try
         {
             ReboundLogger.WriteToLog(
@@ -202,36 +211,7 @@ public partial class App : Application
     }
 
     public void LaunchLegacy(string args)
-    {
-        Task.Run(async () =>
-        {
-            try
-            {
-                if (Process.GetProcessesByName("Rebound.ServiceHost").ToList().Count > 0)
-                {
-                    await (ReboundPipeClient?.ConnectAsync())!.ConfigureAwait(true);
-                    await (ReboundPipeClient?.SendAsync($"LAUNCH:{LegacyExecutableName}\\lnbrk\\{Convert.ToBase64String(Encoding.UTF8.GetBytes(args))}"))!.ConfigureAwait(true);
-                }
-                else StartDirectly();
-            }
-            catch
-            {
-                StartDirectly();
-            }
-        });
-
-        void StartDirectly()
-        {
-            // Rebound Service Host doesn't exist, launch directly
-            Process.Start(new ProcessStartInfo()
-            {
-                FileName = LegacyExecutableName,
-                Arguments = args,
-                UseShellExecute = true,
-                Verb = ProcessInformation.IsRunningAsAdmin() ? "runas" : string.Empty
-            });
-        }
-    }
+        => _ = _legacyLauncher.LaunchAsync(LegacyExecutableName, args);
 
     public static void CreateMainWindow()
     {

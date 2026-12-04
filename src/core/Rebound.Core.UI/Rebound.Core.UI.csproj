@@ -53,8 +53,9 @@
 	<!-- Package references -->
 	<ItemGroup>
 		<PackageReference Include="TerraFX.Interop.Windows" Version="10.0.26100.6" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.6.5" />
 		<PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.3.9" />
-		<PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.1.9" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.6.5" />
 		<PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
 		<PackageReference Include="WinUIEx" Version="2.9.3" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
