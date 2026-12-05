@@ -418,3 +418,5 @@ FodyWeavers.xsd
 /eng/Rebound.Installer/Hub/Rebound.Hub.msixbundle
 /src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.Run.ARM64.dll
 /src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.Run.x64.dll
+/eng/Rebound.Installer/Rebound.Hub.cer
+/eng/Rebound.Installer/Rebound.Hub.msixbundle
