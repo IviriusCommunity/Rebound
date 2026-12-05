@@ -1,0 +1,7 @@
+{
+  "profiles": {
+    "Rebound.Installer": {
+      "commandName": "Project"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+TaskDialogIndirect
+SendMessage
+TASKDIALOG_MESSAGES
+TASKDIALOG_NOTIFICATIONS
+PostMessage

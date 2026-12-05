@@ -108,7 +108,7 @@ public class DLLInjectionCog : ICog
                 $"Applying DLL injection for {DLLPath} targeting: {string.Join(", ", TargetProcesses)}.");
 
             // Ensure the destination folder exists and is properly protected.
-            EnsureProtectedDirectory(Variables.ReboundInjectedDLLsFolder);
+            FolderCog.EnsureProtectedDirectory(Variables.ReboundInjectedDLLsFolder);
 
             // Copy the DLL first. If anything after this fails, we clean up so we don't
             // leave an orphaned DLL on disk with no metadata to go with it.
@@ -233,50 +233,6 @@ public class DLLInjectionCog : ICog
     }
 
     #region Private helpers
-
-    /// <summary>
-    /// Creates a directory at the specified path and sets access permissions to allow only the local Administrators
-    /// group and the Local System account full control.
-    /// </summary>
-    /// <remarks>Existing permissions are replaced and inheritance is disabled.</remarks>
-    /// <param name="path">The path of the directory to create and protect.</param>
-    private static void EnsureProtectedDirectory(string path)
-    {
-        Directory.CreateDirectory(path);
-
-        var administrators = new SecurityIdentifier(
-            WellKnownSidType.BuiltinAdministratorsSid, null);
-
-        var system = new SecurityIdentifier(
-            WellKnownSidType.LocalSystemSid, null);
-
-        var security = new DirectorySecurity();
-        security.SetAccessRuleProtection(
-            isProtected: true,
-            preserveInheritance: false);
-
-        security.SetOwner(administrators);
-
-        const FileSystemRights rights = FileSystemRights.FullControl;
-        const InheritanceFlags inheritance =
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-
-        security.AddAccessRule(new FileSystemAccessRule(
-            administrators,
-            rights,
-            inheritance,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-
-        security.AddAccessRule(new FileSystemAccessRule(
-            system,
-            rights,
-            inheritance,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-
-        new DirectoryInfo(path).SetAccessControl(security);
-    }
 
     /// <summary>
     /// Performs integrity checks on the installed DLL and its metadata file.

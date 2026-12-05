@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<!-- Application -->
 	<PropertyGroup>
@@ -22,13 +22,12 @@
 
 		<Platforms>x64;ARM64</Platforms>
 		<RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+
 		<RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
 		<RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
-		<RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
 
 		<PlatformTarget Condition="'$(RuntimeIdentifier)' == 'win-arm64' or '$(Platform)' == 'ARM64'">arm64</PlatformTarget>
 		<PlatformTarget Condition="'$(RuntimeIdentifier)' == 'win-x64' or '$(Platform)' == 'x64'">x64</PlatformTarget>
-		<PlatformTarget Condition="'$(PlatformTarget)' == ''">x64</PlatformTarget>
 	</PropertyGroup>
 
 	<!-- Language and analysis -->
@@ -53,10 +52,6 @@
 		<OptimizationPreference>Speed</OptimizationPreference>
 		<IlcOptimizationPreference>Speed</IlcOptimizationPreference>
 
-		<EnableDefaultPageItems>false</EnableDefaultPageItems>
-		<EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
-		<EnableDefaultPriItems>true</EnableDefaultPriItems>
-
 		<UseWindowsAppSDKBootstrapper>true</UseWindowsAppSDKBootstrapper>
 		<WindowsAppSdkSelfContained>false</WindowsAppSdkSelfContained>
 
@@ -70,12 +65,6 @@
 		<FileVersion>0.0.11</FileVersion>
 	</PropertyGroup>
 
-	<!-- Publishing -->
-	<PropertyGroup>
-		<PublishProfile>win-$(Platform).pubxml</PublishProfile>
-		<DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
-	</PropertyGroup>
-
 	<!-- MSIX packaging -->
 	<PropertyGroup>
 		<AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
@@ -86,24 +75,18 @@
 		<AppxBundlePlatforms>x64|arm64</AppxBundlePlatforms>
 
 		<GenerateTestArtifacts>true</GenerateTestArtifacts>
-		<GenerateAppInstallerFile>true</GenerateAppInstallerFile>
-		<AppInstallerUri>C:\</AppInstallerUri>
-		<HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
+		<GenerateAppInstallerFile>false</GenerateAppInstallerFile>
 
 		<PackageCertificateKeyFile>$(SolutionDir)\src\Rebound.Hub_TemporaryKey.pfx</PackageCertificateKeyFile>
 	</PropertyGroup>
 
 	<!-- Shared package versions -->
 	<PropertyGroup>
-		<IlCompilerVersion>10.0.14</IlCompilerVersion>
 		<CommunityToolkitWinUIVersion>8.2.251219</CommunityToolkitWinUIVersion>
 	</PropertyGroup>
 
 	<!-- NuGet dependencies -->
 	<ItemGroup>
-		<!-- NativeAOT compiler -->
-		<PackageReference Include="Microsoft.DotNet.ILCompiler" Version="$(IlCompilerVersion)" PrivateAssets="All" />
-
 		<!-- Windows interop -->
 		<PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.333">
 			<PrivateAssets>all</PrivateAssets>
@@ -142,36 +125,9 @@
 
 		<Manifest Include="$(ApplicationManifest)" />
 
-		<ApplicationDefinition Include="App.xaml" />
 		<Content Update="Assets\**\*">
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 		</Content>
-		<Compile Remove="Styles\**" />
-		<EmbeddedResource Remove="Styles\**" />
-		<None Remove="Styles\**" />
-		<None Remove="Assets\AppIcons\ReboundIcon.ico" />
-		<None Remove="MainWindow.xaml" />
-		<None Remove="Views\HomePage.xaml" />
-		<None Remove="Views\ModPage.xaml" />
-		<None Remove="Views\ReboundPage.xaml" />
-		<None Remove="Views\SettingsPage.xaml" />
-		<None Remove="Views\ShellPage.xaml" />
-		<Page Remove="Styles\**" />
-		<PRIResource Remove="Styles\**" />
-		<PRIResource Remove="Assets\Wallpapers\**" />
-		<CustomAdditionalCompileInputs Remove="Views\HomePage.xaml" />
-		<Resource Remove="Views\HomePage.xaml" />
-		<AdditionalFiles Include="NativeMethods.txt" />
-	</ItemGroup>
-	<ItemGroup>
-	  <Page Include="MainWindow.xaml">
-	    <Generator>MSBuild:Compile</Generator>
-	  </Page>
-	  <Page Include="Views\HomePage.xaml" />
-	  <Page Include="Views\ModPage.xaml" />
-	  <Page Include="Views\ReboundPage.xaml" />
-	  <Page Include="Views\SettingsPage.xaml" />
-	  <Page Include="Views\ShellPage.xaml" />
 	</ItemGroup>
 
 	<!-- Project references -->
@@ -186,20 +142,5 @@
 
 	<!-- Shared imports -->
 	<Import Project="..\..\core\forge\Rebound.Forge.Assets\Rebound.Forge.Assets.projitems" Label="Shared" />
-
-	<!-- NativeAOT compiler paths -->
-	<PropertyGroup>
-		<IlcToolsPath>$(UserProfile)\.nuget\packages\runtime.win-x64.microsoft.dotnet.ilcompiler\$(IlCompilerVersion)\tools\</IlcToolsPath>
-		<IlcCompilerPath>$(IlcToolsPath)ilc.exe</IlcCompilerPath>
-	</PropertyGroup>
-
-	<!-- Place the NativeAOT executable where MSIX packaging expects it -->
-	<Target Name="CopyAotBinaryToExpectedMsixPath" BeforeTargets="Package">
-		<ItemGroup>
-			<_AotBinaryToCopy Include="$(TargetDir)native\$(TargetName).exe" />
-		</ItemGroup>
-
-		<Copy SourceFiles="@(_AotBinaryToCopy)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(TargetDir)native\$(TargetName).exe')" />
-	</Target>
 
 </Project>

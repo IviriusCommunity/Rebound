@@ -31,7 +31,7 @@ public partial class App : Application
 {
     private SingleInstanceAppService SingleInstanceAppService { get; } = new("Rebound.ServiceHost");
 
-    private static DLLInjectionModule DlLInjectionModule { get; } = new();
+    private static DLLInjectionModule DLLInjectionModule { get; } = new();
 
     private static LauncherModule LauncherModule { get; } = new();
 
@@ -99,7 +99,7 @@ public partial class App : Application
 
             _uiSettings.ColorValuesChanged += OnColorValuesChanged;
 
-            DlLInjectionModule.Start();
+            DLLInjectionModule.Start();
             LauncherModule.Start();
 
             // Unstable

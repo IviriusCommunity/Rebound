@@ -113,25 +113,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <None Remove="Assets\RunBox.ico" />
-	  <None Remove="Launcher.obj" />
-	  <None Remove="Views\RunFlyout.xaml" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <Content Include="NativeMethods.json" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <Content Update="Assets\Applets\RunBox.ico">
-	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-	  </Content>
-	  <Content Update="Assets\ReboundShell.ico">
-	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-	  </Content>
-	  <Content Update="Assets\Applets\Shutdown.ico">
-	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-	  </Content>
+		<Content Update="Assets\**\*">
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</Content>
 	</ItemGroup>
 
 	<!-- Project references -->
@@ -142,27 +126,6 @@
 		<ProjectReference Include="..\..\..\core\Rebound.Core.SystemInformation\Rebound.Core.SystemInformation.csproj" />
 		<ProjectReference Include="..\..\..\core\Rebound.Core.UI\Rebound.Core.UI.csproj" />
 		<ProjectReference Include="..\..\..\core\forge\Rebound.Forge\Rebound.Forge.csproj" />
-	</ItemGroup>
-	<ItemGroup>
-	  <Compile Update="Views\RunPage.xaml.cs">
-	    <DependentUpon>RunPage.xaml</DependentUpon>
-	  </Compile>
-	  <Compile Update="Views\ShutdownPage.xaml.cs">
-	    <DependentUpon>ShutdownPage.xaml</DependentUpon>
-	  </Compile>
-	</ItemGroup>
-	<ItemGroup>
-	  <Page Update="Views\RunFlyout.xaml">
-	    <Generator>MSBuild:Compile</Generator>
-	  </Page>
-	</ItemGroup>
-	<ItemGroup>
-	  <Page Update="Views\RunPage.xaml">
-	    <SubType>Designer</SubType>
-	  </Page>
-	  <Page Update="Views\ShutdownPage.xaml">
-	    <SubType>Designer</SubType>
-	  </Page>
 	</ItemGroup>
 
 </Project>

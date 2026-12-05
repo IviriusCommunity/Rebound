@@ -144,31 +144,33 @@ public partial class FolderCog : ICog
     /// </summary>
     /// <remarks>Existing permissions are replaced and inheritance is disabled.</remarks>
     /// <param name="path">The path of the directory to create and protect.</param>
-    private static void EnsureProtectedDirectory(string path)
+    public static void EnsureProtectedDirectory(string path)
     {
         Directory.CreateDirectory(path);
 
-        var user = new SecurityIdentifier(
+        SecurityIdentifier users = new(
             WellKnownSidType.AuthenticatedUserSid, null);
 
-        var administrators = new SecurityIdentifier(
+        SecurityIdentifier administrators = new(
             WellKnownSidType.BuiltinAdministratorsSid, null);
 
-        var system = new SecurityIdentifier(
+        SecurityIdentifier system = new(
             WellKnownSidType.LocalSystemSid, null);
 
+        const InheritanceFlags inheritance =
+            InheritanceFlags.ContainerInherit |
+            InheritanceFlags.ObjectInherit;
+
         var security = new DirectorySecurity();
+
         security.SetAccessRuleProtection(
             isProtected: true,
             preserveInheritance: false);
 
         security.SetOwner(administrators);
 
-        const InheritanceFlags inheritance =
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-
         security.AddAccessRule(new FileSystemAccessRule(
-            user,
+            users,
             FileSystemRights.ReadAndExecute,
             inheritance,
             PropagationFlags.None,
