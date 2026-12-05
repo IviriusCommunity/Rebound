@@ -1,0 +1,15 @@
+name: Set up Rebound build tools
+description: Configure MSBuild, .NET 10 and the CommunityToolkit Labs feed.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+    - uses: microsoft/setup-msbuild@v2
+    - name: Add CommunityToolkit Labs feed
+      shell: pwsh
+      run: >-
+        dotnet nuget add source
+        https://pkgs.dev.azure.com/dotnet/CommunityToolkit/_packaging/CommunityToolkit-Labs/nuget/v3/index.json
+        --name CommunityToolkit-Labs

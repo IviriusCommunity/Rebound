@@ -1,0 +1,91 @@
+name: Rebound distribution
+
+on:
+  workflow_dispatch:
+  push:
+    paths: &build-paths
+      - 'src/**'
+      - 'eng/Rebound.Installer/**'
+      - 'build/**'
+      - 'var/**'
+      - 'global.json'
+      - 'Rebound.slnx'
+      - '.github/workflows/**'
+      - '.github/steps/setup_build/**'
+  pull_request:
+    paths: *build-paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distribution-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Native hooks (x64 and ARM64)
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and copy DLLs to Forge
+        shell: pwsh
+        run: ./build/Build-DLLs.ps1
+      - name: Stage native assets
+        shell: pwsh
+        run: |
+          $destination = 'artifacts/ci/native/Modding/DLLs'
+          New-Item -ItemType Directory -Path $destination -Force | Out-Null
+          Copy-Item 'src/core/forge/Rebound.Forge.Assets/Modding/DLLs/*.dll' $destination
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forge-native-hooks
+          path: artifacts/ci/native/
+          if-no-files-found: error
+          retention-days: 14
+
+  apps:
+    name: Package ${{ matrix.project }}
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [Rebound.About, Rebound.ControlPanel, Rebound.Cleanup, Rebound.ServiceHost, Rebound.Shell]
+    uses: ./.github/workflows/rebound-about.yml
+    with:
+      project: ${{ matrix.project }}
+
+  hub:
+    name: Package Hub with Forge assets
+    needs: [native, apps]
+    uses: ./.github/workflows/rebound-about.yml
+    with:
+      project: Rebound.Hub
+      include-forge-assets: true
+
+  installer:
+    name: Installer (${{ matrix.platform }})
+    needs: hub
+    runs-on: windows-2025-vs2026
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, ARM64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/steps/setup_build
+      - name: Download Hub, signing certificate and component certificates
+        uses: actions/download-artifact@v4
+        with:
+          name: forge-Rebound.Hub
+          path: eng/Rebound.Installer/
+      - name: Publish single executable
+        shell: pwsh
+        env:
+          BUILD_PLATFORM: ${{ matrix.platform }}
+        run: ./build/Publish-Installer.ps1 -Platform $env:BUILD_PLATFORM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rebound-Installer-${{ matrix.platform }}
+          path: artifacts/ci/installer/${{ matrix.platform }}/Rebound.Installer.exe
+          if-no-files-found: error
+          retention-days: 14
