@@ -42,7 +42,14 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
 
     public string LegacyExecutableName { get; } = "control.exe";
 
-    public App() => InitializeComponent();
+    private readonly LegacyLaunchService _legacyLauncher;
+
+    public App()
+    {
+        InitializeComponent();
+        _legacyLauncher = new(() => MainWindow, CreateMainWindow);
+        ReboundPipeClient = _legacyLauncher.PipeClient;
+    }
 
     private static readonly TaskCompletionSource _windowReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -79,6 +86,7 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
 
     private async void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
     {
+        if (LegacyLaunchService.IsNotificationActivation(e)) return;
         try
         {
             Debug.WriteLine(e.LaunchArguments);
@@ -328,33 +336,7 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                 string.Empty,
                 StringComparison.InvariantCultureIgnoreCase);
 
-        Task.Run(async () =>
-        {
-            try
-            {
-                if (Process.GetProcessesByName("Rebound.ServiceHost").ToList().Count > 0)
-                {
-                    await (ReboundPipeClient?.ConnectAsync())!.ConfigureAwait(true);
-                    await (ReboundPipeClient?.SendAsync($"LAUNCH:{executable}\\lnbrk\\{Convert.ToBase64String(Encoding.UTF8.GetBytes(trimmedArgs ?? string.Empty))}"))!.ConfigureAwait(true);
-                }
-                else StartDirectly();
-            }
-            catch
-            {
-                StartDirectly();
-            }
-        });
-
-        void StartDirectly()
-        {
-            // Rebound Service Host doesn't exist, launch directly
-            Process.Start(new ProcessStartInfo()
-            {
-                FileName = executable,
-                Arguments = trimmedArgs,
-                UseShellExecute = true
-            });
-        }
+        _ = _legacyLauncher.LaunchAsync(executable, trimmedArgs ?? string.Empty);
     }
 
     public static void CreateMainWindow()

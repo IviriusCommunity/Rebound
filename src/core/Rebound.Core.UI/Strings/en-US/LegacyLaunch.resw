@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="FailedTitle" xml:space="preserve"><value>Could not open {0}</value></data>
+  <data name="ElevationRequired" xml:space="preserve"><value>This tool requires administrator permissions. You can try again with administrator approval.</value></data>
+  <data name="FailedMessage" xml:space="preserve"><value>The operation could not be completed (error {0}). Try again from the application or check the log.</value></data>
+  <data name="RetryAsAdministrator" xml:space="preserve"><value>Try as administrator</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="CanceledTitle" xml:space="preserve"><value>Launch canceled</value></data>
+  <data name="CanceledMessage" xml:space="preserve"><value>Administrator approval was canceled. No elevated process was started.</value></data>
+  <data name="ExpiredTitle" xml:space="preserve"><value>Request expired</value></data>
+  <data name="ExpiredMessage" xml:space="preserve"><value>This request is no longer available. Start the operation again from the application.</value></data>
+</root>

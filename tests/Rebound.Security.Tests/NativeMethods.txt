@@ -1,0 +1,11 @@
+CreateRestrictedToken
+OpenProcessToken
+DuplicateTokenEx
+GetTokenInformation
+CreateProcessWithToken
+CloseHandle
+CreateEnvironmentBlock
+DestroyEnvironmentBlock
+GetPackageFamilyName
+GetNamedPipeServerProcessId
+TOKEN_MANDATORY_LABEL

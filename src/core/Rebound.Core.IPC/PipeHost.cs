@@ -39,11 +39,10 @@ public interface IPipeHost
 public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLevel.ModWhitelist) : IPipeHost, IDisposable
 {
     private readonly string _pipeName = pipeName ?? throw new ArgumentNullException(nameof(pipeName));
-#pragma warning disable CA1823 // Avoid unused private fields
     private readonly AccessLevel _accessLevel = accessLevel;
-#pragma warning restore CA1823 // Avoid unused private fields
     private readonly ConcurrentDictionary<string, PipeConnection> _connections = new();
-    private readonly ConcurrentBag<NamedPipeServerStream> _listeners = [];
+    private readonly ConcurrentDictionary<NamedPipeServerStream, byte> _listeners = new();
+    private const int MaxMessageLength = 64 * 1024;
     private volatile bool _running;
     private int _connectionCounter;
 
@@ -59,7 +58,7 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
     /// <summary>
     /// Gets the collection of file system paths that are permitted for access or operations.
     /// </summary>
-    /// <remarks>The returned list contains absolute or relative paths that are considered safe or allowed by
+    /// <remarks>The returned list contains absolute paths that are considered safe or allowed by
     /// the application. Modifying the contents of this list affects which paths are treated as whitelisted. This
     /// property is read-only; to change the set of whitelisted paths, modify the list directly.</remarks>
     public Collection<string> WhitelistedPaths { get; } = [];
@@ -89,7 +88,7 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
     public void StopHost()
     {
         _running = false;
-        foreach (var listener in _listeners)
+        foreach (var listener in _listeners.Keys)
         {
             try
             {
@@ -103,83 +102,72 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
     /// Continuously accepts incoming client connections on the named pipe server while the server is running.
     /// </summary>
     /// <remarks>This method listens for new client connections and initiates handling for each client in a
-    /// separate asynchronous operation. The loop continues until the server is stopped. If an error occurs while
-    /// accepting a connection, the method waits briefly before retrying to avoid a tight error loop.</remarks>
+    /// separate asynchronous operation. An ownership or listener failure stops the host;
+    /// the host never joins a pipe owned by another server.</remarks>
     /// <returns>A task that represents the asynchronous accept loop operation.</returns>
     private async Task AcceptLoopAsync()
     {
         var pipeSecurity = CreatePipeSecurity();
-
-        while (_running)
+        NamedPipeServerStream? pending = null;
+        NamedPipeServerStream CreateListener(bool first)
         {
-            NamedPipeServerStream? server = null;
-            try
+            var listener = NamedPipeServerStreamAcl.Create(
+                _pipeName, PipeDirection.InOut,
+                NamedPipeServerStream.MaxAllowedServerInstances,
+                PipeTransmissionMode.Message,
+                PipeOptions.Asynchronous | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None),
+                0, 0, pipeSecurity);
+            _listeners.TryAdd(listener, 0);
+            return listener;
+        }
+
+        try
+        {
+            pending = CreateListener(true);
+            while (_running)
             {
-                server = NamedPipeServerStreamAcl.Create(
-                    _pipeName,
-                    PipeDirection.InOut,
-                    NamedPipeServerStream.MaxAllowedServerInstances,
-                    PipeTransmissionMode.Message,
-                    PipeOptions.Asynchronous,
-                    0, 0,
-                    pipeSecurity);
-
-                _listeners.Add(server);
-
-                await server.WaitForConnectionAsync().ConfigureAwait(true);
-
+                await pending.WaitForConnectionAsync().ConfigureAwait(false);
                 if (!_running)
-                {
-                    await server.DisposeAsync().ConfigureAwait(true);
                     break;
-                }
 
-                _ = HandleClientAsync(server); // fire-and-forget per client
-                server = null; // ownership passed
+                // Keep an owned listener alive before the connected stream can be
+                // rejected/disposed. Otherwise an idle gap permits pipe squatting.
+                var connected = pending;
+                pending = CreateListener(false);
+                _ = HandleClientAsync(connected);
             }
-            catch
+        }
+        catch (Exception ex) when (!_running && ex is IOException or ObjectDisposedException)
+        {
+            // StopHost closed the pending listener.
+        }
+        finally
+        {
+            _running = false;
+            if (pending is not null)
             {
-                await server!.DisposeAsync().ConfigureAwait(true);
-            }
-
-            if (_running)
-            {
-                await Task.Delay(50).ConfigureAwait(true); // avoid tight loop if errors
+                _listeners.TryRemove(pending, out _);
+                await pending.DisposeAsync().ConfigureAwait(false);
             }
         }
     }
 
     /// <summary>
-    /// Creates a PipeSecurity object that grants full control to the current user and read/write access to all users.
+    /// Allows only local processes belonging to this user. Everyone means any
+    /// executable in this user's session, never other users or remote clients.
     /// </summary>
-    /// <remarks>The returned PipeSecurity allows the current user full control over the pipe, while granting
-    /// read and write permissions to all users. This configuration is suitable for scenarios where both the owner and
-    /// other processes require access to the named pipe. Ensure that granting access to everyone aligns with your
-    /// application's security requirements.</remarks>
-    /// <returns>A PipeSecurity instance configured with access rules for the current user and for everyone.</returns>
     private static PipeSecurity CreatePipeSecurity()
     {
-        var pipeSecurity = new PipeSecurity();
-
-        // Grant access to current user
-        var currentUser = WindowsIdentity.GetCurrent().User;
-        if (currentUser != null)
-        {
-            pipeSecurity.AddAccessRule(new PipeAccessRule(
-                currentUser,
-                PipeAccessRights.FullControl,
-                AccessControlType.Allow));
-        }
-        else
-        {
-
-        }
-
-        // Grant access to Everyone
-        var world = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
-        pipeSecurity.AddAccessRule(new PipeAccessRule(world, PipeAccessRights.ReadWrite, AccessControlType.Allow));
-
-        return pipeSecurity;
+        using var identity = WindowsIdentity.GetCurrent();
+        var user = identity.User ?? throw new InvalidOperationException("Current user SID unavailable.");
+        var security = new PipeSecurity();
+        security.SetAccessRuleProtection(true, false);
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Deny));
+        security.AddAccessRule(new PipeAccessRule(
+            user, PipeAccessRights.FullControl, AccessControlType.Allow));
+        return security;
     }
 
     /// <summary>
@@ -195,64 +183,32 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
     /// connection is closed or disposed.</returns>
     private async Task HandleClientAsync(NamedPipeServerStream server)
     {
-        string? exePath = null;
-        int pid = -1;
-
-        if (TryGetClientProcess(server, out var proc))
+        PipeConnection? connection = null;
+        try
         {
-            // Developer build, security hasn't been built yet
-
-/*#if !DEBUG
-            switch (_accessLevel)
+            connection = PipeConnection.TryCreate(server);
+            if (connection is null || !IsClientAllowed(connection))
             {
-                case AccessLevel.Everyone:
-                    {
-                        Debug.WriteLine($"[PipeHost] AccessLevel=Everyone, allowing connection");
-                        break;
-                    }
-                case AccessLevel.CurrentProcess:
-                    {
-                        pid = proc?.Id ?? -1;
-
-                        var currentPid = Process.GetCurrentProcess().Id;
-                        Debug.WriteLine($"[PipeHost] AccessLevel=CurrentProcess, checking PID {pid} vs {currentPid}");
-                        if (pid != currentPid)
-                        {
-                            Debug.WriteLine($"[PipeHost] Access denied: PID mismatch");
-                            server.Disconnect();
-                            server.Dispose();
-                            return;
-                        }
-                        Debug.WriteLine($"[PipeHost] Access granted: PID matches");
-                        break;
-                    }
-                case AccessLevel.ModWhitelist:
-                    {
-                        exePath = proc?.MainModule?.FileName;
-
-                        if (exePath == null || !WhitelistedPaths.Contains(exePath, StringComparer.OrdinalIgnoreCase))
-                        {
-                            Debug.WriteLine($"[PipeHost] Access denied: Executable path not whitelisted: {exePath}");
-                            server.Disconnect();
-                            server.Dispose();
-                            return;
-                        }
-                        break;
-                    }
+                Debug.WriteLine($"[PipeHost] Rejected client on '{_pipeName}'.");
+                connection?.Dispose();
+                _listeners.TryRemove(server, out _);
+                await server.DisposeAsync().ConfigureAwait(true);
+                return;
             }
-#endif*/
-
         }
-        else
+        catch (Exception ex)
         {
-
+            Debug.WriteLine($"[PipeHost] Client identification failed: {ex.Message}");
+            connection?.Dispose();
+            _listeners.TryRemove(server, out _);
+            await server.DisposeAsync().ConfigureAwait(true);
+            return;
         }
 
-        var key = $"{pid}_{Interlocked.Increment(ref _connectionCounter)}";
-        var connection = new PipeConnection(server, pid, exePath);
-
+        var key = $"{connection.ProcessId}_{Interlocked.Increment(ref _connectionCounter)}";
         if (!_connections.TryAdd(key, connection))
         {
+            _listeners.TryRemove(server, out _);
             connection.Dispose();
             return;
         }
@@ -286,51 +242,35 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
                     }
                     else
                     {
+                        if (sb.Length >= MaxMessageLength)
+                            return;
                         sb.Append((char)b);
                     }
                 }
             }
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
-
+            // Client disconnected or host stopped.
         }
         finally
         {
             _connections.TryRemove(key, out _);
+            _listeners.TryRemove(server, out _);
             connection.Dispose();
         }
     }
 
-    /// <summary>
-    /// Attempts to retrieve the process associated with the client connected to the specified named pipe server stream.
-    /// </summary>
-    /// <remarks>This method does not throw exceptions if the client process cannot be determined. Instead, it
-    /// returns false and sets <paramref name="process"/> to <see langword="null"/>. The returned process may represent
-    /// a process that has already exited.</remarks>
-    /// <param name="pipe">The named pipe server stream representing the connection to the client process.</param>
-    /// <param name="process">When this method returns, contains the client process associated with the pipe if successful; otherwise, <see
-    /// langword="null"/>.</param>
-    /// <returns>true if the client process was successfully retrieved; otherwise, false.</returns>
-    private static unsafe bool TryGetClientProcess(NamedPipeServerStream pipe, out Process? process)
+    private bool IsClientAllowed(PipeConnection connection) => _accessLevel switch
     {
-        process = null;
-        uint pid;
-        if (!TerraFX.Interop.Windows.Windows.GetNamedPipeClientProcessId(new((void*)pipe.SafePipeHandle.DangerousGetHandle()), &pid))
-        {
-            return false;
-        }
-
-        try
-        {
-            process = Process.GetProcessById((int)pid);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        AccessLevel.Everyone => true, // User and session were checked by TryCreate.
+        AccessLevel.CurrentProcess => connection.ProcessId == Environment.ProcessId,
+        AccessLevel.ModWhitelist => connection.ExecutablePath is not null &&
+            WhitelistedPaths.Any(path => Path.IsPathFullyQualified(path) &&
+                string.Equals(Path.GetFullPath(path), connection.ExecutablePath,
+                    StringComparison.OrdinalIgnoreCase)),
+        _ => false
+    };
 
     /// <summary>
     /// Sends the specified message to all active connections.

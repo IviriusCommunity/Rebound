@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="FailedTitle" xml:space="preserve"><value>无法打开 {0}</value></data>
+  <data name="ElevationRequired" xml:space="preserve"><value>此工具需要管理员权限。你可以在获得管理员批准后重试。</value></data>
+  <data name="FailedMessage" xml:space="preserve"><value>无法完成操作（错误 {0}）。请从应用中重试或查看日志。</value></data>
+  <data name="RetryAsAdministrator" xml:space="preserve"><value>以管理员身份重试</value></data>
+  <data name="Close" xml:space="preserve"><value>关闭</value></data>
+  <data name="CanceledTitle" xml:space="preserve"><value>已取消启动</value></data>
+  <data name="CanceledMessage" xml:space="preserve"><value>已取消管理员批准。未启动任何提升权限的进程。</value></data>
+  <data name="ExpiredTitle" xml:space="preserve"><value>请求已过期</value></data>
+  <data name="ExpiredMessage" xml:space="preserve"><value>此请求已不可用。请从应用中重新开始此操作。</value></data>
+</root>

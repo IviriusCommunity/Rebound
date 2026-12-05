@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="FailedTitle" xml:space="preserve"><value>{0} kan niet worden geopend</value></data>
+  <data name="ElevationRequired" xml:space="preserve"><value>Voor dit hulpprogramma zijn beheerdersrechten nodig. U kunt het opnieuw proberen met toestemming van een beheerder.</value></data>
+  <data name="FailedMessage" xml:space="preserve"><value>De bewerking kan niet worden voltooid (fout {0}). Probeer het opnieuw vanuit de toepassing of bekijk het logboek.</value></data>
+  <data name="RetryAsAdministrator" xml:space="preserve"><value>Als beheerder proberen</value></data>
+  <data name="Close" xml:space="preserve"><value>Sluiten</value></data>
+  <data name="CanceledTitle" xml:space="preserve"><value>Starten geannuleerd</value></data>
+  <data name="CanceledMessage" xml:space="preserve"><value>De beheerderstoestemming is geannuleerd. Er is geen proces met verhoogde rechten gestart.</value></data>
+  <data name="ExpiredTitle" xml:space="preserve"><value>Aanvraag verlopen</value></data>
+  <data name="ExpiredMessage" xml:space="preserve"><value>Deze aanvraag is niet meer beschikbaar. Start de bewerking opnieuw vanuit de toepassing.</value></data>
+</root>

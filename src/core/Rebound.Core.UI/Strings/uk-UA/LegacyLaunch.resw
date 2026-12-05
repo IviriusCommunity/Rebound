@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="FailedTitle" xml:space="preserve"><value>Не вдалося відкрити {0}</value></data>
+  <data name="ElevationRequired" xml:space="preserve"><value>Для цього засобу потрібні права адміністратора. Можна повторити спробу з дозволу адміністратора.</value></data>
+  <data name="FailedMessage" xml:space="preserve"><value>Не вдалося завершити операцію (помилка {0}). Повторіть спробу з програми або перевірте журнал.</value></data>
+  <data name="RetryAsAdministrator" xml:space="preserve"><value>Повторити від імені адміністратора</value></data>
+  <data name="Close" xml:space="preserve"><value>Закрити</value></data>
+  <data name="CanceledTitle" xml:space="preserve"><value>Запуск скасовано</value></data>
+  <data name="CanceledMessage" xml:space="preserve"><value>Дозвіл адміністратора скасовано. Процес із підвищеними правами не було запущено.</value></data>
+  <data name="ExpiredTitle" xml:space="preserve"><value>Термін запиту минув</value></data>
+  <data name="ExpiredMessage" xml:space="preserve"><value>Цей запит більше недоступний. Запустіть операцію знову з програми.</value></data>
+</root>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="FailedTitle" xml:space="preserve"><value>تعذر فتح {0}</value></data>
+  <data name="ElevationRequired" xml:space="preserve"><value>تتطلب هذه الأداة أذونات المسؤول. يمكنك المحاولة مجدداً بعد موافقة المسؤول.</value></data>
+  <data name="FailedMessage" xml:space="preserve"><value>تعذر إكمال العملية (الخطأ {0}). حاول مجدداً من التطبيق أو راجع السجل.</value></data>
+  <data name="RetryAsAdministrator" xml:space="preserve"><value>المحاولة كمسؤول</value></data>
+  <data name="Close" xml:space="preserve"><value>إغلاق</value></data>
+  <data name="CanceledTitle" xml:space="preserve"><value>تم إلغاء التشغيل</value></data>
+  <data name="CanceledMessage" xml:space="preserve"><value>تم إلغاء موافقة المسؤول. لم يتم تشغيل أي عملية بصلاحيات مرتفعة.</value></data>
+  <data name="ExpiredTitle" xml:space="preserve"><value>انتهت صلاحية الطلب</value></data>
+  <data name="ExpiredMessage" xml:space="preserve"><value>لم يعد هذا الطلب متاحاً. ابدأ العملية مجدداً من التطبيق.</value></data>
+</root>

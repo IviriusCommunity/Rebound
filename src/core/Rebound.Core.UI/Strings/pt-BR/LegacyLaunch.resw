@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="FailedTitle" xml:space="preserve"><value>Não foi possível abrir {0}</value></data>
+  <data name="ElevationRequired" xml:space="preserve"><value>Esta ferramenta exige permissões de administrador. Você pode tentar novamente com aprovação de administrador.</value></data>
+  <data name="FailedMessage" xml:space="preserve"><value>Não foi possível concluir a operação (erro {0}). Tente novamente pelo aplicativo ou consulte o log.</value></data>
+  <data name="RetryAsAdministrator" xml:space="preserve"><value>Tentar como administrador</value></data>
+  <data name="Close" xml:space="preserve"><value>Fechar</value></data>
+  <data name="CanceledTitle" xml:space="preserve"><value>Abertura cancelada</value></data>
+  <data name="CanceledMessage" xml:space="preserve"><value>A aprovação de administrador foi cancelada. Nenhum processo elevado foi iniciado.</value></data>
+  <data name="ExpiredTitle" xml:space="preserve"><value>Solicitação expirada</value></data>
+  <data name="ExpiredMessage" xml:space="preserve"><value>Esta solicitação não está mais disponível. Inicie a operação novamente pelo aplicativo.</value></data>
+</root>

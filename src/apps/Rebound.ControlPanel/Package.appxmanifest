@@ -7,7 +7,7 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
   xmlns:desktop7="http://schemas.microsoft.com/appx/manifest/desktop/windows10/7"
-  IgnorableNamespaces="uap rescap virtualization desktop7">
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10" IgnorableNamespaces="uap rescap virtualization desktop7 desktop com">
 
 	<Identity
 	  Name="Rebound.ControlPanel"
@@ -53,6 +53,16 @@
 				<uap:Extension Category="windows.protocol">
 					<uap:Protocol Name="rebound-controlpanel"/>
 				</uap:Extension>
+				<desktop:Extension Category="windows.toastNotificationActivation">
+					<desktop:ToastNotificationActivation ToastActivatorCLSID="cb8cd473-53ef-4c21-80b2-80ae8b1f2f16" />
+				</desktop:Extension>
+				<com:Extension Category="windows.comServer">
+					<com:ComServer>
+						<com:ExeServer Executable="Rebound.ControlPanel.exe" Arguments="----AppNotificationActivated:" DisplayName="Rebound.ControlPanel">
+							<com:Class Id="cb8cd473-53ef-4c21-80b2-80ae8b1f2f16" />
+						</com:ExeServer>
+					</com:ComServer>
+				</com:Extension>
 			</Extensions>
 		</Application>
 	</Applications>

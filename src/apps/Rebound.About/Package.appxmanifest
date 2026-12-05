@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Package
 	xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
 	xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
@@ -9,7 +9,7 @@
 	xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
 	xmlns:uap8="http://schemas.microsoft.com/appx/manifest/uap/windows10/8"
 	xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-	xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap uap3 uap5 mp desktop desktop6 virtualization rescap">
+	xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10" IgnorableNamespaces="uap uap3 uap5 mp desktop desktop6 virtualization rescap com">
 	<Identity Name="Rebound.About" Publisher="CN=Ivirius Community" Version="0.0.11.0" />
 	<mp:PhoneIdentity PhoneProductId="039b9731-7b33-49de-bb09-5b81d5978d1c" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 	<Properties>
@@ -39,6 +39,16 @@
 				<uap:Extension Category="windows.protocol">
 					<uap:Protocol Name="rebound-about"/>
 				</uap:Extension>
+				<desktop:Extension Category="windows.toastNotificationActivation">
+					<desktop:ToastNotificationActivation ToastActivatorCLSID="4e87546f-f8d6-46d0-a2a9-23a3e90c2a67" />
+				</desktop:Extension>
+				<com:Extension Category="windows.comServer">
+					<com:ComServer>
+						<com:ExeServer Executable="Rebound.About.exe" Arguments="----AppNotificationActivated:" DisplayName="Rebound.About">
+							<com:Class Id="4e87546f-f8d6-46d0-a2a9-23a3e90c2a67" />
+						</com:ExeServer>
+					</com:ComServer>
+				</com:Extension>
 			</Extensions>
 		</Application>
 	</Applications>
