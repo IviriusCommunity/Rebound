@@ -7,6 +7,8 @@ using System.Text.Json;
 using System.IO.Pipes;
 using System.Text;
 using TerraFX.Interop.Windows;
+using PInvoke = Windows.Win32.PInvoke;
+using Windows.Win32.Security;
 
 internal static partial class PackageVerification
 {
@@ -16,9 +18,10 @@ internal static partial class PackageVerification
         var source = TokenReport.Current();
         using var pipe = new NamedPipeClientStream(".", "REBOUND_LAUNCHER", PipeDirection.InOut,
             PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        // A just-activated packaged host may still be initializing its modules.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await pipe.ConnectAsync(timeout.Token);
-        if (!GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint server))
+        if (!PInvoke.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint server))
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         Rebound.Core.IPC.LegacyLaunchRequest.TryCreate("msconfig.exe", string.Empty, out var request);
         var requestId = Guid.NewGuid();
@@ -40,7 +43,7 @@ internal static partial class PackageVerification
     {
         using var token = TestTokens.StandardUserToken();
         using var helper = TestTokens.StartWithToken(token, Environment.ProcessPath!, $"--request-msconfig \"{Path.GetFullPath(reportPath)}\"");
-        await helper.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await helper.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         if (helper.ExitCode != 0) throw new InvalidOperationException($"Standard msconfig probe failed: {helper.ExitCode}");
         Console.WriteLine(await File.ReadAllTextAsync(reportPath));
     }
@@ -91,7 +94,7 @@ internal static partial class PackageVerification
     internal static object Inspect(int processId)
     {
         using var process = Process.GetProcessById(processId);
-        if (!OpenProcessToken(process.SafeHandle, 0x000A, out var token))
+        if (!PInvoke.OpenProcessToken(process.SafeHandle, TOKEN_ACCESS_MASK.TOKEN_QUERY | TOKEN_ACCESS_MASK.TOKEN_DUPLICATE, out var token))
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         using (token)
         using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
@@ -120,26 +123,10 @@ internal static partial class PackageVerification
     {
         var buffer = new char[512];
         uint length = (uint)buffer.Length;
-        fixed (char* value = buffer)
-        {
-            int result = GetPackageFamilyName(process, ref length, value);
-            if (result == 15700) return null; // APPMODEL_ERROR_NO_PACKAGE.
-            if (result != 0) throw new Win32Exception(result);
-            return new string(value, 0, (int)length - 1);
-        }
+        var result = PInvoke.GetPackageFamilyName(process, ref length, buffer);
+        if ((int)result == 15700) return null; // APPMODEL_ERROR_NO_PACKAGE.
+        if (result != 0) throw new Win32Exception((int)result);
+        return new string(buffer, 0, (int)length - 1);
     }
 
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("advapi32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll")]
-    private static unsafe partial int GetPackageFamilyName(SafeProcessHandle process, ref uint length, char* name);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [LibraryImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
 }

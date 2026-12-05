@@ -1,2 +1,7 @@
 GetNamedPipeClientProcessId
 SetForegroundWindow
+DuplicateTokenEx
+CreateProcessWithToken
+CloseHandle
+CreateEnvironmentBlock
+DestroyEnvironmentBlock

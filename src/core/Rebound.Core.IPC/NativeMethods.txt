@@ -1,0 +1,10 @@
+GetNamedPipeClientProcessId
+GetNamedPipeClientSessionId
+OpenProcess
+QueryFullProcessImageName
+OpenProcessToken
+GetTokenInformation
+TOKEN_MANDATORY_LABEL
+TOKEN_PRIVILEGES
+TOKEN_GROUPS
+TOKEN_STATISTICS

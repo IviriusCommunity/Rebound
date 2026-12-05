@@ -6,6 +6,8 @@ using System.Diagnostics;
 using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
 using System.Text;
+using Windows.Win32;
+using Windows.Win32.System.Threading;
 
 #pragma warning disable CA1031 // Do not catch general exception types
 
@@ -32,7 +34,7 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
 {
     internal NamedPipeServerStream Stream { get; }
     public int ProcessId { get; }
-    private readonly SafeProcessHandle _clientProcess;
+    private readonly SafeFileHandle _clientProcess;
     private static readonly int[] ComparedTokenFields = [12, 20, 21, 29];
     private static readonly int[] ComparedGroupFields = [2, 11, 30];
 
@@ -52,7 +54,7 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
     /// <param name="pid">The process identifier (PID) associated with the connected client.</param>
     /// <param name="exePath">The file system path to the executable of the connected process, or null if not available.</param>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="stream"/> is null.</exception>
-    internal PipeConnection(NamedPipeServerStream stream, int pid, string? exePath, SafeProcessHandle clientProcess)
+    internal PipeConnection(NamedPipeServerStream stream, int pid, string? exePath, SafeFileHandle clientProcess)
     {
         Stream = stream ?? throw new ArgumentNullException(nameof(stream));
         ProcessId = pid;
@@ -114,9 +116,9 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
 
     internal static unsafe PipeConnection? TryCreate(NamedPipeServerStream stream)
     {
-        if (!PipePeer.GetNamedPipeClientProcessId(stream.SafePipeHandle, out uint pid) ||
+        if (!PInvoke.GetNamedPipeClientProcessId(stream.SafePipeHandle, out uint pid) ||
             pid == 0 ||
-            !PipePeer.GetNamedPipeClientSessionId(stream.SafePipeHandle, out uint session))
+            !PInvoke.GetNamedPipeClientSessionId(stream.SafePipeHandle, out uint session))
             return null;
 
         using var currentProcess = Process.GetCurrentProcess();
@@ -125,7 +127,7 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
 
         // QUERY_LIMITED_INFORMATION works across bitness and does not require
         // access to the peer's modules or virtual memory.
-        SafeProcessHandle? process = PipePeer.OpenProcess(0x1000, false, pid);
+        SafeFileHandle? process = PInvoke.OpenProcess_SafeHandle(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         try
         {
             if (process.IsInvalid)
@@ -138,16 +140,13 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
                 return null;
 
             // Recheck the endpoint after opening the process.
-            if (!PipePeer.GetNamedPipeClientProcessId(stream.SafePipeHandle, out uint confirmedPid) || confirmedPid != pid)
+            if (!PInvoke.GetNamedPipeClientProcessId(stream.SafePipeHandle, out uint confirmedPid) || confirmedPid != pid)
                 return null;
 
             var path = new char[32768];
             uint size = (uint)path.Length;
-            fixed (char* buffer = path)
-            {
-                if (!PipePeer.QueryFullProcessImageName(process, 0, buffer, ref size))
-                    return null;
-            }
+            if (!PInvoke.QueryFullProcessImageName(process, 0, path, ref size))
+                return null;
             var connection = new PipeConnection(stream, checked((int)pid), new string(path, 0, (int)size), process);
             process = null; // Ownership transferred to the connection.
             return connection;
