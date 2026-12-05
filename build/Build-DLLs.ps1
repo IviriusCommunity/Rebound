@@ -106,6 +106,7 @@ try {
     foreach ($hook in @(
         "Rebound.Forge.Hooks.About",
         "Rebound.Forge.Hooks.Launcher",
+        "Rebound.Forge.Hooks.Menus",
         "Rebound.Forge.Hooks.Run"
     )) {
         Build-Hook -HookName $hook -Root $root

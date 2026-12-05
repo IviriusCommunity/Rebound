@@ -5,6 +5,12 @@
 
 # Custom files
 
+# Generated distribution payloads (produced by CI or local build scripts).
+/src/core/forge/Rebound.Forge.Assets/Modding/
+/eng/Rebound.Installer/Rebound.Hub.cer
+/eng/Rebound.Installer/Rebound.Hub.msixbundle
+/eng/Rebound.Installer/Certificates/
+
 /Rebound/Rebound11Files/Executables/Quick Full Computer Cleanup.exe
 /Rebound/Rebound11Files/Executables/QuickFullComputerCleanup.exe
 

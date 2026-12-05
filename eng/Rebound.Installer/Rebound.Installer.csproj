@@ -10,20 +10,16 @@
 
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
 		<ApplicationManifest>app.manifest</ApplicationManifest>
 
-		<PublishSingleFile>true</PublishSingleFile>
+		<!-- Native AOT already produces a single native executable. -->
 		<SelfContained>true</SelfContained>
 		<PublishAot>true</PublishAot>
 		<PublishTrimmed>true</PublishTrimmed>
-		<IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
-		<IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-		<EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
 		<CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
 
-		<PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
-		<PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -35,6 +31,7 @@
 	<ItemGroup>
 		<EmbeddedResource Include="Rebound.Hub.cer"/>
 		<EmbeddedResource Include="Rebound.Hub.msixbundle"/>
+		<EmbeddedResource Include="Certificates\*.cer" />
 	</ItemGroup>
 
 </Project>
