@@ -28,7 +28,7 @@ try {
     Remove-Item -LiteralPath $userTrust
 
     $installer = Join-Path $root 'artifacts/ci/installer/x64/Rebound.Installer.exe'
-    $process = Start-Process -FilePath $installer -ArgumentList '--trust-certificate' -Wait -PassThru
+    $process = Start-Process -FilePath $installer -ArgumentList '--trust-certificate' -WindowStyle Hidden -Wait -PassThru
     if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath $machineTrust)) {
         throw 'The installer did not trust the embedded Hub certificate in LocalMachine/TrustedPeople.'
     }

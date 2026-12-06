@@ -22,10 +22,11 @@ afterwards. This smoke test requires an administrator and a clean account.
 Download `Rebound-Installer-x64` or `Rebound-Installer-ARM64` from the workflow run;
 each contains one native executable. `Rebound-Hub` contains its bundle and public
 certificate, and `Rebound-Forge-assets` contains the component bundles and hooks.
-Artifacts are retained for 14 days. Publishing never runs the installer.
+Artifacts are retained for 14 days. The smoke test invokes the certificate helper
+without opening the interactive installer.
 
 For the same build locally, run `./build/Build.ps1`. Prerequisites: Visual Studio
-2026 with MSVC x64/ARM64 and the Windows 26100 SDK, CMake, Ninja and .NET 10.
+2026 with MSVC x64/ARM64 and the Windows 26100 SDK, CMake, Ninja, PowerShell 7 and .NET 10.
 MSBuild must be on PATH and the CommunityToolkit Labs feed configured as in
 `.github/steps/setup_build/action.yml`. Individual package builds accept a
 `-CertificatePath` pointing to the shared PFX through `build/Build-CIPackage.ps1`,
