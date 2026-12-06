@@ -1,0 +1,22 @@
+name: Rebound distribution CI
+
+on:
+  push:
+    paths: &build-paths
+      - 'src/**'
+      - 'eng/Rebound.Installer/**'
+      - 'build/**'
+      - 'var/**'
+      - 'global.json'
+      - 'Rebound.slnx'
+      - '.github/workflows/**'
+      - '.github/steps/setup_build/**'
+  pull_request:
+    paths: *build-paths
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    uses: ./.github/workflows/rebound-production.yml

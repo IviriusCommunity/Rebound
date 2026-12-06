@@ -1,80 +1,42 @@
-param(
-    [switch]$Verbose
-)
+[CmdletBinding()]
+param()
 
 $ErrorActionPreference = 'Stop'
+$root = (Resolve-Path "$PSScriptRoot/..").Path
+$assets = Join-Path $root 'src/core/forge/Rebound.Forge.Assets'
+$installer = Join-Path $root 'eng/Rebound.Installer'
 
-function Write-Header {
-    param([string]$Message)
-    Write-Host "`n$Message" -ForegroundColor Cyan
-    Write-Host ("-" * $Message.Length) -ForegroundColor DarkGray
-}
+$global:LASTEXITCODE = 0
+& "$PSScriptRoot/Update-Versions.ps1"
+if ($LASTEXITCODE -ne 0) { throw 'Version update failed.' }
 
-function Write-Success {
-    param([string]$Message)
-    Write-Host "  [OK] " -NoNewline -ForegroundColor Green
-    Write-Host $Message
-}
-
-function Write-Step {
-    param([string]$Message)
-    Write-Host "`n  $Message" -ForegroundColor White
-}
-
-function Write-ErrorMessage {
-    param([string]$Message)
-    Write-Host "  [ERROR] " -NoNewline -ForegroundColor Red
-    Write-Host $Message
-}
-
-# Main execution
-Write-Header "Rebound Full Build"
-
+# One temporary PFX signs every application and the Hub.
+$pfxPath = Join-Path ([IO.Path]::GetTempPath()) "Rebound.$([guid]::NewGuid().ToString('N')).pfx"
+$previousPassword = $env:PackageCertificatePassword
+$certificate = New-SelfSignedCertificate -Type Custom -Subject 'CN=Ivirius Community' `
+    -FriendlyName 'Rebound build signing' -CertStoreLocation 'Cert:/CurrentUser/My' `
+    -KeyAlgorithm RSA -KeyLength 2048 -KeyUsage DigitalSignature -HashAlgorithm SHA256 `
+    -NotAfter (Get-Date).AddYears(1) `
+    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
 try {
-    $scriptFolder = Split-Path -Parent $MyInvocation.MyCommand.Path
-    
-    $scriptsToRun = @(
-        "Update-Versions.ps1",
-        "Build-DLLs.ps1",
-        "Build-Apps.ps1",
-        "Build-Hub.ps1"
-    )
-
-    $completedCount = 0
-    
-    foreach ($script in $scriptsToRun) {
-        $scriptPath = Join-Path $scriptFolder $script
-        
-        Write-Step "Running $script"
-        
-        if (-not (Test-Path $scriptPath)) {
-            throw "Script not found: $scriptPath"
-        }
-
-        $params = @{}
-        if ($Verbose) {
-            $params['Verbose'] = $true
-        }
-
-        # Reset LASTEXITCODE before running
-        $global:LASTEXITCODE = 0
-        
-        & $scriptPath @params
-        
-        if ($LASTEXITCODE -ne 0) {
-            throw "Script failed with exit code $LASTEXITCODE"
-        }
-        
-        Write-Success "$script completed"
-        $completedCount++
+    # MSBuild reads this property from its environment, keeping the password off the command line.
+    $env:PackageCertificatePassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    $password = ConvertTo-SecureString $env:PackageCertificatePassword -AsPlainText -Force
+    Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $password | Out-Null
+    Write-Host "Signing the complete distribution from one PFX ($($certificate.Thumbprint))"
+    & "$PSScriptRoot/Build-DLLs.ps1"
+    foreach ($name in 'Rebound.About','Rebound.ControlPanel','Rebound.Cleanup','Rebound.ServiceHost','Rebound.Shell') {
+        & "$PSScriptRoot/Build-CIPackage.ps1" -Name $name -OutputDirectory $assets `
+            -CertificatePath $pfxPath
     }
-
-    Write-Host "`n  [SUCCESS] All $completedCount build script(s) completed!`n" -ForegroundColor Green
-
-    Write-Host "`n  [SUCCESS] Rebound build has finished! Enjoy!`n" -ForegroundColor Green
+    & "$PSScriptRoot/Build-CIPackage.ps1" -Name Rebound.Hub -OutputDirectory $installer `
+        -CertificatePath $pfxPath
+    foreach ($platform in 'x64','ARM64') {
+        & "$PSScriptRoot/Publish-Installer.ps1" -Platform $platform
+    }
 }
-catch {
-    Write-Host "`n  [FAILED] Build process failed!" -ForegroundColor Red
-    Write-Host "  Error: $_`n" -ForegroundColor Red
-    exit 1
+finally {
+    $env:PackageCertificatePassword = $previousPassword
+    if (Test-Path -LiteralPath $pfxPath) { Remove-Item -LiteralPath $pfxPath -Force }
+    Remove-Item -LiteralPath "Cert:/CurrentUser/My/$($certificate.Thumbprint)" -DeleteKey
 }

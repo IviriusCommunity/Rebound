@@ -9,14 +9,14 @@
 
   <Identity
     Name="Rebound.Cleanup"
-    Publisher="CN=Ivirius"
+    Publisher="CN=Ivirius Community"
     Version="0.0.11.0" />
 
   <mp:PhoneIdentity PhoneProductId="e8dfd11c-954d-46a2-b700-9cbc6201f056" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
     <DisplayName>Rebound Disk Cleanup</DisplayName>
-    <PublisherDisplayName>Ivirius</PublisherDisplayName>
+    <PublisherDisplayName>Ivirius Community</PublisherDisplayName>
     <Logo>Assets\Package\StoreLogo.png</Logo>
   </Properties>
 
