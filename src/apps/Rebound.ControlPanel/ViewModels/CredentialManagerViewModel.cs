@@ -9,6 +9,7 @@ using Rebound.Core.Native.Wrappers;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -595,34 +596,41 @@ internal partial class CredentialManagerViewModel : ObservableObject
         {
             var list = new List<WindowsCredential>((int)count);
 
+            CREDENTIALW** credentialArray =
+                (CREDENTIALW**)creds.DangerousGetHandle();
+
             for (int i = 0; i < count; i++)
             {
-                var c = (*(CREDENTIALW**)creds.DangerousGetHandle())[i];
+                CREDENTIALW* p = credentialArray[i];
+
+                if (p == null)
+                    continue;
+
+                CREDENTIALW c = *p;
 
                 string password = string.Empty;
                 bool isPasswordAvailable = false;
 
-                try
+                if (c.CredentialBlob != null && c.CredentialBlobSize > 0)
                 {
-                    if (c.CredentialBlob != null && c.CredentialBlobSize > 0)
+                    int byteCount = checked((int)c.CredentialBlobSize);
+
+                    if (byteCount % sizeof(char) == 0)
                     {
-                        password = Marshal.PtrToStringUni(
-                            (nint)c.CredentialBlob,
-                            (int)c.CredentialBlobSize / sizeof(char))
-                            ?? string.Empty;
+                        password = new string(
+                            (char*)c.CredentialBlob,
+                            0,
+                            byteCount / sizeof(char));
 
                         isPasswordAvailable = true;
                     }
                 }
-                catch
-                {
-                    password = string.Empty;
-                    isPasswordAvailable = false;
-                }
+
+                string targetName = c.TargetName.ToString();
 
                 list.Add(new WindowsCredential(this)
                 {
-                    Url = ExtractTargetWithRegex(c.TargetName.ToString()),
+                    Url = ExtractTargetWithRegex(targetName),
                     Username = c.UserName.ToString(),
                     Persist = c.Persist != CRED_PERSIST.CRED_PERSIST_NONE,
                     LastWritten =
@@ -631,7 +639,7 @@ internal partial class CredentialManagerViewModel : ObservableObject
                             ? string.Empty
                             : TryGetFileTime(c.LastWritten),
                     Type = c.Type,
-                    Name = c.TargetName.ToString(),
+                    Name = targetName,
                     Password = password,
                     IsPasswordAvailable = isPasswordAvailable
                 });
