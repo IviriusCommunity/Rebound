@@ -9,10 +9,8 @@
 /src/core/forge/Rebound.Forge.Assets/Modding/
 /eng/Rebound.Installer/Rebound.Hub.cer
 /eng/Rebound.Installer/Rebound.Hub.msixbundle
-/eng/Rebound.Installer/Certificates/
 
-/Rebound/Rebound11Files/Executables/Quick Full Computer Cleanup.exe
-/Rebound/Rebound11Files/Executables/QuickFullComputerCleanup.exe
+
 
 # User-specific files
 *.rsuser
@@ -372,57 +370,6 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
-/src/platforms/Rebound.About/rwinver.exe
-/src/platforms/Rebound.About/rwinver.exe
-/src/platforms/Rebound.App/rosk.exe
-/src/components/shell/Rebound.Shell.ExperienceHost/rshell.exe
-/src/platforms/Rebound.App/Modding/Launchers/Rebound About.exe
-/src/platforms/Rebound.App/Modding/Launchers/rwinver.exe
-/src/platforms/Rebound.App/Modding/Launchers/rcleanmgr.exe
-/src/platforms/Rebound.App/Modding/Launchers/Rebound User Account Control Settings.exe
-/src/platforms/Rebound.App/Modding/Launchers/rcontrol.exe
-/src/platforms/Rebound.App/Modding/Launchers/ruseraccountcontrolsettings.exe
-/src/platforms/Rebound.Installer/Package.msix
-/src/platforms/Rebound.Installer/Certificate.cer
-/src/platforms/Rebound.Installer/dotNET9Runtime.exe
-/src/platforms/Rebound.App/Modding/Launchers/rshell.exe
-/src/platforms/Rebound.Installer/ReboundHub.exe
-/src/platforms/Rebound.Installer/Rebound Hub.exe
-/src/platforms/Rebound.App/Modding/Apps/rwinver/CommunityToolkit.Common.dll
-/src/platforms/Rebound.App/Modding/Apps/rwinver/wuceffectsi.dll
-/src/platforms/Rebound.App/Modding/Apps/rwinver/CommunityToolkit.WinUI.Extensions.dll
-/src/platforms/Rebound.App/Modding/Apps/rwinver/CommunityToolkit.WinUI.Helpers.dll
 
-# Rebound build structure
-/src/platforms/Rebound.App/Modding/Apps/
-/_site
-/api
-/eng/distribution/standalone/Rebound.Distribution/Rebound.Hub.msixbundle
-/src/core/forge/Rebound.Forge.Assets/Modding/ServiceHost
-/src/system/Rebound.Hub/Modding/ServiceHost
-/src/core/forge/Rebound.Forge.Assets/Modding/ServiceHost/ServiceHost.zip
-/src/core/forge/Rebound.Forge.Assets/Modding/ServiceHost/ServiceHost.zip
-/src/system/Rebound.ServiceHost/Hooks/Rebound.Forge.Hooks.Run.dll
-/src/system/Rebound.ServiceHost/Hooks/Rebound.Forge.Hooks.ShutdownWindow.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/Launchers/Rebound.Launcher.exe
-/eng/distribution/standalone/Rebound.Distribution/Rebound Uninstaller.exe
-/src/system/Rebound.ServiceHost/Hooks/Rebound.Forge.Hooks.Start.dll
-/src/system/Rebound.ServiceHost/Hooks/Rebound.Forge.Hooks.Start.dll
-/src/system/Rebound.ServiceHost/Hooks/Rebound.Forge.Hooks.ActionCenter.dll
-/src/system/Rebound.ServiceHost/Hooks/Rebound.Forge.Hooks.AltTab.dll
-/src/core/forge/hooks/Rebound.Forge.Hooks.About/build
-/src/core/forge/hooks/Rebound.Forge.Hooks.Run/build
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.About.ARM64.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.About.x64.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.CharacterMap.ARM64.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.CharacterMap.x64.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.About.ARM64.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.About.x64.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.Launcher.ARM64.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.Launcher.x64.dll
-/eng/Rebound.Installer/Hub/Rebound.Hub.cer
-/eng/Rebound.Installer/Hub/Rebound.Hub.msixbundle
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.Run.ARM64.dll
-/src/core/forge/Rebound.Forge.Assets/Modding/DLLs/Rebound.Forge.Hooks.Run.x64.dll
-/eng/Rebound.Installer/Rebound.Hub.cer
-/eng/Rebound.Installer/Rebound.Hub.msixbundle
+# Native intermediate build directories
+/src/core/forge/hooks/*/build/

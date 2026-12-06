@@ -1,0 +1,52 @@
+name: Rebound production
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build signed distribution
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/steps/setup_build
+      - name: Build hooks, sign packages and publish installers
+        shell: pwsh
+        run: ./build/Build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rebound-Forge-assets
+          path: |
+            src/core/forge/Rebound.Forge.Assets/Modding/
+            !src/core/forge/Rebound.Forge.Assets/Modding/DLLs/*Menus*
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rebound-Hub
+          path: |
+            eng/Rebound.Installer/Rebound.Hub.msixbundle
+            eng/Rebound.Installer/Rebound.Hub.cer
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rebound-Installer-x64
+          path: artifacts/ci/installer/x64/Rebound.Installer.exe
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rebound-Installer-ARM64
+          path: artifacts/ci/installer/ARM64/Rebound.Installer.exe
+          if-no-files-found: error
+          retention-days: 14

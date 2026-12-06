@@ -6,8 +6,7 @@ $root = (Resolve-Path "$PSScriptRoot/..").Path
 $output = Join-Path $root "artifacts/ci/installer/$Platform"
 $rid = if ($Platform -eq 'ARM64') { 'win-arm64' } else { 'win-x64' }
 $installer = Join-Path $root 'eng/Rebound.Installer'
-foreach ($asset in @('Rebound.Hub.msixbundle','Rebound.Hub.cer') +
-    @('About','ControlPanel','Cleanup','ServiceHost','Shell' | ForEach-Object { "Certificates/Rebound.$_.cer" })) {
+foreach ($asset in 'Rebound.Hub.msixbundle','Rebound.Hub.cer') {
     if (!(Test-Path -LiteralPath (Join-Path $installer $asset) -PathType Leaf)) {
         throw "Missing installer asset: $asset. Build and stage the signed Hub first."
     }

@@ -31,7 +31,6 @@
 	<ItemGroup>
 		<EmbeddedResource Include="Rebound.Hub.cer"/>
 		<EmbeddedResource Include="Rebound.Hub.msixbundle"/>
-		<EmbeddedResource Include="Certificates\*.cer" />
 	</ItemGroup>
 
 </Project>

@@ -111,14 +111,6 @@
       <Link>Modding\DLLs\Rebound.Forge.Hooks.Launcher.x64.dll</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Menus.ARM64.dll">
-      <Link>Modding\DLLs\Rebound.Forge.Hooks.Menus.ARM64.dll</Link>
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Menus.x64.dll">
-      <Link>Modding\DLLs\Rebound.Forge.Hooks.Menus.x64.dll</Link>
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
     <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Run.ARM64.dll">
       <Link>Modding\DLLs\Rebound.Forge.Hooks.Run.ARM64.dll</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>

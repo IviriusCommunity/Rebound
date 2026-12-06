@@ -93,19 +93,12 @@ internal static class Program
             StoreLocation.CurrentUser);
 
         store.Open(OpenFlags.ReadWrite);
-        var certificateNames = assembly.GetManifestResourceNames().Where(name =>
-            name == "Rebound.Installer.Rebound.Hub.cer" ||
-            (name.StartsWith("Rebound.Installer.Certificates.", StringComparison.Ordinal) &&
-             name.EndsWith(".cer", StringComparison.Ordinal)));
-        foreach (var name in certificateNames)
-        {
-            using var certificateStream = assembly.GetManifestResourceStream(name)
-                ?? throw new InvalidOperationException("Certificate resource not found.");
-            using var memoryStream = new MemoryStream();
-            certificateStream.CopyTo(memoryStream);
-            using var certificate = X509CertificateLoader.LoadCertificate(memoryStream.ToArray());
-            store.Add(certificate);
-        }
+        using var certificateStream = assembly.GetManifestResourceStream("Rebound.Installer.Rebound.Hub.cer")
+            ?? throw new InvalidOperationException("Certificate resource not found.");
+        using var memoryStream = new MemoryStream();
+        certificateStream.CopyTo(memoryStream);
+        using var certificate = X509CertificateLoader.LoadCertificate(memoryStream.ToArray());
+        store.Add(certificate);
 
         // Launch App Installer
         Process.Start(new ProcessStartInfo

@@ -1,32 +1,23 @@
-# Distribution CI
+# Distribution builds
 
-`Rebound distribution` runs on relevant pushes and pull requests and supports
-manual dispatch. It builds the four native hook scripts for x64 and ARM64 and
-reuses `rebound-about.yml` to sign and bundle About, Control Panel, Disk Cleanup,
-ServiceHost and Shell. The Hub job downloads these artifacts into Forge assets
-before packaging the Hub. Installer jobs embed the Hub and public certificates
-and publish Native AOT executables for x64 and ARM64.
+Run **Rebound production** in Actions > Run workflow. No inputs or Secrets are
+required. It invokes the same build as pull requests and pushes, on one Windows
+runner: update versions, build the About/Launcher/Run hooks, sign the five app
+bundles and the Hub, then publish the x64 and ARM64 installers.
 
-Artifacts (retained for 14 days):
+The entire run uses one self-signed `CN=Ivirius Community` certificate. Only its
+public `.cer` is embedded in the installer, alongside the Hub bundle. The private
+key stays on the runner and is removed when the build ends. A new certificate is
+created for each run. The installer keeps its CurrentUser/TrustedPeople mechanism.
+The Menus hook remains disabled until it is production ready.
 
-- `forge-native-hooks`: `Modding/DLLs/*.dll`.
-- `forge-Rebound.<app>`: `Modding/Packages/<app>.msixbundle` and `.cer`.
-- `forge-Rebound.Hub`: `Rebound.Hub.msixbundle`, `Rebound.Hub.cer`, and the
-  component certificates in `Certificates/`.
-- `Rebound-Installer-x64` / `Rebound-Installer-ARM64`: one installer executable.
+Download `Rebound-Installer-x64` or `Rebound-Installer-ARM64` from the workflow run;
+each contains one native executable. `Rebound-Hub` contains its bundle and public
+certificate, and `Rebound-Forge-assets` contains the component bundles and hooks.
+Artifacts are retained for 14 days. Publishing never runs the installer.
 
-The package workflow can still be dispatched independently to build About.
-CI uses temporary self-signed code-signing certificates, matching each manifest's
-Publisher. It never uploads private keys. The installer retains its existing
-CurrentUser/TrustedPeople trust mechanism and also trusts the embedded component
-certificates, since separately signed components otherwise lack a trusted signer.
-Production releases need a stable signing identity; these CI certificates change
-between runs. CI packages preserve existing application identities and runtime
-dependencies. Publishing does not install or launch the installer.
-
-Local prerequisites: Visual Studio 2026 with MSVC x64/ARM64, the Windows 26100 SDK,
-CMake, Ninja and .NET 10. Put MSBuild on PATH and configure the CommunityToolkit
-Labs NuGet feed as in `.github/steps/setup_build/action.yml`. Native builds use
-`build/Build-DLLs.ps1`; package staging uses `build/Build-CIPackage.ps1`; after
-staging the Hub artifact under `eng/Rebound.Installer`, use
-`build/Publish-Installer.ps1 -Platform x64` (or `ARM64`).
+For the same build locally, run `./build/Build.ps1`. Prerequisites: Visual Studio
+2026 with MSVC x64/ARM64 and the Windows 26100 SDK, CMake, Ninja and .NET 10.
+MSBuild must be on PATH and the CommunityToolkit Labs feed configured as in
+`.github/steps/setup_build/action.yml`. Individual package builds accept a
+`-CertificateThumbprint` from CurrentUser/My through `build/Build-CIPackage.ps1`.
