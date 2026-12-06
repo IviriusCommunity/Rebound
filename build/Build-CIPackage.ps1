@@ -4,7 +4,7 @@ param(
     [ValidateSet('Rebound.About','Rebound.ControlPanel','Rebound.Cleanup','Rebound.ServiceHost','Rebound.Shell','Rebound.Hub')]
     [string]$Name,
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [Parameter(Mandatory)][string]$CertificateThumbprint
+    [Parameter(Mandatory)][string]$CertificatePath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,8 +22,12 @@ $assets = Join-Path $root 'src/core/forge/Rebound.Forge.Assets'
 if ($Name -eq 'Rebound.Hub') { & "$PSScriptRoot/Test-DistributionAssets.ps1" -AssetsDirectory $assets }
 [xml]$manifest = Get-Content -LiteralPath (Join-Path $projectDirectory 'Package.appxmanifest') -Raw
 
-$certificate = Get-Item -LiteralPath "Cert:/CurrentUser/My/$CertificateThumbprint"
-if (!$certificate.HasPrivateKey -or $certificate.Subject -ne 'CN=Ivirius Community' -or
+$CertificatePath = (Resolve-Path -LiteralPath $CertificatePath).Path
+$password = ConvertTo-SecureString $env:PackageCertificatePassword -AsPlainText -Force
+$pfx = Get-PfxData -FilePath $CertificatePath -Password $password
+if ($pfx.EndEntityCertificates.Count -ne 1) { throw 'The shared PFX must contain one signing certificate.' }
+$certificate = $pfx.EndEntityCertificates[0]
+if ($certificate.Subject -ne 'CN=Ivirius Community' -or
     $manifest.Package.Identity.Publisher -ne $certificate.Subject) {
     throw "$Name must use the shared CN=Ivirius Community signing certificate."
 }
@@ -35,7 +39,8 @@ $arguments = @(
     '-p:AppxBundlePlatforms=x64|ARM64', '-p:UapAppxPackageBuildMode=SideloadOnly',
     '-p:GenerateAppxPackageOnBuild=true', '-p:GenerateAppInstallerFile=false',
     "-p:SolutionDir=$root\", "-p:AppxPackageDir=$packageDirectory\",
-    '-p:AppxPackageSigningEnabled=true', '-p:PackageCertificateKeyFile=',
+    '-p:AppxPackageSigningEnabled=true', "-p:PackageCertificateKeyFile=$CertificatePath",
+    # Manifest generation needs the thumbprint to resolve a password-protected PFX.
     "-p:PackageCertificateThumbprint=$($certificate.Thumbprint)", '-verbosity:minimal', '-nologo'
 )
 & msbuild @arguments
@@ -63,5 +68,5 @@ $destination = if ($Name -eq 'Rebound.Hub') { $OutputDirectory } else { Join-Pat
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 Copy-Item -LiteralPath $bundles[0].FullName -Destination (Join-Path $destination "$Name.msixbundle") -Force
 if ($Name -eq 'Rebound.Hub') {
-    Export-Certificate -Cert $certificate -FilePath (Join-Path $destination 'Rebound.Hub.cer') | Out-Null
+    Export-Certificate -Cert $signature.SignerCertificate -FilePath (Join-Path $destination 'Rebound.Hub.cer') | Out-Null
 }

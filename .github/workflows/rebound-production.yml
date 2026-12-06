@@ -22,6 +22,9 @@ jobs:
       - name: Build hooks, sign packages and publish installers
         shell: pwsh
         run: ./build/Build.ps1
+      - name: Verify certificate trust and install all six bundles
+        shell: pwsh
+        run: ./build/Test-DistributionInstallation.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: Rebound-Forge-assets
