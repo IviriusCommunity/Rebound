@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<me:DesktopFlyout
+    x:Class="Rebound.ServiceHost.Views.SystemTrayFlyout"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:Rebound.ServiceHost.Views"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:me="using:DesktopFlyouts"
+    mc:Ignorable="d">
+    <me:DesktopFlyoutIsland
+        Width="400"
+        IslandHeight="200"
+        IslandWidth="400">
+        <Grid>
+            <StackPanel Margin="24">
+                <TextBlock
+                    FontSize="24"
+                    FontWeight="SemiBold"
+                    Text="Rebound" />
+                <TextBlock Margin="0,8,0,0" Text="Rebound is running." />
+                <TextBlock Text="You'll see status updates here." />
+            </StackPanel>
+            <Grid
+                Padding="24"
+                VerticalAlignment="Bottom"
+                Background="{ThemeResource SystemControlBackgroundAltMediumLowBrush}"
+                ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button
+                    x:Name="RunButton"
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind LaunchReboundHubCommand}"
+                    Content="Open Rebound Hub"
+                    Style="{ThemeResource AccentButtonStyle}" />
+                <Button
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind ExitReboundCommand}"
+                    Content="Exit Rebound" />
+            </Grid>
+        </Grid>
+    </me:DesktopFlyoutIsland>
+</me:DesktopFlyout>

@@ -106,13 +106,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="cards:LinkCard">
-                            <Grid CornerRadius="8">
-                                <Grid.Background>
-                                    <AcrylicBrush
-                                        TintColor="{ThemeResource SolidBackgroundFillColorBase}"
-                                        TintLuminosityOpacity="1"
-                                        TintOpacity="0" />
-                                </Grid.Background>
+                            <Grid Background="{ThemeResource AcrylicBackgroundFillColorBaseBrush}" CornerRadius="8">
                                 <Button
                                     Width="240"
                                     Height="180"
@@ -220,14 +214,10 @@
                                                 Opacity="0.35"
                                                 Source="{x:Bind IconPath}"
                                                 Stretch="Fill" />
-                                            <Border Grid.RowSpan="2" Grid.ColumnSpan="2">
-                                                <Border.Background>
-                                                    <AcrylicBrush
-                                                        TintColor="{ThemeResource SolidBackgroundFillColorQuarternary}"
-                                                        TintLuminosityOpacity="1"
-                                                        TintOpacity="0" />
-                                                </Border.Background>
-                                            </Border>
+                                            <Border
+                                                Grid.RowSpan="2"
+                                                Grid.ColumnSpan="2"
+                                                Background="{ThemeResource AcrylicBackgroundFillColorBaseBrush}" />
                                             <Image
                                                 Width="40"
                                                 Margin="16"
@@ -265,13 +255,7 @@
                                                 Opacity="0.5"
                                                 Source="{x:Bind PicturePath}"
                                                 Stretch="Fill" />
-                                            <Border>
-                                                <Border.Background>
-                                                    <AcrylicBrush
-                                                        TintColor="{ThemeResource SolidBackgroundFillColorQuarternary}"
-                                                        TintLuminosityOpacity="1"
-                                                        TintOpacity="0" />
-                                                </Border.Background>
+                                            <Border Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}">
                                                 <Border
                                                     Margin="16"
                                                     HorizontalAlignment="Center"

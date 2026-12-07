@@ -28,14 +28,21 @@ public static partial class Variables
         Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
                      "Rebound");
 
+    public static readonly string ReboundProgramDataRootFolder =
+        Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.CommonApplicationData),
+                     "Rebound");
+
+    public static readonly string ReboundProgramDataFolder =
+        Path.Combine(ReboundProgramDataRootFolder, Path.GetFileName(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile)));
+
     /// <summary>
     /// Contains dynamically linked libraries (DLLs) for Rebound apps to use.
     /// </summary>
     public static readonly string ReboundLibsFolder =
-        Path.Combine(ReboundDataFolder, "Libs");
+        Path.Combine(ReboundProgramDataFolder, "Libs");
 
     public static readonly string ReboundProgramAssociationsFolder =
-        Path.Combine(ReboundDataFolder, "ProgramAssociations");
+        Path.Combine(ReboundProgramDataFolder, "ProgramAssociations");
 
     /// <summary>
     /// Represents the full path to the temporary log file used by the application.
@@ -52,13 +59,13 @@ public static partial class Variables
     /// Represents the full path to the Mods folder within the application's program data directory.
     /// </summary>
     public static readonly string ReboundModsFolder =
-        Path.Combine(ReboundDataFolder, "Mods");
+        Path.Combine(ReboundProgramDataFolder, "Mods");
 
     /// <summary>
     /// Represents the full path to the DLLs folder within Rebound's data directory.
     /// </summary>
     public static readonly string ReboundInjectedDLLsFolder =
-        Path.Combine(ReboundDataFolder, "InjectedDLLs");
+        Path.Combine(ReboundProgramDataFolder, "InjectedDLLs");
 
     /// <summary>
     /// Argument used to launch the legacy versions of Rebound apps.

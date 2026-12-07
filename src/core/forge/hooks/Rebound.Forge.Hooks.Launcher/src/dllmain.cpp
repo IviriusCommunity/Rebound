@@ -427,27 +427,44 @@ static bool BuildAssociationFilePath(
     if (IsReservedDeviceName(name))
         return false;
 
-    const DWORD required = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
+    PWSTR programData = nullptr;
+    PWSTR userProfile = nullptr;
 
-    if (required == 0)
+    if (FAILED(SHGetKnownFolderPath(
+        FOLDERID_ProgramData, KF_FLAG_DEFAULT, nullptr, &programData)))
+    {
         return false;
+    }
 
-    std::vector<wchar_t> buffer(required);
-
-    const DWORD length = GetEnvironmentVariableW(
-        L"LOCALAPPDATA", buffer.data(), required);
-
-    if (length == 0 || length >= required)
+    if (FAILED(SHGetKnownFolderPath(
+        FOLDERID_Profile, KF_FLAG_DEFAULT, nullptr, &userProfile)))
+    {
+        CoTaskMemFree(programData);
         return false;
+    }
 
-    associationPath.assign(buffer.data(), length);
+    associationPath.assign(programData);
+    associationPath += L"\\Rebound\\";
 
-    if (associationPath.back() != L'\\')
-        associationPath += L'\\';
+    std::wstring profile(userProfile);
+    const size_t profileSeparator = profile.find_last_of(L"\\/");
 
-    associationPath += L"Rebound\\ProgramAssociations\\";
+    if (profileSeparator == std::wstring::npos ||
+        profileSeparator == profile.size() - 1)
+    {
+        CoTaskMemFree(programData);
+        CoTaskMemFree(userProfile);
+        associationPath.clear();
+        return false;
+    }
+
+    associationPath += profile.substr(profileSeparator + 1);
+    associationPath += L"\\ProgramAssociations\\";
     associationPath += name;
     associationPath += L".prassoc";
+
+    CoTaskMemFree(programData);
+    CoTaskMemFree(userProfile);
 
     return true;
 }

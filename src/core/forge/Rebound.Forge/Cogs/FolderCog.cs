@@ -54,7 +54,7 @@ public partial class FolderCog : ICog
 
             DirectoryEx.Create(Path);
             if (LockBehindAdmin)
-                EnsureProtectedDirectory(Path);
+                DirectoryEx.EnsureProtectedDirectory(Path);
 
             ReboundLogger.WriteToLog(
                 "FolderCog Apply", 
@@ -136,60 +136,5 @@ public partial class FolderCog : ICog
 
             return Task.FromResult(new CogStatus(CogState.Unknown, ex.Message));
         }
-    }
-
-    /// <summary>
-    /// Creates a directory at the specified path and sets access permissions to allow only the local Administrators
-    /// group and the Local System account full control.
-    /// </summary>
-    /// <remarks>Existing permissions are replaced and inheritance is disabled.</remarks>
-    /// <param name="path">The path of the directory to create and protect.</param>
-    public static void EnsureProtectedDirectory(string path)
-    {
-        Directory.CreateDirectory(path);
-
-        SecurityIdentifier users = new(
-            WellKnownSidType.AuthenticatedUserSid, null);
-
-        SecurityIdentifier administrators = new(
-            WellKnownSidType.BuiltinAdministratorsSid, null);
-
-        SecurityIdentifier system = new(
-            WellKnownSidType.LocalSystemSid, null);
-
-        const InheritanceFlags inheritance =
-            InheritanceFlags.ContainerInherit |
-            InheritanceFlags.ObjectInherit;
-
-        var security = new DirectorySecurity();
-
-        security.SetAccessRuleProtection(
-            isProtected: true,
-            preserveInheritance: false);
-
-        security.SetOwner(administrators);
-
-        security.AddAccessRule(new FileSystemAccessRule(
-            users,
-            FileSystemRights.ReadAndExecute,
-            inheritance,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-
-        security.AddAccessRule(new FileSystemAccessRule(
-            administrators,
-            FileSystemRights.FullControl,
-            inheritance,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-
-        security.AddAccessRule(new FileSystemAccessRule(
-            system,
-            FileSystemRights.FullControl,
-            inheritance,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-
-        new DirectoryInfo(path).SetAccessControl(security);
     }
 }

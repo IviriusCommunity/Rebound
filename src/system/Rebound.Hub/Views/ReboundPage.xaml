@@ -756,13 +756,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="cards:LinkCard">
-                                <Grid CornerRadius="8">
-                                    <Grid.Background>
-                                        <AcrylicBrush
-                                            TintColor="{ThemeResource SolidBackgroundFillColorBase}"
-                                            TintLuminosityOpacity="1"
-                                            TintOpacity="0" />
-                                    </Grid.Background>
+                                <Grid Background="{ThemeResource AcrylicBackgroundFillColorBaseBrush}" CornerRadius="8">
                                     <Button
                                         Width="240"
                                         Height="180"

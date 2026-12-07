@@ -62,7 +62,7 @@ public partial class App : Application
 
     public static SystemTrayIcon? TrayIcon { get; set; }
 
-    internal static SystemTrayMenuFlyout? TrayMenuFlyout { get; set; }
+    internal static SystemTrayFlyout? TrayMenuFlyout { get; set; }
 
     private readonly UISettings _uiSettings = new();
 
@@ -94,7 +94,7 @@ public partial class App : Application
                 tooltip: "Rebound - Running",
                 id: new Guid("e6e816a0-71ef-425f-bbe1-a20fc7abbef5"));
 
-            TrayIcon.RightClicked += TrayIcon_RightClicked;
+            TrayIcon.LeftClicked += TrayIcon_LeftClicked;
             TrayIcon.Show();
 
             _uiSettings.ColorValuesChanged += OnColorValuesChanged;
@@ -115,13 +115,13 @@ public partial class App : Application
         });
     }
 
-    private void TrayIcon_RightClicked(object? sender, MouseEventReceivedEventArgs e)
+    private void TrayIcon_LeftClicked(object? sender, MouseEventReceivedEventArgs e)
     {
         if (sender is SystemTrayIcon trayIcon && trayIcon.TryGetBounds(out var bounds))
-            TrayMenuFlyout?.Show(new()
+            TrayMenuFlyout?.Show(DesktopFlyoutPosition.ForTaskbarAnchor(new()
             {
                 X = bounds.X + bounds.Width / 2,
                 Y = bounds.Y
-            });
+            }));
     }
 }

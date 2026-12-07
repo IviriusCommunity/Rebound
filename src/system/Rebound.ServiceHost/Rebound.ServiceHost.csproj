@@ -132,7 +132,6 @@
 	</ItemGroup>
 	<ItemGroup>
 	  <None Remove="Assets\Rebound.ico" />
-	  <None Remove="Views\SystemTrayMenuFlyout.xaml" />
 	</ItemGroup>
 
 	<!-- Project references -->
@@ -146,7 +145,7 @@
 		<ProjectReference Include="..\..\core\Rebound.Core.UI\Rebound.Core.UI.csproj" />
 	</ItemGroup>
 	<ItemGroup>
-	  <Page Update="Views\SystemTrayMenuFlyout.xaml">
+	  <Page Update="Views\SystemTrayFlyout.xaml">
 	    <Generator>MSBuild:Compile</Generator>
 	  </Page>
 	</ItemGroup>

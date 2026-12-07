@@ -5,6 +5,9 @@ using Rebound.Core;
 using Rebound.Core.DLLInjection;
 using Rebound.Core.DLLInjection.Structure;
 using Rebound.Core.IPC;
+using Rebound.Core.Storage;
+using Rebound.Forge.Cogs;
+
 using System;
 using System.Collections.Concurrent;
 using System.IO;
@@ -20,7 +23,10 @@ internal partial class DLLInjectionModule : IDisposable
     private FileSystemWatcher? DllWatcher;
 
     private readonly string CloneDirectory =
-        Path.Combine(Path.GetTempPath(), "Rebound", "InjectedDLLs");
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "Rebound",
+            "Temp");
 
     private readonly ConcurrentDictionary<string, SemaphoreSlim>
         FileLocks = new(StringComparer.OrdinalIgnoreCase);
@@ -41,7 +47,20 @@ internal partial class DLLInjectionModule : IDisposable
         DLLInjectionAPI.TryEnableSeDebugPrivilege(out _);
 
         Directory.CreateDirectory(Variables.ReboundInjectedDLLsFolder);
-        Directory.CreateDirectory(CloneDirectory);
+        try
+        {
+            Directory.Delete(CloneDirectory, true);
+        }
+        catch (Exception ex)
+        {
+            ReboundLogger.WriteToLog(
+                "DLL injection",
+                $"Could not delete protected directory",
+                LogMessageSeverity.Warning,
+                ex);
+        }
+        DirectoryEx.Create(CloneDirectory);
+        DirectoryEx.EnsureProtectedDirectory(CloneDirectory);
     }
 
     public void Start()

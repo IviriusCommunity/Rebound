@@ -11,9 +11,9 @@ using Rebound.Forge.Engines;
 
 namespace Rebound.ServiceHost.Views;
 
-internal sealed partial class SystemTrayMenuFlyout : DesktopMenuFlyout
+internal sealed partial class SystemTrayFlyout : DesktopFlyout
 {
-    public SystemTrayMenuFlyout()
+    public SystemTrayFlyout()
     {
         InitializeComponent();
     }

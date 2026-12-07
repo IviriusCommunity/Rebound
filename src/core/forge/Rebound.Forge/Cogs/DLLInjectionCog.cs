@@ -108,7 +108,7 @@ public class DLLInjectionCog : ICog
                 $"Applying DLL injection for {DLLPath} targeting: {string.Join(", ", TargetProcesses)}.");
 
             // Ensure the destination folder exists and is properly protected.
-            FolderCog.EnsureProtectedDirectory(Variables.ReboundInjectedDLLsFolder);
+            DirectoryEx.EnsureProtectedDirectory(Variables.ReboundInjectedDLLsFolder);
 
             // Copy the DLL first. If anything after this fails, we clean up so we don't
             // leave an orphaned DLL on disk with no metadata to go with it.

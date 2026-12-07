@@ -69,7 +69,14 @@ public partial class Catalog : ObservableObject
                                     ProgramAssociationType.AUMID,
                                     "Rebound.ControlPanel_rcz2tbwv5qzb8!App")
                             }
-                        ]
+                        ],
+                        Launchers =
+                        [
+                            new PackageLauncher()
+                            {
+                                PackageFamilyName = "Rebound.ControlPanel_rcz2tbwv5qzb8"
+                            }
+                        ],
                     }
                 ]
             },
@@ -886,6 +893,33 @@ public partial class Catalog : ObservableObject
                                 PersistAfterRemoving = true,
                                 RequiresElevation = false,
                                 LockBehindAdmin = false
+                            },
+                            new FolderCog()
+                            {
+                                CogName = "Program data root folder",
+                                CogId = new("eada2720-f2d5-48cd-800d-c22d4d624476"),
+                                Path = Variables.ReboundProgramDataRootFolder,
+                                PersistAfterRemoving = true,
+                                RequiresElevation = true,
+                                LockBehindAdmin = true
+                            },
+                            new FolderCog()
+                            {
+                                CogName = "Program data folder",
+                                CogId = new("c5a50b54-196d-4a70-a214-100599636226"),
+                                Path = Variables.ReboundProgramDataFolder,
+                                PersistAfterRemoving = true,
+                                RequiresElevation = true,
+                                LockBehindAdmin = true
+                            },
+                            new FolderCog()
+                            {
+                                CogName = "Libs folder",
+                                CogId = new("cb1fc5cc-7f06-44a2-97e7-794b9a64431c"),
+                                Path = Variables.ReboundLibsFolder,
+                                PersistAfterRemoving = true,
+                                RequiresElevation = true,
+                                LockBehindAdmin = true
                             },
                             new FolderCog()
                             {

@@ -1,6 +1,9 @@
 ﻿// Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
+using System.Security.AccessControl;
+using System.Security.Principal;
+
 namespace Rebound.Core.Storage;
 
 #pragma warning disable CA1711 // Identifiers should not have incorrect suffix
@@ -69,5 +72,60 @@ public static class DirectoryEx
                 File.SetAttributes(currentPath, FileAttributes.Directory);
             }
         }
+    }
+
+    /// <summary>
+    /// Creates a directory at the specified path and sets access permissions to allow only the local Administrators
+    /// group and the Local System account full control.
+    /// </summary>
+    /// <remarks>Existing permissions are replaced and inheritance is disabled.</remarks>
+    /// <param name="path">The path of the directory to create and protect.</param>
+    public static void EnsureProtectedDirectory(string path)
+    {
+        Directory.CreateDirectory(path);
+
+        SecurityIdentifier users = new(
+            WellKnownSidType.AuthenticatedUserSid, null);
+
+        SecurityIdentifier administrators = new(
+            WellKnownSidType.BuiltinAdministratorsSid, null);
+
+        SecurityIdentifier system = new(
+            WellKnownSidType.LocalSystemSid, null);
+
+        const InheritanceFlags inheritance =
+            InheritanceFlags.ContainerInherit |
+            InheritanceFlags.ObjectInherit;
+
+        var security = new DirectorySecurity();
+
+        security.SetAccessRuleProtection(
+            isProtected: true,
+            preserveInheritance: false);
+
+        security.SetOwner(administrators);
+
+        security.AddAccessRule(new FileSystemAccessRule(
+            users,
+            FileSystemRights.ReadAndExecute,
+            inheritance,
+            PropagationFlags.None,
+            AccessControlType.Allow));
+
+        security.AddAccessRule(new FileSystemAccessRule(
+            administrators,
+            FileSystemRights.FullControl,
+            inheritance,
+            PropagationFlags.None,
+            AccessControlType.Allow));
+
+        security.AddAccessRule(new FileSystemAccessRule(
+            system,
+            FileSystemRights.FullControl,
+            inheritance,
+            PropagationFlags.None,
+            AccessControlType.Allow));
+
+        new DirectoryInfo(path).SetAccessControl(security);
     }
 }
