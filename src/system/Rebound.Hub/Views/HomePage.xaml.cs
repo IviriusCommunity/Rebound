@@ -1,6 +1,8 @@
 ﻿// Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
+using CommunityToolkit.Mvvm.Input;
+
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -9,6 +11,10 @@ using Rebound.Hub.Cards;
 
 using System;
 using System.Collections.ObjectModel;
+using System.Threading.Tasks;
+
+
+using Windows.System;
 using Windows.UI;
 
 namespace Rebound.Hub.Views;
@@ -243,4 +249,8 @@ internal sealed partial class HomePage : Page
             }
         }
     }
+
+    [RelayCommand]
+    public static async Task LaunchAsync(string uri)
+        => await Launcher.LaunchUriAsync(new(uri));
 }

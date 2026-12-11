@@ -164,15 +164,11 @@
                 <NavigationViewItem
                     x:Name="FeedbackItem"
                     Content="Feedback"
-                    SelectsOnInvoked="False">
+                    SelectsOnInvoked="False"
+                    Tag="Feedback">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xED15;" />
                     </NavigationViewItem.Icon>
-                    <interactivity:Interaction.Behaviors>
-                        <interactivity:EventTriggerBehavior EventName="Tapped">
-                            <behaviors:NavigateToUriAction NavigateUri="https://ivirius.com/contact" />
-                        </interactivity:EventTriggerBehavior>
-                    </interactivity:Interaction.Behaviors>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
             <NavigationView.Content>

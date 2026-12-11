@@ -3,11 +3,16 @@
 
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.WinUI;
+
 using Microsoft.UI.Xaml.Controls;
+
 using Rebound.ControlPanel.ViewModels;
 using Rebound.Core.UI;
+
 using System;
 using System.Threading.Tasks;
+
+using Windows.System;
 
 namespace Rebound.ControlPanel.Views;
 
@@ -48,6 +53,11 @@ internal sealed partial class PrivacyAndUserChoicePage : Page
             await ViewModel.Xbox.UpdateIntegrityAsync().ConfigureAwait(false);
         };
     }
+
+
+    [RelayCommand]
+    public static async Task LaunchAsync(string uri)
+        => await Launcher.LaunchUriAsync(new(uri));
 
     [RelayCommand]
     public async Task RelaunchAsAdminAsync()

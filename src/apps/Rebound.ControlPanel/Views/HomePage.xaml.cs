@@ -3,9 +3,11 @@
 
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.WinUI;
+
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+
 using Rebound.ControlPanel.ViewModels;
 using Rebound.Core;
 using Rebound.Core.SystemInformation.Software;
@@ -14,10 +16,14 @@ using Rebound.Forge;
 using Rebound.Forge.Cogs;
 using Rebound.Forge.Engines;
 using Rebound.Forge.Mods;
+
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+
+using Windows.System;
 
 namespace Rebound.ControlPanel.Views;
 
@@ -93,6 +99,10 @@ internal sealed partial class HomePage : Page
             ViewModel.Has3rdPartyApps = wintoysInstalled || (File.Exists(userPath) || File.Exists(machinePath));
         }).ConfigureAwait(true);
     }
+
+    [RelayCommand]
+    public static async Task LaunchAsync(string uri)
+        => await Launcher.LaunchUriAsync(new(uri));
 
     private static readonly Mod Wintoys = new()
     {

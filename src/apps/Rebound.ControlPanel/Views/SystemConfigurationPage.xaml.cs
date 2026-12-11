@@ -3,15 +3,20 @@
 
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.WinUI;
+
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+
 using Rebound.ControlPanel.ViewModels;
 using Rebound.Core.SystemInformation.Software;
 using Rebound.Core.UI;
+
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
+
+using Windows.System;
 
 namespace Rebound.ControlPanel.Views;
 
@@ -24,6 +29,10 @@ internal sealed partial class SystemConfigurationPage : Page
         InitializeComponent();
         ViewModel = new SystemConfigurationViewModel();
     }
+
+    [RelayCommand]
+    public static async Task LaunchAsync(string uri)
+        => await Launcher.LaunchUriAsync(new(uri));
 
     [RelayCommand]
     public async Task ChangeComputerNameAsync()

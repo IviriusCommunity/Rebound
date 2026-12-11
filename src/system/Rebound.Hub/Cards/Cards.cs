@@ -1,12 +1,23 @@
 ﻿// Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
+using CommunityToolkit.Mvvm.Input;
+
+using System;
+using System.Threading.Tasks;
+
+using Windows.System;
 using Windows.UI;
 
 namespace Rebound.Hub.Cards;
 
 public class LinkCard
 {
+
+    [RelayCommand]
+    public static async Task LaunchAsync(string uri)
+        => await Launcher.LaunchUriAsync(new(uri));
+
     public string? Title { get; set; }
     public string? Description { get; set; }
     public string? IconPath { get; set; }
@@ -15,6 +26,11 @@ public class LinkCard
 
 internal class AppCard
 {
+
+    [RelayCommand]
+    public static async Task LaunchAsync(string uri)
+        => await Launcher.LaunchUriAsync(new(uri));
+
     public string? Title { get; set; }
     public string? Description { get; set; }
     public string? IconPath { get; set; }

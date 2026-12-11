@@ -113,12 +113,9 @@
                                     HorizontalContentAlignment="Stretch"
                                     VerticalContentAlignment="Stretch"
                                     Background="Transparent"
+                                    Command="{x:Bind LaunchCommand}"
+                                    CommandParameter="{x:Bind Link}"
                                     CornerRadius="8">
-                                    <interactivity:Interaction.Behaviors>
-                                        <interactivity:EventTriggerBehavior EventName="Tapped">
-                                            <behaviors:NavigateToUriAction NavigateUri="{x:Bind Link}" />
-                                        </interactivity:EventTriggerBehavior>
-                                    </interactivity:Interaction.Behaviors>
                                     <Grid>
                                         <StackPanel
                                             Margin="8,16"
@@ -184,12 +181,9 @@
                                 Padding="0"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Stretch"
+                                Command="{x:Bind LaunchCommand}"
+                                CommandParameter="{x:Bind Link}"
                                 CornerRadius="8">
-                                <interactivity:Interaction.Behaviors>
-                                    <interactivity:EventTriggerBehavior EventName="Tapped">
-                                        <behaviors:NavigateToUriAction NavigateUri="{x:Bind Link}" />
-                                    </interactivity:EventTriggerBehavior>
-                                </interactivity:Interaction.Behaviors>
                                 <Grid>
                                     <Grid>
                                         <Grid.RowDefinitions>

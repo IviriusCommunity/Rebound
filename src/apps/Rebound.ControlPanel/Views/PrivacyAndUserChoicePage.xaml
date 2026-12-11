@@ -6,7 +6,6 @@
     xmlns:behaviors="using:CommunityToolkit.WinUI.Behaviors"
     xmlns:converters="using:CommunityToolkit.WinUI.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
     xmlns:local="using:Rebound.ControlPanel.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
@@ -65,13 +64,10 @@
                     Message="Some of these options modify Windows security and system policies and may be flagged by security software. If you're unsure what a setting does, it's best to leave it unchanged. If you don't trust these modifications, read the source code on GitHub."
                     Severity="Warning">
                     <InfoBar.ActionButton>
-                        <Button Content="View source code">
-                            <interactivity:Interaction.Behaviors>
-                                <interactivity:EventTriggerBehavior EventName="Tapped">
-                                    <behaviors:NavigateToUriAction NavigateUri="https://github.com/IviriusCommunity/Rebound" />
-                                </interactivity:EventTriggerBehavior>
-                            </interactivity:Interaction.Behaviors>
-                        </Button>
+                        <Button
+                            Command="{x:Bind LaunchCommand}"
+                            CommandParameter="https://github.com/IviriusCommunity/Rebound"
+                            Content="View source code" />
                     </InfoBar.ActionButton>
                 </InfoBar>
                 <TextBlock

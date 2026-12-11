@@ -2,23 +2,29 @@
 // Licensed under the MIT License.
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.WinUI.Helpers;
+
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
+
 using Rebound.Core;
 using Rebound.Core.UI;
 using Rebound.Forge;
 using Rebound.Forge.Mods;
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
+
 using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Markup;
+
 using NavigationViewItem = Microsoft.UI.Xaml.Controls.NavigationViewItem;
 
 #pragma warning disable CA2007 // Consider calling ConfigureAwait on the awaited task
@@ -238,6 +244,9 @@ internal sealed partial class ShellPage : Page
                     break;
                 case "Update":
                     Launcher.LaunchUriAsync(new Uri("https://ivirius.com/download/rebound/")).AsTask().Wait();
+                    break;
+                case "Feedback":
+                    Launcher.LaunchUriAsync(new Uri("https://ivirius.com/contact/")).AsTask().Wait();
                     break;
                 default:
                     var mod = Catalog.Mods.FirstOrDefault(m => m.Name == tag);

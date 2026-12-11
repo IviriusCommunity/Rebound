@@ -163,6 +163,8 @@
                         FontWeight="SemiBold"
                         Text="Windows built-in" />
                     <toolkit:SettingsCard
+                        Command="{x:Bind LaunchCommand}"
+                        CommandParameter="ms-settings:"
                         Description="Main settings application for Windows. The majority of settings can be found here."
                         Header="Windows Settings"
                         IsClickEnabled="True">
@@ -172,11 +174,6 @@
                         <toolkit:SettingsCard.ActionIcon>
                             <FontIcon Glyph="&#xE8A7;" />
                         </toolkit:SettingsCard.ActionIcon>
-                        <interactivity:Interaction.Behaviors>
-                            <interactivity:EventTriggerBehavior EventName="Tapped">
-                                <behaviors:NavigateToUriAction NavigateUri="ms-settings:" />
-                            </interactivity:EventTriggerBehavior>
-                        </interactivity:Interaction.Behaviors>
                     </toolkit:SettingsCard>
                     <toolkit:SettingsCard
                         Command="{x:Bind LaunchLegacyControlPanelCommand}"
@@ -233,6 +230,8 @@
                         </toolkit:SettingsCard.ActionIcon>
                     </toolkit:SettingsCard>
                     <toolkit:SettingsCard
+                        Command="{x:Bind LaunchCommand}"
+                        CommandParameter="rebound-shell:settings"
                         Description="Highly extended shell customization options can be found here."
                         Header="Rebound Shell Settings"
                         IsClickEnabled="True"
@@ -243,11 +242,6 @@
                         <toolkit:SettingsCard.ActionIcon>
                             <FontIcon Glyph="&#xE8A7;" />
                         </toolkit:SettingsCard.ActionIcon>
-                        <interactivity:Interaction.Behaviors>
-                            <interactivity:EventTriggerBehavior EventName="Tapped">
-                                <behaviors:NavigateToUriAction NavigateUri="rebound-shell:settings" />
-                            </interactivity:EventTriggerBehavior>
-                        </interactivity:Interaction.Behaviors>
                     </toolkit:SettingsCard>
 
                     <!--  Third party  -->

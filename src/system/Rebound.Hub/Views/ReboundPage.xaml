@@ -13,7 +13,6 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:forge="using:Rebound.Forge"
     xmlns:gallery="using:WinUIGallery.Controls"
-    xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
     xmlns:local="using:Rebound.Hub.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:media="using:CommunityToolkit.WinUI.Media"
@@ -763,12 +762,9 @@
                                         HorizontalContentAlignment="Stretch"
                                         VerticalContentAlignment="Stretch"
                                         Background="Transparent"
+                                        Command="{x:Bind LaunchCommand}"
+                                        CommandParameter="{x:Bind Link}"
                                         CornerRadius="8">
-                                        <interactivity:Interaction.Behaviors>
-                                            <interactivity:EventTriggerBehavior EventName="Tapped">
-                                                <behaviors:NavigateToUriAction NavigateUri="{x:Bind Link}" />
-                                            </interactivity:EventTriggerBehavior>
-                                        </interactivity:Interaction.Behaviors>
                                         <Grid>
                                             <StackPanel
                                                 Margin="8,16"

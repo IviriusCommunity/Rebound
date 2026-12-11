@@ -53,14 +53,11 @@
                 Margin="0,40"
                 Spacing="8">
                 <toolkit:SettingsCard
+                    Command="{x:Bind LaunchCommand}"
+                    CommandParameter="ms-settings:display"
                     Description="Manage the settings that don't appear here."
                     Header="Windows Settings"
                     IsClickEnabled="True">
-                    <interactivity:Interaction.Behaviors>
-                        <interactivity:EventTriggerBehavior EventName="Tapped">
-                            <behaviors:NavigateToUriAction NavigateUri="ms-settings:display" />
-                        </interactivity:EventTriggerBehavior>
-                    </interactivity:Interaction.Behaviors>
                     <toolkit:SettingsCard.HeaderIcon>
                         <ImageIcon Source="/Assets/Glyphs/WindowsSettings.ico" />
                     </toolkit:SettingsCard.HeaderIcon>

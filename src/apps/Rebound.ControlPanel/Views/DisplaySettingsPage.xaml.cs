@@ -6,6 +6,12 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Rebound.ControlPanel.ViewModels;
 using Rebound.ControlPanel.Windows;
+
+using System;
+using System.Threading.Tasks;
+
+using Windows.System;
+
 using WinUIEx;
 
 namespace Rebound.ControlPanel.Views;
@@ -22,6 +28,10 @@ internal sealed partial class DisplaySettingsPage : Page
             await ViewModel.HDRCalibration.UpdateIntegrityAsync().ConfigureAwait(false);
         };
     }
+
+    [RelayCommand]
+    public static async Task LaunchAsync(string uri)
+        => await Launcher.LaunchUriAsync(new(uri));
 
     [RelayCommand]
     public static void BeginDisplayColorCalibration()
