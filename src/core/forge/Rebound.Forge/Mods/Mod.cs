@@ -573,10 +573,13 @@ public partial class Mod : ObservableObject, IDisposable
         }
     }
 
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
+    [ObservableProperty] public partial bool CanOpen { get; set; } = false;
+
     /// <summary>
     /// Launches every launcher object inside the selected variant's launchers.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanOpen))]
     public async Task OpenAsync()
     {
         if (SelectedVariantIndex == -1) 
@@ -830,6 +833,8 @@ public partial class Mod : ObservableObject, IDisposable
                 IsInstalled = installed1;
                 IsIntact = intact1;
                 IsLoading = false;
+                CanOpen = installed1 && intact1 && selectedVariant.Launchers.Count > 0;
+                OpenCommand.NotifyCanExecuteChanged();
             });
 
             return (installed1, intact1);

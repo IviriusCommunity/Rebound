@@ -11,7 +11,7 @@ using Windows.UI;
 
 namespace Rebound.Hub.Cards;
 
-public class LinkCard
+public partial class LinkCard
 {
 
     [RelayCommand]
@@ -24,7 +24,7 @@ public class LinkCard
     public string? Link { get; set; }
 }
 
-internal class AppCard
+internal partial class AppCard
 {
 
     [RelayCommand]
