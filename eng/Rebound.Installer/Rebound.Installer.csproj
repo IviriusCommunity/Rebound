@@ -19,6 +19,7 @@
 		<PublishAot>true</PublishAot>
 		<PublishTrimmed>true</PublishTrimmed>
 		<CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
+		<ApplicationIcon>Package.ico</ApplicationIcon>
 
 	</PropertyGroup>
 
