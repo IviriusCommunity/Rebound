@@ -149,7 +149,8 @@ internal sealed partial class ShellPage : Page
 
     public void NavigateTo(Type pageType, object? parameter = null)
     {
-        MainFrame.Navigate(pageType, parameter);
+        if (MainFrame.CurrentSourcePageType != pageType)
+            MainFrame.Navigate(pageType, parameter);
     }
 
     private void ToggleCatalogMods(bool isEnabled)
