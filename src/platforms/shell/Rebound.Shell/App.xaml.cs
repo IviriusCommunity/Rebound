@@ -123,6 +123,9 @@ public partial class App : Application
         {
             if (SettingsManager.GetValue("UseRunFlyout", "rshell", true))
             {
+                if (RunFlyout?.IsOpen == true)
+                    return;
+
                 RunFlyout?.Show(
                     DesktopFlyoutPosition.InWorkArea(
                         DesktopFlyoutWorkAreaPosition.BottomLeft,
