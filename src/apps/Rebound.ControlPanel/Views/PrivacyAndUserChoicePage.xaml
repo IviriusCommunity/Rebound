@@ -1582,7 +1582,7 @@
                                 </HyperlinkButton>
                             </Grid>
                         </toolkit:SettingsCard>
-                        <toolkit:SettingsCard Description="Built-in photo viewer and editor." Header="Photos">
+                        <toolkit:SettingsCard Description="Built-in photo viewer and editor." Header="Photo Viewer">
                             <Grid>
                                 <Button
                                     Width="120"
