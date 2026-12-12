@@ -19,6 +19,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 
@@ -36,6 +37,8 @@ namespace Rebound.Shell.Run;
 
 internal sealed partial class RunWindow : Page
 {
+    private static readonly object _historyLock = new();
+
     public RunViewModel ViewModel { get; } = new();
 
     public RunWindow()
@@ -43,20 +46,33 @@ internal sealed partial class RunWindow : Page
         InitializeComponent();
         Loaded += (s, e) =>
         {
+            ViewModel.RunHistory.Clear();
             var history = GetRunHistory();
             foreach (var item in history)
-                if (!string.IsNullOrWhiteSpace(item))
+            {
+                if (!string.IsNullOrWhiteSpace(item) && !ViewModel.RunHistory.Contains(item))
                     ViewModel.RunHistory.Add(item);
+            }
 
             // Load last history entry into Path (if any)
             if (ViewModel.RunHistory.Count > 0)
                 ViewModel.Path = ViewModel.RunHistory[^1];
+            ViewModel.RunAsAdmin = false;
             InputBox.IsSuggestionListOpen = false;
 
             ViewModel._listener.SettingChanged += (s, e) => DispatcherQueue.TryEnqueue(ViewModel.UpdateSettings);
             ViewModel.UpdateSettings();
         };
     }
+
+    public void PrepareForDisplay()
+    {
+        ViewModel.RunAsAdmin = false;
+        InputBox.IsSuggestionListOpen = false;
+    }
+
+    public bool FocusInputBox()
+        => InputBox.Focus(FocusState.Keyboard);
 
     protected override async void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
@@ -76,6 +92,9 @@ internal sealed partial class RunWindow : Page
     [RelayCommand]
     public async Task BrowseAsync()
     {
+        if (XamlRoot?.ContentIslandEnvironment == null)
+            return;
+
         var picker = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
         {
             CommitButtonText = "Select",
@@ -100,7 +119,7 @@ internal sealed partial class RunWindow : Page
 
 
     [RelayCommand]
-    public void Run()
+    public async Task RunAsync()
     {
         var down = CoreVirtualKeyStates.Down;
         var shiftPressed = (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift) & down) == down;
@@ -115,13 +134,66 @@ internal sealed partial class RunWindow : Page
             ViewModel.RunAsAdmin || (shiftPressed && ctrlPressed));
 
         if (!result.Success)
+        {
+            if (!string.IsNullOrWhiteSpace(result.Error))
+            {
+                await ShowErrorAsync(
+                    result.Error,
+                    string.IsNullOrWhiteSpace(input) ? "Run" : input).ConfigureAwait(true);
+            }
             return;
+        }
 
         ViewModel.RunHistory.Remove(input);
         ViewModel.RunHistory.Add(input);
+        ViewModel.RunAsAdmin = false;
 
-        SetRunHistory(ViewModel.RunHistory);
+        var historySnapshot = new Collection<string>(ViewModel.RunHistory.ToList());
         Cancel();
+        _ = Task.Run(() => SetRunHistory(historySnapshot));
+    }
+
+    private async Task ShowErrorAsync(string message, string title)
+    {
+        try
+        {
+            if (App.RunWindow != null)
+            {
+                await App.RunWindow.ShowMessageDialogAsync(message, title).ConfigureAwait(true);
+                return;
+            }
+
+            var dialog = new Windows.UI.Popups.MessageDialog(message, title);
+            if (XamlRoot?.ContentIslandEnvironment != null)
+            {
+                var hwnd = Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
+                if (hwnd != 0)
+                {
+                    WinRT.Interop.InitializeWithWindow.Initialize(dialog, hwnd);
+                }
+            }
+            await dialog.ShowAsync();
+        }
+        catch
+        {
+            if (XamlRoot != null)
+            {
+                try
+                {
+                    var cd = new ContentDialog
+                    {
+                        Title = title,
+                        Content = message,
+                        CloseButtonText = "OK",
+                        XamlRoot = XamlRoot
+                    };
+                    await cd.ShowAsync();
+                }
+                catch
+                {
+                }
+            }
+        }
     }
 
 
@@ -143,52 +215,64 @@ internal sealed partial class RunWindow : Page
         uint uFlags);
 
     [RelayCommand]
-    public static unsafe void LaunchLegacy()
+    public static void LaunchLegacy()
     {
-        double? scale;
+        double scale =
+            App.RunWindow?.Content?.XamlRoot?.RasterizationScale
+            ?? App.RunFlyout?.XamlRoot?.RasterizationScale
+            ?? 1.0;
 
-        if (App.RunWindow != null)
-            scale = App.RunWindow.Content.XamlRoot.RasterizationScale;
-        else if (App.RunFlyout != null)
-            scale = App.RunFlyout.XamlRoot.RasterizationScale;
-        else scale = 1;
+        int iconSize = Math.Max(16, (int)(32 * scale));
 
-        HWND handle;
+        // Close Rebound Run before launching modal RunFileDlg on a dedicated STA thread so the UI thread never blocks
+        App.CloseRunWindow();
 
-        if (App.RunWindow != null)
-            handle = new(App.RunWindow.GetWindowHandle());
-        else if (App.RunFlyout != null)
-            handle = new(Win32Interop.GetWindowFromWindowId(App.RunFlyout.XamlRoot.ContentIslandEnvironment.AppWindowId));
-        else handle = HWND.Null;
-
-        using StringPtr title = "Legacy Run";
-        using StringPtr iconPath = Path.Combine(
-            AppContext.BaseDirectory,
-            "Assets",
-            "ReboundShell.ico");
-
-        HANDLE icon = PInvoke.LoadImage(
-            HINSTANCE.Null,
-            iconPath.GetChars(),
-            GDI_IMAGE_TYPE.IMAGE_ICON,
-            (int?)(32 * scale) ?? 32,
-            (int?)(32 * scale) ?? 32,
-            IMAGE_FLAGS.LR_LOADFROMFILE);
-
-        try
+        var thread = new Thread(() =>
         {
-            RunFileDlg(
-                handle.Value,
-                icon.Value,
-                null,
-                title.GetChars(),
-                null,
-                0);
-        }
-        finally
+            unsafe
+            {
+                using StringPtr title = "Legacy Run";
+                using StringPtr iconPath = Path.Combine(
+                    AppContext.BaseDirectory,
+                    "Assets",
+                    "ReboundShell.ico");
+
+                HANDLE icon = PInvoke.LoadImage(
+                    HINSTANCE.Null,
+                    iconPath.GetChars(),
+                    GDI_IMAGE_TYPE.IMAGE_ICON,
+                    iconSize,
+                    iconSize,
+                    IMAGE_FLAGS.LR_LOADFROMFILE);
+
+                try
+                {
+                    RunFileDlg(
+                        null,
+                        icon.Value,
+                        null,
+                        title.GetChars(),
+                        null,
+                        0);
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    if (icon.Value != null)
+                    {
+                        PInvoke.DestroyIcon((HICON)icon.Value);
+                    }
+                }
+            }
+        })
         {
-            PInvoke.DestroyIcon((HICON)icon.Value);
-        }
+            Name = "Legacy Run Dialog Thread",
+            IsBackground = true
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
     }
 
     private void InputBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -214,98 +298,120 @@ internal sealed partial class RunWindow : Page
     }
 
     private async void InputBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-        => Run();
+    {
+        try
+        {
+            await RunAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+        }
+    }
 
     private async void InputBox_SuggestionChosen(object sender, AutoSuggestBoxSuggestionChosenEventArgs e)
     {
         if (!InputBox.IsSuggestionListOpen)
-            Run();
+        {
+            try
+            {
+                await RunAsync().ConfigureAwait(true);
+            }
+            catch
+            {
+            }
+        }
     }
 
     public static Collection<string> GetRunHistory(Collection<string>? defaultValue = null)
     {
-        try
+        lock (_historyLock)
         {
-            var filePath = Path.Combine(Variables.ReboundDataFolder, "RunHistory", $"history.xml");
-
-            if (!Directory.Exists(Variables.ReboundDataFolder))
-                Directory.CreateDirectory(Variables.ReboundDataFolder);
-
-            if (!Directory.Exists(Path.Combine(Variables.ReboundDataFolder, "RunHistory")))
-                Directory.CreateDirectory(Path.Combine(Variables.ReboundDataFolder, "RunHistory"));
-
-            if (!File.Exists(filePath))
-                return defaultValue ?? [];
-
-            var doc = new XmlDocument();
-            doc.Load(filePath);
-
-            // Example XPath: //Settings/MyHistoryKey/Entry
-            var nodes = doc.SelectNodes($"//Settings/RunHistory/Entry");
-            if (nodes == null || nodes.Count == 0)
-                return defaultValue ?? [];
-
-            var list = new Collection<string>();
-            foreach (XmlNode node in nodes)
+            try
             {
-                if (!string.IsNullOrWhiteSpace(node.InnerText))
-                    list.Add(node.InnerText);
-            }
+                var filePath = Path.Combine(Variables.ReboundDataFolder, "RunHistory", $"history.xml");
 
-            return list;
-        }
-        catch
-        {
-            return defaultValue ?? [];
+                if (!Directory.Exists(Variables.ReboundDataFolder))
+                    Directory.CreateDirectory(Variables.ReboundDataFolder);
+
+                if (!Directory.Exists(Path.Combine(Variables.ReboundDataFolder, "RunHistory")))
+                    Directory.CreateDirectory(Path.Combine(Variables.ReboundDataFolder, "RunHistory"));
+
+                if (!File.Exists(filePath))
+                    return defaultValue ?? [];
+
+                var doc = new XmlDocument();
+                doc.Load(filePath);
+
+                // Example XPath: //Settings/MyHistoryKey/Entry
+                var nodes = doc.SelectNodes($"//Settings/RunHistory/Entry");
+                if (nodes == null || nodes.Count == 0)
+                    return defaultValue ?? [];
+
+                var list = new Collection<string>();
+                foreach (XmlNode node in nodes)
+                {
+                    if (!string.IsNullOrWhiteSpace(node.InnerText))
+                        list.Add(node.InnerText);
+                }
+
+                return list;
+            }
+            catch
+            {
+                return defaultValue ?? [];
+            }
         }
     }
 
     public static void SetRunHistory(Collection<string> newValues)
     {
-        try
+        lock (_historyLock)
         {
-            var filePath = Path.Combine(Variables.ReboundDataFolder, "RunHistory", $"history.xml");
-
-            if (!Directory.Exists(Variables.ReboundDataFolder))
-                Directory.CreateDirectory(Variables.ReboundDataFolder);
-
-            if (!Directory.Exists(Path.Combine(Variables.ReboundDataFolder, "RunHistory")))
-                Directory.CreateDirectory(Path.Combine(Variables.ReboundDataFolder, "RunHistory"));
-
-            var doc = new XmlDocument();
-
-            if (File.Exists(filePath))
-                doc.Load(filePath);
-            else
+            try
             {
-                var declaration = doc.CreateXmlDeclaration("1.0", "utf-8", null);
-                doc.AppendChild(declaration);
+                var filePath = Path.Combine(Variables.ReboundDataFolder, "RunHistory", $"history.xml");
 
-                var root = doc.CreateElement("Settings");
-                doc.AppendChild(root);
+                if (!Directory.Exists(Variables.ReboundDataFolder))
+                    Directory.CreateDirectory(Variables.ReboundDataFolder);
+
+                if (!Directory.Exists(Path.Combine(Variables.ReboundDataFolder, "RunHistory")))
+                    Directory.CreateDirectory(Path.Combine(Variables.ReboundDataFolder, "RunHistory"));
+
+                var doc = new XmlDocument();
+
+                if (File.Exists(filePath))
+                    doc.Load(filePath);
+                else
+                {
+                    var declaration = doc.CreateXmlDeclaration("1.0", "utf-8", null);
+                    doc.AppendChild(declaration);
+
+                    var root = doc.CreateElement("Settings");
+                    doc.AppendChild(root);
+                }
+
+                var rootElement = doc.DocumentElement ?? doc.AppendChild(doc.CreateElement("Settings")) as XmlElement;
+
+                // Remove existing history node if it exists
+                var historyNode = rootElement?.SelectSingleNode("RunHistory");
+                if (historyNode != null)
+                    rootElement?.RemoveChild(historyNode);
+
+                // Recreate history node
+                var newHistoryElement = doc.CreateElement("RunHistory");
+                foreach (var value in newValues ?? [])
+                {
+                    var entryElement = doc.CreateElement("Entry");
+                    entryElement.InnerText = value;
+                    newHistoryElement.AppendChild(entryElement);
+                }
+
+                rootElement?.AppendChild(newHistoryElement);
+
+                doc.Save(filePath);
             }
-
-            var rootElement = doc.DocumentElement ?? doc.AppendChild(doc.CreateElement("Settings")) as XmlElement;
-
-            // Remove existing history node if it exists
-            var historyNode = rootElement?.SelectSingleNode("RunHistory");
-            if (historyNode != null)
-                rootElement?.RemoveChild(historyNode);
-
-            // Recreate history node
-            var newHistoryElement = doc.CreateElement("RunHistory");
-            foreach (var value in newValues ?? [])
-            {
-                var entryElement = doc.CreateElement("Entry");
-                entryElement.InnerText = value;
-                newHistoryElement.AppendChild(entryElement);
-            }
-
-            rootElement?.AppendChild(newHistoryElement);
-
-            doc.Save(filePath);
+            catch { }
         }
-        catch { }
     }
 
     private void Page_PreviewKeyDown(object sender, KeyRoutedEventArgs e)

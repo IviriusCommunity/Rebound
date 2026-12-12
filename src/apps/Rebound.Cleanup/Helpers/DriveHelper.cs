@@ -4,7 +4,6 @@
 using System;
 using System.Collections.ObjectModel;
 using Rebound.Cleanup.Items;
-using Rebound.Core.Native.Wrappers;
 
 using Windows.Win32;
 
@@ -58,7 +57,9 @@ internal static partial class DriveHelper
 
             // Format the full drive path (e.g., "C:\")
             var drivePath = $"{letter}:\\";
-            using StringPtr drivePathPtr = new(drivePath);
+
+            volumeName.Clear();
+            fileSystemName.Clear();
 
             // Attempt to retrieve volume information for the drive
             if (!PInvoke.GetVolumeInformation(
@@ -75,8 +76,9 @@ internal static partial class DriveHelper
             // Determine the media type of the drive (e.g., "Removable", "CD-ROM", etc.)
             var mediaType = GetDriveTypeDescription(drivePath);
 
-            // Create the display name for the drive
-            var volumeNameString = string.Join("", volumeName.ToArray());
+            // Slice at the first null terminator so unlabeled drives don't bleed prior buffer data
+            var nulIndex = volumeName.IndexOf('\0');
+            var volumeNameString = (nulIndex >= 0 ? volumeName[..nulIndex] : volumeName).ToString();
             var name = string.IsNullOrEmpty(volumeNameString)
                 ? $"({driveLetter})"
                 : $"{volumeNameString} ({driveLetter})";

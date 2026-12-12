@@ -19,6 +19,7 @@ using Rebound.Core.SystemInformation.Software;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -93,17 +94,33 @@ internal partial class MainViewModel : ObservableObject
         }
     }
 
+    private bool _isInitializing;
+
     async partial void OnSelectedDriveIndexChanged(int oldValue, int newValue)
     {
+        if (_isInitializing || newValue < 0 || newValue >= DriveItems.Count)
+            return;
+
         SettingsManager.SetValue("SelectedDriveIndex", "cleanmgr", newValue);
-        await RefreshCleanupListAsync(DriveItems[SelectedDriveIndex]);
+        await RefreshCleanupListAsync(DriveItems[newValue]).ConfigureAwait(true);
     }
 
     public readonly SettingsListener _listener;
 
     public MainViewModel()
     {
-        SelectedDriveIndex = SettingsManager.GetValue("SelectedDriveIndex", "cleanmgr", 0);
+        _isInitializing = true;
+        try
+        {
+            var savedIndex = SettingsManager.GetValue("SelectedDriveIndex", "cleanmgr", 0);
+            SelectedDriveIndex = DriveItems.Count > 0
+                ? Math.Clamp(savedIndex, 0, DriveItems.Count - 1)
+                : -1;
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
         _listener = new SettingsListener();
     }
 
@@ -117,36 +134,41 @@ internal partial class MainViewModel : ObservableObject
     {
         try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "vssadmin",
-                Arguments = $"delete shadows /for={WindowsInformation.GetWindowsInstallationDrivePath()[..1]}: /oldest",
-                CreateNoWindow = true,
-                UseShellExecute = false
-            });
+            var systemDriveRoot = Path.GetPathRoot(Environment.SystemDirectory);
+            if (string.IsNullOrEmpty(systemDriveRoot) || systemDriveRoot.Length < 2)
+                return;
 
-            Process.Start(new ProcessStartInfo
+            using var process = Process.Start(new ProcessStartInfo
             {
-                FileName = "wmic",
-                Arguments = "shadowcopy delete",
-                CreateNoWindow = true,
-                UseShellExecute = false
+                FileName = "vssadmin.exe",
+                Arguments = $"delete shadows /for={systemDriveRoot[..2]} /oldest /quiet",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                UseShellExecute = true,
+                Verb = "runas"
             });
+        }
+        catch (Win32Exception)
+        {
         }
         catch
         {
-
         }
     }
 
     [RelayCommand]
     public static void LaunchDefrag()
     {
-        Process.Start(new ProcessStartInfo
+        try
         {
-            FileName = "dfrgui.exe",
-            UseShellExecute = true
-        });
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "dfrgui.exe",
+                UseShellExecute = true
+            });
+        }
+        catch (Win32Exception)
+        {
+        }
     }
 
     private CancellationTokenSource _globalIndexingCancellationToken = new();
@@ -157,25 +179,50 @@ internal partial class MainViewModel : ObservableObject
         if (selectedItem == null)
             return;
 
-        // Cancel ongoing indexing operations
-        await _globalIndexingCancellationToken.CancelAsync().ConfigureAwait(true);
-        _globalIndexingCancellationToken = new CancellationTokenSource();
+        // Swap in a fresh CTS and cancel/dispose the previous one cleanly
+        var previousCts = _globalIndexingCancellationToken;
+        var currentCts = new CancellationTokenSource();
+        _globalIndexingCancellationToken = currentCts;
+        var token = currentCts.Token;
+
+        try
+        {
+            await previousCts.CancelAsync().ConfigureAwait(true);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        finally
+        {
+            previousCts.Dispose();
+        }
+
+        if (token.IsCancellationRequested)
+            return;
 
         // Reset the list and properties to default
         CleanItems.Clear();
         FilesSize = 0;
         FilesCount = 0;
+        SelectedFilesSize = 0;
+        SelectedFilesCount = 0;
+        CurrentProgress = 0;
 
         // Store everything on the main thread
         var discoveredItems = new List<CleanItem>();
 
         // Capture these here for thread safety just in case
-        var isSystemDrive = selectedItem.DrivePath == "C:\\";
+        var systemDriveRoot = Path.GetPathRoot(Environment.SystemDirectory);
+        var isSystemDrive = !string.IsNullOrEmpty(systemDriveRoot)
+            && string.Equals(selectedItem.DrivePath, systemDriveRoot, StringComparison.OrdinalIgnoreCase);
         var isRunningAsAdmin = IsRunningAsAdmin;
 
         // Offload all heavy I/O stuff to a background thread
+        try
+        {
         await Task.Run(async () =>
         {
+            token.ThrowIfCancellationRequested();
             // Helper to instantiate and refresh items on the background thread
             async Task AddItem(
                 string name,
@@ -227,6 +274,13 @@ internal partial class MainViewModel : ObservableObject
                                 if (!Directory.Exists(recycleBinRootPath))
                                     return;
 
+                                try
+                                {
+                                    if ((File.GetAttributes(recycleBinRootPath) & FileAttributes.ReparsePoint) != 0)
+                                        return;
+                                }
+                                catch { return; }
+
                                 long batchSize = 0;
                                 int batchCount = 0;
                                 string lastReportedFilePath = string.Empty;
@@ -245,11 +299,34 @@ internal partial class MainViewModel : ObservableObject
                                 {
                                     cancellationToken.ThrowIfCancellationRequested();
 
+                                    try
+                                    {
+                                        if ((File.GetAttributes(sidPath) & FileAttributes.ReparsePoint) != 0)
+                                            continue;
+                                    }
+                                    catch { continue; }
+
                                     var blockedDirectories = new HashSet<string>(
                                         StringComparer.OrdinalIgnoreCase);
 
                                     var stack = new Stack<(string Path, bool Expanded)>();
-                                    stack.Push((sidPath, false));
+
+                                    // Enumerate children of $Recycle.Bin\<SID> so the SID folder itself and its desktop.ini are preserved
+                                    try
+                                    {
+                                        foreach (string child in Directory.EnumerateFileSystemEntries(sidPath, "*", options))
+                                        {
+                                            if (Path.GetFileName(child).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
+                                                continue;
+
+                                            stack.Push((child, false));
+                                        }
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        failures.Add(ex);
+                                        continue;
+                                    }
 
                                     while (stack.Count > 0)
                                     {
@@ -407,6 +484,13 @@ internal partial class MainViewModel : ObservableObject
                                 if (!Directory.Exists(recycleBinRootPath))
                                     return (0L, 0);
 
+                                try
+                                {
+                                    if ((File.GetAttributes(recycleBinRootPath) & FileAttributes.ReparsePoint) != 0)
+                                        return (0L, 0);
+                                }
+                                catch { return (0L, 0); }
+
                                 long totalSizeBytes = 0;
                                 int totalFiles = 0;
 
@@ -427,6 +511,13 @@ internal partial class MainViewModel : ObservableObject
                                 {
                                     cancellationToken.ThrowIfCancellationRequested();
 
+                                    try
+                                    {
+                                        if ((File.GetAttributes(sidPath) & FileAttributes.ReparsePoint) != 0)
+                                            continue;
+                                    }
+                                    catch { continue; }
+
                                     var stack = new Stack<string>();
                                     stack.Push(sidPath);
 
@@ -435,6 +526,7 @@ internal partial class MainViewModel : ObservableObject
                                         cancellationToken.ThrowIfCancellationRequested();
 
                                         string path = stack.Pop();
+                                        bool isSidRoot = string.Equals(path, sidPath, StringComparison.OrdinalIgnoreCase);
 
                                         IEnumerable<string> entries;
 
@@ -449,6 +541,9 @@ internal partial class MainViewModel : ObservableObject
                                         foreach (string entry in entries)
                                         {
                                             cancellationToken.ThrowIfCancellationRequested();
+
+                                            if (isSidRoot && Path.GetFileName(entry).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
+                                                continue;
 
                                             try
                                             {
@@ -638,24 +733,7 @@ internal partial class MainViewModel : ObservableObject
                             FileFilter = file =>
                                 file.Extension.Equals(
                                     ".lnk",
-                                    StringComparison.OrdinalIgnoreCase),
-                            CustomDeleteAction = async (target, progressReporter, cancellationToken) =>
-                            {
-                                await Task.Run(() =>
-                                {
-                                    cancellationToken.ThrowIfCancellationRequested();
-
-                                    unsafe
-                                    {
-                                        // Clear Shell usage history globally.
-                                        PInvoke.SHAddToRecentDocs(0, null);
-                                    }
-
-                                    // The API returns void; no actual deletion count is available.
-                                    progressReporter?.Report((0L, 0, target.Path));
-
-                                }, cancellationToken).ConfigureAwait(false);
-                            }
+                                    StringComparison.OrdinalIgnoreCase)
                         }
                     ],
                     "ms-appx:///Assets/CleanupItems/RecentFiles.ico",
@@ -805,18 +883,19 @@ internal partial class MainViewModel : ObservableObject
                 {
                     int hresult = PInvoke.SHGetKnownFolderPath(
                         downloadsGuid,
-                        0, 
-                        null, 
+                        0,
+                        null,
                         out var path);
 
-                    if (hresult == 0)
+                    using (path)
                     {
-                        downloadsPath = path.ToString();
-                    }
-                    else
-                    {
-                        // Emergency fallback if the Win32 API call fails
-                        downloadsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                        string? resolved = hresult == 0 && path is { IsInvalid: false }
+                            ? Marshal.PtrToStringUni(path.DangerousGetHandle())
+                            : null;
+
+                        downloadsPath = !string.IsNullOrWhiteSpace(resolved)
+                            ? resolved
+                            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
                     }
                 }
 
@@ -864,14 +943,10 @@ internal partial class MainViewModel : ObservableObject
                 // --------
                 var eng = new BrowserScannerEngine();
                 var browsers = await eng.EnumerateBrowsersAsync().ConfigureAwait(false);
-                foreach (var browser in browsers)
-                    await AddItem(
-                        browser.Name, 
-                        browser.CleanTargets,
-                        browser.ImagePath, 
-                        browser.Description,
-                        browser.ItemID,
-                        string.Empty).ConfigureAwait(false);
+                lock (discoveredItems)
+                {
+                    discoveredItems.AddRange(browsers);
+                }
 
                 // -------------------
                 // System drive, admin
@@ -941,7 +1016,7 @@ internal partial class MainViewModel : ObservableObject
                     // ---------------------
                     // Delivery Optimization
                     // ---------------------
-                    string wdoCachePath = Path.Combine(programData, "Microsoft", "Network", "Downloader");
+                    string wdoCachePath = Path.Combine(windowsRoot, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache");
 
                     var wdoTargets = Directory.Exists(wdoCachePath)
                         ? [ new CleanTarget() { Path = wdoCachePath, Depth = SearchDepth.AllDirectories, DeleteEmptySubdirectories = true } ]
@@ -1065,15 +1140,26 @@ internal partial class MainViewModel : ObservableObject
                         false).ConfigureAwait(false);
                 }
             }
-        }).ConfigureAwait(true);
+        }, token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+            return;
 
         // Back on the UI thread: bulk add to the ObservableCollection to prevent UI stutter
-        await LoadPropertiesAsync(discoveredItems, _globalIndexingCancellationToken.Token).ConfigureAwait(false);
+        await LoadPropertiesAsync(discoveredItems, token).ConfigureAwait(false);
     }
 
     private async Task LoadPropertiesAsync(List<CleanItem> discoveredItems, CancellationToken token)
     {
+        var dispatcher = App.MainWindow?.DispatcherQueue ?? App.UIDispatcher;
+
         MaxProgress = discoveredItems.Count;
+        CurrentProgress = 0;
         CurrentOperation = "Indexing items...";
 
         var indexingTasks = new List<Task>();
@@ -1085,27 +1171,28 @@ internal partial class MainViewModel : ObservableObject
 
             CleanItems.Add(item);
 
-            // Define the progress handler ON the UI thread.
-            // IProgress automatically handles the Dispatcher switching for us.
-            var progress = new Progress<(long size, int count, string itemPath)>(async delta =>
+            // Define the progress handler on the UI thread so all bound property mutations stay on the UI thread
+            var progress = new Progress<(long size, int count, string itemPath)>(delta =>
             {
-                // Safeguard: If the user cancelled, stop adding to global aggregates
                 if (token.IsCancellationRequested)
                     return;
 
-                // Display the currently indexed item in the UI
-                await (App.MainWindow?.DispatcherQueue.EnqueueAsync(() =>
+                void ApplyProgress()
                 {
+                    if (token.IsCancellationRequested)
+                        return;
+
                     CurrentTask = delta.itemPath;
-                }))!.ConfigureAwait(false)!;
+                    item.Size += delta.size;
+                    item.FileCount += delta.count;
+                    FilesSize += delta.size;
+                    FilesCount += delta.count;
+                }
 
-                // Update the individual row item in real-time
-                item.Size += delta.size;
-                item.FileCount += delta.count;
-
-                // Accumulate into your global totals in real-time
-                FilesSize += delta.size;
-                FilesCount += delta.count;
+                if (dispatcher != null && !dispatcher.HasThreadAccess)
+                    dispatcher.TryEnqueue(ApplyProgress);
+                else
+                    ApplyProgress();
             });
 
             var task = Task.Run(async () =>
@@ -1120,17 +1207,17 @@ internal partial class MainViewModel : ObservableObject
                     return;
 
                 // Final flip of the flag once this specific item finishes entirely
-                await (App.MainWindow?.DispatcherQueue.EnqueueAsync(async () =>
+                if (dispatcher != null)
                 {
-                    if (!token.IsCancellationRequested)
+                    await dispatcher.EnqueueAsync(() =>
                     {
-                        item.IsEnumerated = true;
-                        await (App.MainWindow?.DispatcherQueue.EnqueueAsync(() =>
+                        if (!token.IsCancellationRequested)
                         {
+                            item.IsEnumerated = true;
                             CurrentProgress++;
-                        }))!.ConfigureAwait(false)!;
-                    }
-                }))!.ConfigureAwait(false)!;
+                        }
+                    }).ConfigureAwait(false);
+                }
             }, token);
 
             indexingTasks.Add(task);
@@ -1145,12 +1232,18 @@ internal partial class MainViewModel : ObservableObject
             // Suppress expected cancellation exceptions gracefully
         }
 
-        await (App.MainWindow?.DispatcherQueue.EnqueueAsync(() =>
+        if (!token.IsCancellationRequested && dispatcher != null)
         {
-            CurrentProgress = 0;
-            CurrentTask = "Done.";
-            CurrentOperation = "Idle";
-        }))!.ConfigureAwait(false);
+            await dispatcher.EnqueueAsync(() =>
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    CurrentProgress = 0;
+                    CurrentTask = "Done.";
+                    CurrentOperation = "Idle";
+                }
+            }).ConfigureAwait(false);
+        }
     }
 
     private static readonly Guid CLSID_TaskbarList =
@@ -1160,6 +1253,9 @@ internal partial class MainViewModel : ObservableObject
     [RelayCommand]
     public async Task DeleteAsync()
     {
+        if (!CanItemsBeClicked)
+            return;
+
         // 1. Gather up all targets that the user actually selected to clean
         var activeTargets = CleanItems
             .Where(item => item.IsChecked)
@@ -1172,132 +1268,153 @@ internal partial class MainViewModel : ObservableObject
 
         if (activeTargets.Count == 0) return;
 
-        // Calculate total operations to process (matches our file counts from enumeration)
-        // Assuming target exposes the Count calculated during EnumerateAsync
-        int totalFilesToClean = itemTargets.Sum(t => t.FileCount);
-        long totalBytesToClean = itemTargets.Sum(t => t.Size);
+        var xamlRoot = App.MainWindow?.Content?.XamlRoot;
+        if (xamlRoot == null) return;
 
-        // 2. Set up Cancellation and Window Closing Guards
-        using var cts = new CancellationTokenSource();
+        CanItemsBeClicked = false;
 
-        TypedEventHandler<AppWindow, AppWindowClosingEventArgs> preventCloseHandler = (s, e) => e.Cancel = true;
-        if (App.MainWindow != null)
-        {
-            App.MainWindow.AppWindow.Closing += preventCloseHandler;
-        }
-
-        // 3. Build out the live progress UI layout completely in code
-        var statusText = new TextBlock
-        {
-            Text = "Preparing extraction...",
-            TextTrimming = TextTrimming.CharacterEllipsis
-        };
-
-        var progressBar = new ProgressBar
-        {
-            Minimum = 0,
-            Maximum = totalFilesToClean,
-            Value = 0,
-            IsIndeterminate = totalFilesToClean == 0 // Failsafe if counts were zero
-        };
-
-        var contentPanel = new StackPanel { Spacing = 8 };
-        contentPanel.Children.Add(statusText);
-        contentPanel.Children.Add(progressBar);
-
-        var progressDialog = new ContentDialog
-        {
-            Title = "Cleaning...",
-            Content = contentPanel,
-            SecondaryButtonText = "Cancel",
-            XamlRoot = App.MainWindow?.Content?.XamlRoot // Required for WinUI 3 dialogs
-        };
-
-        progressDialog.SecondaryButtonClick += (s, e) =>
-        {
-            cts.Cancel();
-        };
-
-        // 4. Setup Progress Aggregator to report back safely to the UI thread
-        long aggregatedBytesFreed = 0;
-        int aggregatedFilesFreed = 0;
-
-        using ComPtr<ITaskbarList3> taskbarList = default;
-        var clsid = CLSID_TaskbarList;
-
-        unsafe
-        {
-            taskbarList.CoCreateInstance(
-            &clsid,
-            null,
-            CLSCTX.CLSCTX_INPROC_SERVER);
-        }
-
-        var progressReporter = new Progress<(long size, int count, string itemPath)>(data =>
-        {
-            aggregatedBytesFreed += data.size;
-            aggregatedFilesFreed += data.count;
-
-            // Keep progress bar bounded in case file discrepancies happen mid-run
-            progressBar.Value = Math.Min(aggregatedFilesFreed, progressBar.Maximum);
-
-            var hwnd = new HWND(App.MainWindow!.GetWindowHandle());
-            unsafe
-            {
-                taskbarList.Get()->SetProgressState(hwnd, TBPFLAG.TBPF_NORMAL);
-                taskbarList.Get()->SetProgressValue(
-                    hwnd,
-                    (ulong)aggregatedFilesFreed,
-                    (ulong)progressBar.Maximum
-                );
-            }
-
-            statusText.Text = data.itemPath;
-            ToolTipService.SetToolTip(statusText, data.itemPath);
-        });
-
-        // Show the progress dialog without awaiting its full completion block yet
-        var dialogTask = progressDialog.ShowAsync().AsTask();
-
-        bool isCancelled = false;
-
-        // 5. Run the core background cleaning engine loops
         try
         {
-            foreach (var target in activeTargets)
-            {
-                if (cts.IsCancellationRequested)
-                {
-                    isCancelled = true;
-                    break;
-                }
+            // Calculate total operations to process (matches our file counts from enumeration)
+            int totalFilesToClean = itemTargets.Sum(t => t.FileCount);
 
-                try
-                {
-                    // Execute using our updated signature with progress reporting
-                    await target.ExecuteCleanAsync(progressReporter, cts.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    isCancelled = true;
-                    break;
-                }
-                catch
-                {
-                    // Engine skips individual locked targets cleanly
-                }
+            // 2. Set up Cancellation and Window Closing Guards
+            using var cts = new CancellationTokenSource();
+
+            TypedEventHandler<AppWindow, AppWindowClosingEventArgs> preventCloseHandler = (s, e) => e.Cancel = true;
+            if (App.MainWindow != null)
+            {
+                App.MainWindow.AppWindow.Closing += preventCloseHandler;
             }
-        }
-        finally
-        {
-            var hwnd = new HWND(App.MainWindow!.GetWindowHandle());
+
+            // 3. Build out the live progress UI layout completely in code
+            var statusText = new TextBlock
+            {
+                Text = "Preparing cleanup...",
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+
+            var progressBar = new ProgressBar
+            {
+                Minimum = 0,
+                Maximum = totalFilesToClean,
+                Value = 0,
+                IsIndeterminate = totalFilesToClean == 0
+            };
+
+            var contentPanel = new StackPanel { Spacing = 8 };
+            contentPanel.Children.Add(statusText);
+            contentPanel.Children.Add(progressBar);
+
+            var progressDialog = new ContentDialog
+            {
+                Title = "Cleaning...",
+                Content = contentPanel,
+                SecondaryButtonText = "Cancel",
+                XamlRoot = xamlRoot
+            };
+
+            progressDialog.SecondaryButtonClick += (s, e) =>
+            {
+                cts.Cancel();
+            };
+
+            // 4. Setup Progress Aggregator to report back safely to the UI thread
+            long aggregatedBytesFreed = 0;
+            int aggregatedFilesFreed = 0;
+
+            using ComPtr<ITaskbarList3> taskbarList = default;
+            var clsid = CLSID_TaskbarList;
+            bool hasTaskbarList = false;
+            bool cleaningCompleted = false;
+
             unsafe
             {
-                taskbarList.Get()->SetProgressState(hwnd, TBPFLAG.TBPF_NOPROGRESS);
+                var hr = taskbarList.CoCreateInstance(
+                    &clsid,
+                    null,
+                    CLSCTX.CLSCTX_INPROC_SERVER);
+
+                if (hr.Succeeded && !taskbarList.IsNull)
+                {
+                    hasTaskbarList = taskbarList.Get()->HrInit().Succeeded;
+                }
             }
 
-            await (App.MainWindow?.DispatcherQueue.EnqueueAsync(async () =>
+            var progressReporter = new Progress<(long size, int count, string itemPath)>(data =>
             {
+                if (cleaningCompleted)
+                    return;
+
+                aggregatedBytesFreed += data.size;
+                aggregatedFilesFreed += data.count;
+
+                // Keep progress bar bounded in case file discrepancies happen mid-run
+                progressBar.Value = Math.Min(aggregatedFilesFreed, progressBar.Maximum);
+
+                if (hasTaskbarList && !taskbarList.IsNull && App.MainWindow != null)
+                {
+                    var hwnd = new HWND(App.MainWindow.GetWindowHandle());
+                    unsafe
+                    {
+                        taskbarList.Get()->SetProgressState(hwnd, TBPFLAG.TBPF_NORMAL);
+                        taskbarList.Get()->SetProgressValue(
+                            hwnd,
+                            (ulong)aggregatedFilesFreed,
+                            (ulong)progressBar.Maximum
+                        );
+                    }
+                }
+
+                statusText.Text = data.itemPath;
+                ToolTipService.SetToolTip(statusText, data.itemPath);
+            });
+
+            // Show the progress dialog without awaiting its full completion block yet
+            var dialogTask = progressDialog.ShowAsync().AsTask();
+
+            bool isCancelled = false;
+
+            // 5. Run the core background cleaning engine loops, returning to the UI STA thread for COM & XAML
+            try
+            {
+                foreach (var target in activeTargets)
+                {
+                    if (cts.IsCancellationRequested)
+                    {
+                        isCancelled = true;
+                        break;
+                    }
+
+                    try
+                    {
+                        await target.ExecuteCleanAsync(progressReporter, cts.Token).ConfigureAwait(true);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        isCancelled = true;
+                        break;
+                    }
+                    catch
+                    {
+                        // Engine skips individual locked targets cleanly
+                    }
+                }
+            }
+            finally
+            {
+                if (hasTaskbarList && !taskbarList.IsNull && App.MainWindow != null)
+                {
+                    var hwnd = new HWND(App.MainWindow.GetWindowHandle());
+                    unsafe
+                    {
+                        taskbarList.Get()->SetProgressState(hwnd, TBPFLAG.TBPF_NOPROGRESS);
+                    }
+                }
+
+                cleaningCompleted = true;
+                hasTaskbarList = false;
+
                 // 6. Clean up hooks and dismiss live tracking UI
                 if (App.MainWindow != null)
                 {
@@ -1305,32 +1422,33 @@ internal partial class MainViewModel : ObservableObject
                 }
 
                 progressDialog.Hide();
-                await dialogTask.ConfigureAwait(true); // Ensure dialog finishes execution loop gracefully
-            }))!.ConfigureAwait(false);
-        }
+                await dialogTask.ConfigureAwait(true);
+            }
 
-        await (App.MainWindow?.DispatcherQueue.EnqueueAsync(async () =>
-        {
             // 7. Refresh the UI elements behind the scenes
-            if (DriveItems.Count > SelectedDriveIndex)
+            if (SelectedDriveIndex >= 0 && SelectedDriveIndex < DriveItems.Count)
             {
                 await RefreshCleanupListAsync(DriveItems[SelectedDriveIndex]).ConfigureAwait(true);
             }
 
             // 8. Present success validation modal to user if they didn't abort execution
-            if (!isCancelled)
+            if (!isCancelled && App.MainWindow?.Content?.XamlRoot != null)
             {
                 var completionDialog = new ContentDialog
                 {
                     Title = "All done!",
                     Content = $"Cleaned {aggregatedFilesFreed:N0} files ({FormatBytes(aggregatedBytesFreed)})",
                     PrimaryButtonText = "Ok",
-                    XamlRoot = App.MainWindow?.Content?.XamlRoot
+                    XamlRoot = App.MainWindow.Content.XamlRoot
                 };
 
                 await completionDialog.ShowAsync();
             }
-        }))!.ConfigureAwait(false);
+        }
+        finally
+        {
+            CanItemsBeClicked = true;
+        }
     }
 
     /// <summary>
@@ -1338,30 +1456,67 @@ internal partial class MainViewModel : ObservableObject
     /// </summary>
     private static string FormatBytes(long bytes)
     {
-        string[] suffixes = { "bytes", "KB", "MB", "GB", "TB", "PB" };
+        string[] suffixes = ["B", "KB", "MB", "GB", "TB", "PB"];
         int counter = 0;
-        double number = bytes;
+        double number = Math.Max(0, bytes);
 
-        while (Math.Round(number / 1024) >= 1)
+        while (number >= 1024 && counter < suffixes.Length - 1)
         {
             number /= 1024;
             counter++;
         }
 
-        return $"{number:N2} {suffixes[counter]}";
+        return counter == 0
+            ? $"{(long)number:N0} {suffixes[counter]}"
+            : $"{number:N2} {suffixes[counter]}";
     }
 
     [RelayCommand]
     public async Task ViewFilesAsync(int index)
     {
+        if (index < 0 || index >= CleanItems.Count)
+            return;
+
+        var targetPath = CleanItems[index].LaunchTargetPath;
+
         try
         {
-            if (index != -1)
-                await Launcher.LaunchFolderPathAsync(CleanItems[index].LaunchTargetPath);
+            if (string.IsNullOrWhiteSpace(targetPath))
+                throw new InvalidOperationException("Target path is empty.");
+
+            if (targetPath.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+            {
+                using var proc = Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = targetPath,
+                    UseShellExecute = true
+                });
+                return;
+            }
+
+            var folderPath = File.Exists(targetPath)
+                ? Path.GetDirectoryName(targetPath)
+                : targetPath;
+
+            if (string.IsNullOrWhiteSpace(folderPath) || !await Launcher.LaunchFolderPathAsync(folderPath))
+            {
+                if (App.MainWindow != null)
+                {
+                    await App.MainWindow.ShowMessageDialogAsync(
+                        "The contents of this item cannot be viewed.",
+                        "No access").ConfigureAwait(true);
+                }
+            }
         }
         catch
         {
-            App.MainWindow?.CreateMessageDialog("The contents of this item cannot be viewed.", "No access");
+            if (App.MainWindow != null)
+            {
+                await App.MainWindow.ShowMessageDialogAsync(
+                    "The contents of this item cannot be viewed.",
+                    "No access").ConfigureAwait(true);
+            }
         }
     }
 }

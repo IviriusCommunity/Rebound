@@ -19,7 +19,12 @@ internal static class RunCommandResolver
 
         input = Environment.ExpandEnvironmentVariables(input.Trim());
 
-        if (input.StartsWith('~'))
+        if (input.Length == 1 && input[0] == '~')
+        {
+            input = Environment.GetFolderPath(
+                Environment.SpecialFolder.UserProfile);
+        }
+        else if (input.Length > 1 && input[0] == '~' && (input[1] == '\\' || input[1] == '/'))
         {
             input = string.Concat(
                 Environment.GetFolderPath(
@@ -34,15 +39,19 @@ internal static class RunCommandResolver
         if (TryExecute(input, string.Empty, runAsAdmin, out var ex))
             return new(true);
 
-        if (ex is Win32Exception && runAsAdmin)
+        const int ERROR_CANCELLED = 1223;
+        if (ex is Win32Exception win32Ex && win32Ex.NativeErrorCode == ERROR_CANCELLED)
             return new(false);
 
         // The input may contain executable arguments.
         if (!TrySplitCommand(input, out string executable, out string arguments))
-            return new(false, "Unable to resolve command.");
+            return new(false, ex?.Message ?? "Unable to resolve command.");
 
         if (TryExecute(executable, arguments, runAsAdmin, out var error))
             return new(true);
+
+        if (error is Win32Exception splitWin32Ex && splitWin32Ex.NativeErrorCode == ERROR_CANCELLED)
+            return new(false);
 
         return new(false, error?.Message ?? "Unable to launch command.");
     }
@@ -103,15 +112,23 @@ internal static class RunCommandResolver
             return executable.Length > 0;
         }
 
-        // Unquoted executable paths containing spaces.
-        // Find the executable extension before splitting arguments.
+        // Unquoted executable paths containing spaces (e.g. C:\Program Files\App\tool.exe /arg).
+        // Require File.Exists when a candidate contains whitespace so URLs and rooted extensionless commands with path arguments aren't mis-split.
         string[] extensions =
         [
             ".exe",
             ".com",
             ".bat",
-            ".cmd"
+            ".cmd",
+            ".msc",
+            ".ps1",
+            ".vbs",
+            ".msi",
+            ".lnk",
+            ".cpl"
         ];
+
+        int bestEnd = -1;
 
         foreach (string extension in extensions)
         {
@@ -131,18 +148,32 @@ internal static class RunCommandResolver
 
                 if (end == input.Length || char.IsWhiteSpace(input[end]))
                 {
-                    executable = input[..end].Trim();
-                    arguments = input[end..].Trim();
+                    string candidate = input[..end].Trim();
+                    bool hasWhitespace = candidate.IndexOfAny([' ', '\t']) >= 0;
 
-                    return true;
+                    if (!hasWhitespace
+                        || (!candidate.Contains("://", StringComparison.Ordinal)
+                            && File.Exists(candidate)))
+                    {
+                        if (bestEnd < 0 || end < bestEnd)
+                            bestEnd = end;
+                        break;
+                    }
                 }
 
                 searchIndex = end;
             }
         }
 
+        if (bestEnd > 0)
+        {
+            executable = input[..bestEnd].Trim();
+            arguments = input[bestEnd..].Trim();
+            return executable.Length > 0;
+        }
+
         // Generic command: command arguments
-        int spaceIndex = input.IndexOf(' ', StringComparison.InvariantCultureIgnoreCase);
+        int spaceIndex = input.IndexOfAny([' ', '\t']);
 
         if (spaceIndex < 0)
         {

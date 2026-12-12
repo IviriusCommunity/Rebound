@@ -134,7 +134,8 @@ internal class CleanTarget
             if (File.Exists(Path))
             {
                 var fileInfo = new FileInfo(Path);
-                if (fileInfo.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
+                if (fileInfo.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
+                    || (fileInfo.Attributes & FileAttributes.ReparsePoint) != 0)
                     return;
 
                 if (FileFilter(fileInfo))
@@ -154,6 +155,8 @@ internal class CleanTarget
             if (!Directory.Exists(Path)) return;
 
             var dirInfo = new DirectoryInfo(Path);
+            if ((dirInfo.Attributes & FileAttributes.ReparsePoint) != 0)
+                return;
 
             var options = new EnumerationOptions
             {
@@ -213,9 +216,16 @@ internal class CleanTarget
             {
                 try
                 {
+                    var dirOptions = new EnumerationOptions
+                    {
+                        IgnoreInaccessible = true,
+                        RecurseSubdirectories = true,
+                        AttributesToSkip = FileAttributes.ReparsePoint
+                    };
+
                     // Enumerate all subdirectories, sorting by path length descending 
                     // to guarantee we process the deepest child folders first.
-                    var subDirs = dirInfo.GetDirectories("*", SearchOption.AllDirectories)
+                    var subDirs = dirInfo.GetDirectories("*", dirOptions)
                                          .OrderByDescending(d => d.FullName.Length);
 
                     foreach (var subDir in subDirs)
@@ -224,7 +234,9 @@ internal class CleanTarget
 
                         try
                         {
-                            // FIXED: Use EnumerateFileSystemInfos() which exists on DirectoryInfo
+                            if ((subDir.Attributes & FileAttributes.ReparsePoint) != 0)
+                                continue;
+
                             if (!subDir.EnumerateFileSystemInfos().Any())
                             {
                                 // Strip system/hidden/readonly attributes on the folder if necessary
@@ -264,7 +276,8 @@ internal class CleanTarget
             if (File.Exists(Path))
             {
                 var fileInfo = new FileInfo(Path);
-                if (fileInfo.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
+                if (fileInfo.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
+                    || (fileInfo.Attributes & FileAttributes.ReparsePoint) != 0)
                     return (0, 0);
 
                 if (FileFilter(fileInfo))
@@ -276,6 +289,10 @@ internal class CleanTarget
             }
 
             if (!Directory.Exists(Path))
+                return (0, 0);
+
+            var rootDirInfo = new DirectoryInfo(Path);
+            if ((rootDirInfo.Attributes & FileAttributes.ReparsePoint) != 0)
                 return (0, 0);
 
             long totalSize = 0;

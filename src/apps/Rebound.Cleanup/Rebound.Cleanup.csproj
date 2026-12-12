@@ -128,6 +128,8 @@
 	<!-- Application content and XAML -->
 	<ItemGroup>
 		<AppxTargetDeviceFamilyItem Include="Windows.Desktop" />
+
+		<Manifest Include="$(ApplicationManifest)" />
 	
 	  <Content Update="Assets\Administrator.png">
 	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>

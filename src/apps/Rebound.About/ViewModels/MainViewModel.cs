@@ -10,15 +10,15 @@ using System;
 
 namespace Rebound.About.ViewModels;
 
-#pragma warning disable CA1001 // Types that own disposable fields should be disposable
-internal sealed partial class MainViewModel : ObservableObject
-#pragma warning restore CA1001 // Types that own disposable fields should be disposable
+internal sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private static readonly string LoadingText = LocalizedResource.GetLocalizedString("Loading");
 
     public readonly SettingsListener _listener;
 
     public readonly LiveHardwareFeed _liveHardwareFeed;
+
+    private bool _disposed;
 
     [ObservableProperty] public partial bool IsReboundInstalled { get; set; }
 
@@ -142,4 +142,14 @@ internal sealed partial class MainViewModel : ObservableObject
         "Something went wrong." => LocalizedResource.GetLocalizedString("InformationUnavailable"),
         _ => value
     };
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _liveHardwareFeed.Dispose();
+        _listener.Dispose();
+    }
 }
