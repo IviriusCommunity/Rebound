@@ -3,6 +3,8 @@
 
 using Rebound.Core;
 using Rebound.Core.Native.Wrappers;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Xml.Linq;
 using Windows.Management.Deployment;
 using Windows.Win32;
@@ -115,7 +117,7 @@ public class StartupTaskCog : ICog
                         return Task.FromResult(new CogOperationResult(
                             false, "REGISTRATION_INFO_FAILED", false));
 
-                    using StringPtr description = TaskDescription;
+                    using var description = new StringPtr(TaskDescription, NativeStringEncoding.BStr);
                     hr = registration.Get()->put_Description(
                         new BSTR(description.GetChars()));
 
@@ -139,7 +141,7 @@ public class StartupTaskCog : ICog
                             false, "SETTINGS_UPDATE_FAILED", false));
 
                     // Principal / run level.
-                    using ComPtr<IPrincipal> principal = default;
+                    using ComPtr<Windows.Win32.System.TaskScheduler.IPrincipal> principal = default;
                     hr = taskDef.Get()->get_Principal(
                         principal.GetAddressOf());
 
@@ -156,7 +158,7 @@ public class StartupTaskCog : ICog
                         return Task.FromResult(new CogOperationResult(
                             false, "RUN_LEVEL_FAILED", false));
 
-                    // Logon trigger.
+                    // Logon trigger scoped to the installing user.
                     using ComPtr<ITriggerCollection> triggers = default;
                     hr = taskDef.Get()->get_Triggers(
                         triggers.GetAddressOf());
@@ -165,14 +167,35 @@ public class StartupTaskCog : ICog
                         return Task.FromResult(new CogOperationResult(
                             false, "TRIGGERS_FAILED", false));
 
-                    using ComPtr<ILogonTrigger> logonTrigger = default;
+                    using ComPtr<ITrigger> trigger = default;
                     hr = triggers.Get()->Create(
                         TASK_TRIGGER_TYPE2.TASK_TRIGGER_LOGON,
-                        (ITrigger**)logonTrigger.GetAddressOf());
+                        trigger.GetAddressOf());
 
-                    if (hr.Failed)
+                    if (hr.Failed || trigger.Get() is null)
                         return Task.FromResult(new CogOperationResult(
                             false, "LOGON_TRIGGER_FAILED", false));
+
+                    hr = trigger.Get()->QueryInterface<ILogonTrigger>(out var rawLogonTrigger);
+                    if (hr.Failed || rawLogonTrigger is null)
+                        return Task.FromResult(new CogOperationResult(
+                            false, "LOGON_TRIGGER_QI_FAILED", false));
+
+                    using ComPtr<ILogonTrigger> logonTrigger = default;
+                    logonTrigger.Attach(rawLogonTrigger);
+
+                    string? currentUserSid;
+                    using (var identity = WindowsIdentity.GetCurrent())
+                        currentUserSid = identity.User?.Value;
+
+                    if (!string.IsNullOrEmpty(currentUserSid))
+                    {
+                        using var userIdBstr = new StringPtr(currentUserSid, NativeStringEncoding.BStr);
+                        hr = logonTrigger.Get()->put_UserId(new BSTR(userIdBstr.GetChars()));
+                        if (hr.Failed)
+                            return Task.FromResult(new CogOperationResult(
+                                false, "LOGON_TRIGGER_USER_FAILED", false));
+                    }
 
                     // Executable action.
                     using ComPtr<IActionCollection> actions = default;
@@ -183,14 +206,22 @@ public class StartupTaskCog : ICog
                         return Task.FromResult(new CogOperationResult(
                             false, "ACTIONS_FAILED", false));
 
-                    using ComPtr<IExecAction> execAction = default;
+                    using ComPtr<IAction> action = default;
                     hr = actions.Get()->Create(
                         TASK_ACTION_TYPE.TASK_ACTION_EXEC,
-                        (IAction**)execAction.GetAddressOf());
+                        action.GetAddressOf());
 
-                    if (hr.Failed)
+                    if (hr.Failed || action.Get() is null)
                         return Task.FromResult(new CogOperationResult(
                             false, "EXEC_ACTION_FAILED", false));
+
+                    hr = action.Get()->QueryInterface<IExecAction>(out var rawExecAction);
+                    if (hr.Failed || rawExecAction is null)
+                        return Task.FromResult(new CogOperationResult(
+                            false, "EXEC_ACTION_QI_FAILED", false));
+
+                    using ComPtr<IExecAction> execAction = default;
+                    execAction.Attach(rawExecAction);
 
                     string executablePath;
 
@@ -212,7 +243,7 @@ public class StartupTaskCog : ICog
                                 false, "INVALID_TARGET_TYPE", false));
                     }
 
-                    using StringPtr path = executablePath;
+                    using var path = new StringPtr(executablePath, NativeStringEncoding.BStr);
                     hr = execAction.Get()->put_Path(
                         new BSTR(path.GetChars()));
 
@@ -220,14 +251,15 @@ public class StartupTaskCog : ICog
                         return Task.FromResult(new CogOperationResult(
                             false, "EXECUTABLE_PATH_FAILED", false));
 
-                    hr = execAction.Get()->put_Arguments(new BSTR());
+                    using var emptyArgs = new StringPtr(string.Empty, NativeStringEncoding.BStr);
+                    hr = execAction.Get()->put_Arguments(new BSTR(emptyArgs.GetChars()));
 
                     if (hr.Failed)
                         return Task.FromResult(new CogOperationResult(
                             false, "EXECUTABLE_ARGUMENTS_FAILED", false));
 
                     // Register task.
-                    using StringPtr taskName = TaskName;
+                    using var taskName = new StringPtr(TaskName, NativeStringEncoding.BStr);
                     using ComPtr<IRegisteredTask> registeredTask = default;
 
                     hr = folder.Get()->RegisterTaskDefinition(
@@ -279,8 +311,8 @@ public class StartupTaskCog : ICog
 
             using (service)
             {
-                using StringPtr folderName = "Rebound";
-                using StringPtr taskName = TaskName;
+                using var folderName = new StringPtr("Rebound", NativeStringEncoding.BStr);
+                using var taskName = new StringPtr(TaskName, NativeStringEncoding.BStr);
                 using ComPtr<ITaskFolder> folder = default;
 
                 HRESULT hr = service.Get()->GetFolder(
@@ -288,14 +320,22 @@ public class StartupTaskCog : ICog
                     folder.GetAddressOf());
 
                 if (hr.Failed || folder.Get() is null)
+                {
+                    if (hr.Value is unchecked((int)0x80070002) or unchecked((int)0x80070003))
+                        return Task.FromResult(new CogOperationResult(true, null, true));
+
                     return Task.FromResult(new CogOperationResult(
                         false, "TASK_FOLDER_NOT_FOUND", false));
+                }
 
                 hr = folder.Get()->DeleteTask(
                     new BSTR(taskName.GetChars()), 0);
 
                 if (hr.Failed)
                 {
+                    if (hr.Value is unchecked((int)0x80070002) or unchecked((int)0x80070003))
+                        return Task.FromResult(new CogOperationResult(true, null, true));
+
                     ReboundLogger.WriteToLog(
                         "StartupTaskCog Remove",
                         $"Failed to delete task '{TaskName}'. HRESULT=0x{hr.Value:X}",
@@ -332,8 +372,8 @@ public class StartupTaskCog : ICog
 
             using (service)
             {
-                using StringPtr folderName = "Rebound";
-                using StringPtr taskName = TaskName;
+                using var folderName = new StringPtr("Rebound", NativeStringEncoding.BStr);
+                using var taskName = new StringPtr(TaskName, NativeStringEncoding.BStr);
                 using ComPtr<ITaskFolder> folder = default;
 
                 HRESULT hr = service.Get()->GetFolder(
@@ -392,20 +432,34 @@ public class StartupTaskCog : ICog
                     return Task.FromResult(new CogStatus(
                         CogState.PartiallyInstalled, "Failed to read task action."));
 
-                hr = action.Get()->QueryInterface<IExecAction>(out var execAction);
+                hr = action.Get()->QueryInterface<IExecAction>(out var rawExecAction);
 
-                if (hr.Failed || execAction is null)
+                if (hr.Failed || rawExecAction is null)
                     return Task.FromResult(new CogStatus(
                         CogState.PartiallyInstalled, "Action is not an executable action."));
 
+                using ComPtr<IExecAction> execAction = default;
+                execAction.Attach(rawExecAction);
+
                 BSTR pathPtr = default;
-                hr = execAction->get_Path(ref pathPtr);
+                hr = execAction.Get()->get_Path(ref pathPtr);
 
                 if (hr.Failed)
                     return Task.FromResult(new CogStatus(
                         CogState.PartiallyInstalled, "Failed to read executable path."));
 
-                string actualPath = new string((char*)pathPtr);
+                string actualPath;
+                try
+                {
+                    actualPath = (char*)pathPtr is null
+                        ? string.Empty
+                        : Marshal.PtrToStringBSTR((nint)(char*)pathPtr);
+                }
+                finally
+                {
+                    if ((char*)pathPtr is not null)
+                        Marshal.FreeBSTR((nint)(char*)pathPtr);
+                }
 
                 string expectedPath;
 
@@ -501,8 +555,8 @@ public class StartupTaskCog : ICog
     {
         reboundFolder = default;
 
-        using StringPtr rootName = "\\";
-        using StringPtr folderName = "Rebound";
+        using var rootName = new StringPtr("\\", NativeStringEncoding.BStr);
+        using var folderName = new StringPtr("Rebound", NativeStringEncoding.BStr);
 
         HRESULT hr = service.Get()->GetFolder(
             new BSTR(folderName.GetChars()),

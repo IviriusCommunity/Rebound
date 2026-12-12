@@ -110,50 +110,50 @@ public class DLLInjectionCog : ICog
             // Ensure the destination folder exists and is properly protected.
             DirectoryEx.EnsureProtectedDirectory(Variables.ReboundInjectedDLLsFolder);
 
-            // Copy the DLL first. If anything after this fails, we clean up so we don't
-            // leave an orphaned DLL on disk with no metadata to go with it.
-            FileEx.Copy(DLLPath, InstalledDllPath, true);
-
             string metaContent;
-
             try
             {
-                // Build and serialize the metadata file
                 var meta = new DllMeta(TargetProcesses, ExcludedProcesses);
                 metaContent = meta.Serialize();
             }
             catch (Exception ex)
             {
-                // Serialization failed, now we have to clean up the DLL we just copied so we don't
-                // leave a file on disk that GetStatusAsync would misidentify but is still present.
                 ReboundLogger.WriteToLog(
                     "DLLInjectionCog Apply",
-                    $"Failed to serialize metadata for {InstalledDllPath}. Rolling back copied DLL.",
+                    $"Failed to serialize metadata for {InstalledDllPath}.",
                     LogMessageSeverity.Error,
                     ex);
-
-                TryDeleteFile(InstalledDllPath);
                 return new(false, "META_FAILED", false);
             }
 
+            // Write .dllmeta before copying the .dll so ServiceHost's watcher always sees complete metadata.
             try
             {
-                // Attempt to write metadata to disk
                 await File.WriteAllTextAsync(MetaPath, metaContent, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                // If this fails, we must roll back the DLL copy so the two files stay in sync.
-                // A DLL without metadata is an inconsistent state we never want to leave behind
-                // for security and especially stability reasons.
                 ReboundLogger.WriteToLog(
                     "DLLInjectionCog Apply",
-                    $"Failed to write metadata to {MetaPath}. Rolling back copied DLL.",
+                    $"Failed to write metadata to {MetaPath}.",
                     LogMessageSeverity.Error,
                     ex);
-
-                TryDeleteFile(InstalledDllPath);
                 return new(false, "META_WRITE_FAILED", false);
+            }
+
+            try
+            {
+                FileEx.Copy(DLLPath, InstalledDllPath, true);
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "DLLInjectionCog Apply",
+                    $"Failed to copy DLL to {InstalledDllPath}. Rolling back metadata.",
+                    LogMessageSeverity.Error,
+                    ex);
+                TryDeleteFile(MetaPath);
+                return new(false, "DLL_COPY_FAILED", false);
             }
 
             ReboundLogger.WriteToLog(

@@ -36,7 +36,9 @@ static HANDLE g_shutdownEvent = nullptr;
 static HANDLE g_initThread = nullptr;
 static HANDLE g_pipeThread = nullptr;
 static HANDLE g_shutdownThread = nullptr;
-static HANDLE g_initMutex = nullptr;
+static ATOM g_instanceAtom = 0;
+
+static constexpr wchar_t kHookInstanceAtom[] = L"Rebound.About_ShellAboutHook";
 
 static std::atomic<LifecycleState> g_state{
     LifecycleState::Starting
@@ -50,6 +52,7 @@ extern "C" __declspec(dllexport) DWORD WINAPI ReboundGetState()
 
 static std::atomic<bool> g_hooksInstalled{ false };
 
+static SRWLOCK g_drainLock = SRWLOCK_INIT;
 static HANDLE g_callbacksDrainedEvent = nullptr;
 static std::atomic<unsigned long> g_activeCallbacks{ 0 };
 
@@ -310,19 +313,38 @@ class HookCallGuard
 public:
     HookCallGuard()
     {
-        if (g_activeCallbacks.fetch_add(1, std::memory_order_acq_rel) == 0)
+        AcquireSRWLockExclusive(&g_drainLock);
+        if (g_activeCallbacks.fetch_add(1, std::memory_order_acq_rel) == 0 && g_callbacksDrainedEvent)
             ResetEvent(g_callbacksDrainedEvent);
+        ReleaseSRWLockExclusive(&g_drainLock);
     }
 
     ~HookCallGuard()
     {
-        if (g_activeCallbacks.fetch_sub(1, std::memory_order_acq_rel) == 1)
+        AcquireSRWLockExclusive(&g_drainLock);
+        if (g_activeCallbacks.fetch_sub(1, std::memory_order_acq_rel) == 1 && g_callbacksDrainedEvent)
             SetEvent(g_callbacksDrainedEvent);
+        ReleaseSRWLockExclusive(&g_drainLock);
     }
 
     HookCallGuard(const HookCallGuard&) = delete;
     HookCallGuard& operator=(const HookCallGuard&) = delete;
 };
+
+static bool VerifyPipeServerSession(HANDLE pipe)
+{
+    ULONG serverPid = 0;
+    if (!GetNamedPipeServerProcessId(pipe, &serverPid) || serverPid == 0)
+        return false;
+
+    DWORD serverSession = 0;
+    DWORD currentSession = 0;
+    if (!ProcessIdToSessionId(serverPid, &serverSession) ||
+        !ProcessIdToSessionId(GetCurrentProcessId(), &currentSession))
+        return false;
+
+    return serverSession == currentSession;
+}
 
 /// <summary>
 /// Send a message to a named pipe server.
@@ -342,7 +364,14 @@ static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& mess
     int retries = 0;
     while (retries < 10)
     {
-        hPipe = CreateFileW(pipeServer, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        hPipe = CreateFileW(
+            pipeServer,
+            FILE_WRITE_DATA | FILE_WRITE_ATTRIBUTES | SYNCHRONIZE,
+            0,
+            nullptr,
+            OPEN_EXISTING,
+            SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
+            nullptr);
 
         if (hPipe != INVALID_HANDLE_VALUE)
             break;
@@ -356,6 +385,12 @@ static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& mess
 
     if (hPipe == INVALID_HANDLE_VALUE)
         return false;
+
+    if (!VerifyPipeServerSession(hPipe))
+    {
+        CloseHandle(hPipe);
+        return false;
+    }
 
     DWORD bytesWritten = 0;
     std::string utf8Message;
@@ -381,21 +416,10 @@ static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& mess
     utf8Message.pop_back(); // Remove the null terminator.
     utf8Message += '\n';
 
-    WriteFile(hPipe, utf8Message.data(), static_cast<DWORD>(utf8Message.size()), &bytesWritten, nullptr);
+    const BOOL ok = WriteFile(hPipe, utf8Message.data(), static_cast<DWORD>(utf8Message.size()), &bytesWritten, nullptr);
     CloseHandle(hPipe);
-    return true;
+    return ok && bytesWritten == utf8Message.size();
 }
-
-/// <summary>
-/// Finds a pricess by name and returns its PID.
-/// </summary>
-/// <param name="processName">
-/// The process name to track down.
-/// </param>
-/// <returns>
-/// A DWORD value containing the PID of the located process.
-/// </returns>
-
 
 // ---------------------------------------------------------------------------
 // ShellAbout hooks
@@ -508,7 +532,9 @@ static bool InstallAboutHooks()
             continue;
         }
 
-        if (MH_CreateHook(hook.target, hook.detour, hook.original) != MH_OK)
+        const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
+
+        if (MH_CreateHookEx(hookIdent, reinterpret_cast<LPVOID>(hook.target), hook.detour, hook.original) != MH_OK)
         {
             hook.target = nullptr;
 
@@ -520,18 +546,20 @@ static bool InstallAboutHooks()
         hook.created = true;
     }
 
+    const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
+
     for (HookEntry& hook : g_hooks)
     {
         if (!hook.created)
             continue;
 
-        const MH_STATUS enableStatus = MH_QueueEnableHook(hook.target);
+        const MH_STATUS enableStatus = MH_QueueEnableHookEx(hookIdent, reinterpret_cast<LPVOID>(hook.target));
 
         if (enableStatus != MH_OK && hook.required)
             return false;
     }
 
-    return MH_ApplyQueued() == MH_OK;
+    return MH_ApplyQueuedEx(hookIdent) == MH_OK;
 }
 
 /// <summary>
@@ -584,24 +612,35 @@ static DWORD WINAPI PipeListenerThread(LPVOID)
     constexpr wchar_t pipeName[] =
         L"\\\\.\\pipe\\REBOUND_DLL_INJECTION";
 
+    DWORD reconnectBackoffMs = 500;
+
     while (WaitForSingleObject(g_shutdownEvent, 0) == WAIT_TIMEOUT)
     {
         HANDLE pipe = CreateFileW(
             pipeName,
-            GENERIC_READ,
+            FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
             0,
             nullptr,
             OPEN_EXISTING,
-            FILE_FLAG_OVERLAPPED,
+            FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
             nullptr);
 
         if (pipe == INVALID_HANDLE_VALUE)
         {
             if (GetLastError() == ERROR_PIPE_BUSY)
-                WaitNamedPipeW(pipeName, 250);
-            else
-                WaitForSingleObject(g_shutdownEvent, 250);
+                WaitNamedPipeW(pipeName, 500);
+            WaitForSingleObject(g_shutdownEvent, reconnectBackoffMs);
+            if (reconnectBackoffMs < 2000)
+                reconnectBackoffMs = (reconnectBackoffMs * 2 > 2000) ? 2000 : (reconnectBackoffMs * 2);
+            continue;
+        }
 
+        if (!VerifyPipeServerSession(pipe))
+        {
+            CloseHandle(pipe);
+            WaitForSingleObject(g_shutdownEvent, reconnectBackoffMs);
+            if (reconnectBackoffMs < 2000)
+                reconnectBackoffMs = (reconnectBackoffMs * 2 > 2000) ? 2000 : (reconnectBackoffMs * 2);
             continue;
         }
 
@@ -612,6 +651,9 @@ static DWORD WINAPI PipeListenerThread(LPVOID)
             CloseHandle(pipe);
             break;
         }
+
+        std::string pending;
+        bool receivedData = false;
 
         while (WaitForSingleObject(g_shutdownEvent, 0) == WAIT_TIMEOUT)
         {
@@ -638,25 +680,18 @@ static DWORD WINAPI PipeListenerThread(LPVOID)
                 DWORD result = WaitForMultipleObjects(
                     2, waits, FALSE, INFINITE);
 
-                if (result == WAIT_OBJECT_0)
+                if (result != WAIT_OBJECT_0 + 1)
                 {
                     CancelIoEx(pipe, &ov);
-                    WaitForSingleObject(readEvent, INFINITE);
-
-                    // Reap the cancelled operation.
-                    GetOverlappedResult(pipe, &ov, &bytesRead, FALSE);
+                    GetOverlappedResult(pipe, &ov, &bytesRead, TRUE);
                     break;
                 }
 
-                if (result != WAIT_OBJECT_0 + 1 ||
-                    !GetOverlappedResult(pipe, &ov, &bytesRead, FALSE))
-                {
+                if (!GetOverlappedResult(pipe, &ov, &bytesRead, FALSE))
                     break;
-                }
             }
             else
             {
-                // Immediate completion of the overlapped operation.
                 if (!GetOverlappedResult(pipe, &ov, &bytesRead, FALSE))
                     break;
             }
@@ -664,29 +699,50 @@ static DWORD WINAPI PipeListenerThread(LPVOID)
             if (bytesRead == 0)
                 break;
 
-            buffer[bytesRead] = '\0';
-            std::string msg(buffer);
+            receivedData = true;
+            reconnectBackoffMs = 500;
+            pending.append(buffer, bytesRead);
 
-            const size_t lastNonWs =
-                msg.find_last_not_of("\r\n \t");
-
-            if (lastNonWs == std::string::npos)
-                msg.clear();
-            else
-                msg.erase(lastNonWs + 1);
-
-            if (msg.find("UNINJECT") != std::string::npos &&
-                msg.find("Rebound.Forge.Hooks.About.dll") != std::string::npos)
-            {
-                RequestShutdown();
+            if (pending.size() > 4096)
                 break;
+
+            size_t newlinePos = 0;
+            bool shouldShutdown = false;
+            while ((newlinePos = pending.find('\n')) != std::string::npos)
+            {
+                std::string msg = pending.substr(0, newlinePos);
+                pending.erase(0, newlinePos + 1);
+
+                const size_t lastNonWs = msg.find_last_not_of("\r\n \t");
+                if (lastNonWs == std::string::npos)
+                    msg.clear();
+                else
+                    msg.erase(lastNonWs + 1);
+
+                if (msg.find("UNINJECT") != std::string::npos &&
+                    msg.find("Rebound.Forge.Hooks.About.dll") != std::string::npos)
+                {
+                    RequestShutdown();
+                    shouldShutdown = true;
+                    break;
+                }
             }
+
+            if (shouldShutdown)
+                break;
         }
 
-        // Cancel any outstanding read before closing the pipe.
         CancelIoEx(pipe, nullptr);
         CloseHandle(readEvent);
         CloseHandle(pipe);
+
+        if (WaitForSingleObject(g_shutdownEvent, 0) != WAIT_TIMEOUT)
+            break;
+
+        // Back off on rejected/broken pipe so clients never spin at 100% CPU.
+        WaitForSingleObject(g_shutdownEvent, reconnectBackoffMs);
+        if (!receivedData && reconnectBackoffMs < 2000)
+            reconnectBackoffMs = (reconnectBackoffMs * 2 > 2000) ? 2000 : (reconnectBackoffMs * 2);
     }
 
     return 0;
@@ -703,6 +759,9 @@ static bool WaitForCallbacksToDrain()
         }
     }
 
+    // Ensure every thread inside ~HookCallGuard() has finished calling SetEvent.
+    AcquireSRWLockExclusive(&g_drainLock);
+    ReleaseSRWLockExclusive(&g_drainLock);
     return true;
 }
 
@@ -738,13 +797,15 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 
     if (g_hooksInstalled.load(std::memory_order_acquire))
     {
+        const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
+
         // Disable every hook before waiting for active callbacks.
         for (HookEntry& hook : g_hooks)
         {
             if (!hook.created)
                 continue;
 
-            MH_STATUS status = MH_DisableHook(hook.target);
+            MH_STATUS status = MH_DisableHookEx(hookIdent, reinterpret_cast<LPVOID>(hook.target));
 
             if (status != MH_OK && status != MH_ERROR_DISABLED)
             {
@@ -763,7 +824,7 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
             if (!hook.created)
                 continue;
 
-            MH_STATUS status = MH_RemoveHook(hook.target);
+            MH_STATUS status = MH_RemoveHookEx(hookIdent, reinterpret_cast<LPVOID>(hook.target));
 
             if (status != MH_OK)
             {
@@ -784,6 +845,9 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 
             hook.target = nullptr;
         }
+
+        // Allow any thread leaving a hook epilogue to return outside the DLL image.
+        Sleep(100);
     }
 
     for (HMODULE module : g_loadedModules)
@@ -793,10 +857,10 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 
     g_state.store(LifecycleState::Stopped, std::memory_order_release);
 
-    if (g_initMutex)
+    if (g_instanceAtom != 0)
     {
-        CloseHandle(g_initMutex);
-        g_initMutex = nullptr;
+        DeleteAtom(g_instanceAtom);
+        g_instanceAtom = 0;
     }
 
     CloseHandle(g_callbacksDrainedEvent);
@@ -824,33 +888,15 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD reason, LPVOID)
     DisableThreadLibraryCalls(hinstDLL);
     g_moduleHandle = hinstDLL;
 
-    wchar_t mutexName[256]{};
-    swprintf_s(
-        mutexName,
-        L"Rebound.About_ShellAboutHook_%lu",
-        GetCurrentProcessId());
-
-    SetLastError(ERROR_SUCCESS);
-    g_initMutex = CreateMutexW(nullptr, FALSE, mutexName);
-    DWORD mutexError = GetLastError();
-
-    if (!g_initMutex)
+    if (FindAtomW(kHookInstanceAtom) != 0)
         return FALSE;
 
-    if (mutexError == ERROR_ALREADY_EXISTS)
-    {
-        CloseHandle(g_initMutex);
-        g_initMutex = nullptr;
+    g_instanceAtom = AddAtomW(kHookInstanceAtom);
+    if (g_instanceAtom == 0)
         return FALSE;
-    }
 
     g_shutdownEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    DWORD shutdownEventError =
-        g_shutdownEvent ? ERROR_SUCCESS : GetLastError();
-
     g_callbacksDrainedEvent = CreateEventW(nullptr, TRUE, TRUE, nullptr);
-    DWORD callbacksEventError =
-        g_callbacksDrainedEvent ? ERROR_SUCCESS : GetLastError();
 
     if (!g_shutdownEvent || !g_callbacksDrainedEvent)
     {
@@ -858,11 +904,11 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD reason, LPVOID)
             CloseHandle(g_shutdownEvent);
         if (g_callbacksDrainedEvent)
             CloseHandle(g_callbacksDrainedEvent);
-        CloseHandle(g_initMutex);
+        DeleteAtom(g_instanceAtom);
 
         g_shutdownEvent = nullptr;
         g_callbacksDrainedEvent = nullptr;
-        g_initMutex = nullptr;
+        g_instanceAtom = 0;
         return FALSE;
     }
 
@@ -873,11 +919,11 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD reason, LPVOID)
     {
         CloseHandle(g_callbacksDrainedEvent);
         CloseHandle(g_shutdownEvent);
-        CloseHandle(g_initMutex);
+        DeleteAtom(g_instanceAtom);
 
         g_callbacksDrainedEvent = nullptr;
         g_shutdownEvent = nullptr;
-        g_initMutex = nullptr;
+        g_instanceAtom = 0;
         return FALSE;
     }
 

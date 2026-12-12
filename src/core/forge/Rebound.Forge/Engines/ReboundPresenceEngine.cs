@@ -13,7 +13,8 @@ public static class ReboundPresenceEngine
     /// </summary>
     public static Task<bool> IsReboundInstalledAsync()
     {
-        var sid = WindowsIdentity.GetCurrent().User?.Value;
+        using var identity = WindowsIdentity.GetCurrent();
+        var sid = identity.User?.Value;
 
         if (sid is null)
             return Task.FromResult(false);

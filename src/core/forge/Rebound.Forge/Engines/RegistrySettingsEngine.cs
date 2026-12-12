@@ -69,7 +69,9 @@ public static class RegistrySettingsEngine
     {
         using var key = OpenHive(hive).OpenSubKey(keyPath, writable: true);
         if (key == null)
-            OpenHive(hive).CreateSubKey(keyPath);
+        {
+            using var created = OpenHive(hive).CreateSubKey(keyPath);
+        }
     }
 
     private static RegistryKey OpenHive(RegistryHive hive) => hive switch

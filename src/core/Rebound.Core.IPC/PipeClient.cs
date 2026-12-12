@@ -1,9 +1,14 @@
 ﻿// Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using Windows.Win32;
+using Windows.Win32.System.Threading;
 
 namespace Rebound.Core.IPC;
 
@@ -23,26 +28,37 @@ public interface IPipeClient
 /// <summary>A reconnectable pipe client with serialized connection and write operations.</summary>
 public sealed class PipeClient(string pipeName) : IPipeClient, IDisposable
 {
+    private const int ConnectTimeoutMs = 2000;
+    private const int ErrorAccessDenied = 5;
+
     private readonly SemaphoreSlim _connectLock = new(1, 1);
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private NamedPipeClientStream? _pipe;
-    private bool _disposed;
+    private int _disposed;
 
     public event EventHandler<ClientMessageReceivedEventArgs>? MessageReceived;
+    public event EventHandler? Disconnected;
 
     public async Task ConnectAsync()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        await _connectLock.WaitAsync(_stop.Token).ConfigureAwait(false);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        CancellationToken token;
+        try { token = _stop.Token; }
+        catch (ObjectDisposedException) { throw new ObjectDisposedException(nameof(PipeClient)); }
+
+        await _connectLock.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             if (_pipe?.IsConnected == true) return;
-            var candidate = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
-                PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
+            var candidate = new NamedPipeClientStream(".", pipeName, PipeAccessRights.ReadWrite,
+                PipeOptions.Asynchronous, TokenImpersonationLevel.Identification, HandleInheritability.None);
             try
             {
-                await candidate.ConnectAsync(250, _stop.Token).ConfigureAwait(false);
+                await candidate.ConnectAsync(ConnectTimeoutMs, token).ConfigureAwait(false);
+                if (!VerifyServerProcess(candidate))
+                    throw new UnauthorizedAccessException("Pipe server identity verification failed.");
             }
             catch
             {
@@ -53,7 +69,40 @@ public sealed class PipeClient(string pipeName) : IPipeClient, IDisposable
             if (previous is not null) await previous.DisposeAsync().ConfigureAwait(false);
             _ = ReadLoopAsync(candidate);
         }
-        finally { _connectLock.Release(); }
+        finally
+        {
+            try { _connectLock.Release(); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    private static bool VerifyServerProcess(NamedPipeClientStream pipe)
+    {
+        if (!PInvoke.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint serverPid) ||
+            serverPid == 0 ||
+            !PInvoke.GetNamedPipeServerSessionId(pipe.SafePipeHandle, out uint serverSession))
+            return false;
+
+        using var currentProcess = Process.GetCurrentProcess();
+        if (serverSession != (uint)currentProcess.SessionId)
+            return false;
+
+        using var serverProcess = PInvoke.OpenProcess_SafeHandle(
+            PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, serverPid);
+        if (serverProcess.IsInvalid)
+            return Marshal.GetLastPInvokeError() == ErrorAccessDenied;
+
+        try
+        {
+            using var serverToken = PipePeer.OpenToken(serverProcess, PipePeer.TokenQuery);
+            using var serverIdentity = new WindowsIdentity(serverToken.DangerousGetHandle());
+            using var currentIdentity = WindowsIdentity.GetCurrent();
+            return serverIdentity.User is not null && serverIdentity.User == currentIdentity.User;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorAccessDenied)
+        {
+            // Medium-integrity clients cannot open tokens of elevated or SYSTEM servers in the same session.
+            return true;
+        }
     }
 
     private async Task ReadLoopAsync(NamedPipeClientStream pipe)
@@ -63,9 +112,10 @@ public sealed class PipeClient(string pipeName) : IPipeClient, IDisposable
         var message = new StringBuilder();
         try
         {
-            while (!_stop.IsCancellationRequested)
+            var token = _stop.Token;
+            while (!token.IsCancellationRequested)
             {
-                int count = await reader.ReadAsync(buffer.AsMemory(), _stop.Token).ConfigureAwait(false);
+                int count = await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false);
                 if (count == 0) break;
                 for (int i = 0; i < count; i++)
                 {
@@ -90,38 +140,53 @@ public sealed class PipeClient(string pipeName) : IPipeClient, IDisposable
         }
         finally
         {
-            Interlocked.CompareExchange(ref _pipe, null, pipe);
+            bool wasActive = ReferenceEquals(Interlocked.CompareExchange(ref _pipe, null, pipe), pipe);
             await pipe.DisposeAsync().ConfigureAwait(false);
+            if (wasActive)
+            {
+                try { Disconnected?.Invoke(this, EventArgs.Empty); }
+                catch (Exception) { }
+            }
         }
     }
 
     public async Task SendAsync(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (message.Contains('\n', StringComparison.Ordinal))
+            throw new ArgumentException("IPC messages cannot contain newline characters.", nameof(message));
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        CancellationToken token;
+        try { token = _stop.Token; }
+        catch (ObjectDisposedException) { throw new ObjectDisposedException(nameof(PipeClient)); }
+
         var payload = Encoding.UTF8.GetBytes(message + "\n");
-        await _sendLock.WaitAsync(_stop.Token).ConfigureAwait(false);
+        await _sendLock.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             var pipe = _pipe ?? throw new InvalidOperationException("Pipe not connected.");
-            await pipe.WriteAsync(payload.AsMemory(), _stop.Token).ConfigureAwait(false);
-            await pipe.FlushAsync(_stop.Token).ConfigureAwait(false);
+            await pipe.WriteAsync(payload.AsMemory(), token).ConfigureAwait(false);
+            await pipe.FlushAsync(token).ConfigureAwait(false);
         }
-        finally { _sendLock.Release(); }
+        finally
+        {
+            try { _sendLock.Release(); } catch (ObjectDisposedException) { }
+        }
     }
 
     public void StopClient()
     {
-        if (_disposed) return;
-        _stop.Cancel();
+        if (Volatile.Read(ref _disposed) != 0) return;
+        try { _stop.Cancel(); } catch (ObjectDisposedException) { }
         Interlocked.Exchange(ref _pipe, null)?.Dispose();
     }
 
     public void Dispose()
     {
-        if (_disposed) return;
-        StopClient();
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        try { _stop.Cancel(); } catch (ObjectDisposedException) { }
+        Interlocked.Exchange(ref _pipe, null)?.Dispose();
         _connectLock.Dispose();
         _sendLock.Dispose();
         _stop.Dispose();

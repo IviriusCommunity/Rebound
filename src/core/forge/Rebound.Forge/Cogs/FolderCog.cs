@@ -74,7 +74,7 @@ public partial class FolderCog : ICog
     }
 
     /// <inheritdoc/>
-    public async Task<CogOperationResult> RemoveAsync(CancellationToken cancellationToken = default)
+    public Task<CogOperationResult> RemoveAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -88,15 +88,19 @@ public partial class FolderCog : ICog
                 ReboundLogger.WriteToLog(
                     "FolderCog Remove",
                     $"Skipping deletion of folder at {Path} due to PersistAfterRemoving being set to true.");
-                return new(false, null, true, true);
+                return Task.FromResult(new CogOperationResult(true, null, true, true));
             }
 
-            Directory.Delete(Path);
+            if (!Directory.Exists(Path))
+                return Task.FromResult(new CogOperationResult(true, null, true));
+
+            bool isReparsePoint = (File.GetAttributes(Path) & FileAttributes.ReparsePoint) != 0;
+            Directory.Delete(Path, recursive: !isReparsePoint);
 
             ReboundLogger.WriteToLog(
                 "FolderCog Remove", 
                 $"Folder deleted at {Path}.");
-            return new(true, null, true);
+            return Task.FromResult(new CogOperationResult(true, null, true));
         }
         catch (Exception ex)
         {
@@ -106,7 +110,7 @@ public partial class FolderCog : ICog
                 LogMessageSeverity.Error,
                 ex);
 
-            return new CogOperationResult(false, "EXCEPTION", false);
+            return Task.FromResult(new CogOperationResult(false, "EXCEPTION", false));
         }
     }
 

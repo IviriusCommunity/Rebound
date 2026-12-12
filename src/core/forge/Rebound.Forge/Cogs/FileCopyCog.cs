@@ -3,6 +3,7 @@
 
 using Rebound.Core;
 using Rebound.Core.Storage;
+using System.Security.Cryptography;
 
 #pragma warning disable CA1031 // Do not catch general exception types
 
@@ -141,23 +142,60 @@ public class FileCopyCog : ICog
                 "FileCopyCog GetStatus", 
                 "GetStatus started.");
 
-            bool exists = IsDirectory ? 
-                Directory.Exists(TargetPath) : 
-                File.Exists(TargetPath);
+            if (IsDirectory)
+            {
+                if (!Directory.Exists(TargetPath))
+                    return Task.FromResult(new CogStatus(CogState.NotInstalled));
 
-            ReboundLogger.WriteToLog(
-                "FileCopyCog GetStatus",
-                $"IsApplied check: {TargetPath} exists? {exists}");
-            return Task.FromResult(new CogStatus(exists ? CogState.Installed : CogState.NotInstalled));
+                if (Directory.Exists(Path))
+                {
+                    foreach (var sourceFile in Directory.EnumerateFiles(Path, "*", SearchOption.AllDirectories))
+                    {
+                        var relative = System.IO.Path.GetRelativePath(Path, sourceFile);
+                        var targetFile = System.IO.Path.Combine(TargetPath, relative);
+                        if (!FilesMatch(sourceFile, targetFile))
+                            return Task.FromResult(new CogStatus(CogState.PartiallyInstalled, $"Outdated file '{relative}'."));
+                    }
+                }
+
+                return Task.FromResult(new CogStatus(CogState.Installed));
+            }
+            else
+            {
+                if (!File.Exists(TargetPath))
+                    return Task.FromResult(new CogStatus(CogState.NotInstalled));
+
+                if (File.Exists(Path) && !FilesMatch(Path, TargetPath))
+                    return Task.FromResult(new CogStatus(CogState.PartiallyInstalled, "Target file differs from source."));
+
+                return Task.FromResult(new CogStatus(CogState.Installed));
+            }
         }
         catch (Exception ex)
         {
             ReboundLogger.WriteToLog(
-                "LauncherCog", 
+                "FileCopyCog GetStatus", 
                 "IsApplied failed with exception.",
                 LogMessageSeverity.Error,
                 ex);
             return Task.FromResult(new CogStatus(CogState.Unknown, ex.Message));
         }
+    }
+
+    private static bool FilesMatch(string sourceFile, string targetFile)
+    {
+        if (!File.Exists(targetFile))
+            return false;
+
+        var srcInfo = new FileInfo(sourceFile);
+        var dstInfo = new FileInfo(targetFile);
+        if (srcInfo.Length != dstInfo.Length)
+            return false;
+
+        using var srcStream = new FileStream(sourceFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var dstStream = new FileStream(targetFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var srcHash = SHA256.HashData(srcStream);
+        var dstHash = SHA256.HashData(dstStream);
+        return srcHash.AsSpan().SequenceEqual(dstHash);
     }
 }

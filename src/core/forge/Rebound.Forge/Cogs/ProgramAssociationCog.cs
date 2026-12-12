@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Rebound.Core;
+using Rebound.Core.Storage;
 
 #pragma warning disable CA1031 // Do not catch general exception types
 
@@ -17,7 +18,7 @@ public enum ProgramAssociationType
 public record ProgramAssociationTarget(ProgramAssociationType Type, string Destination);
 
 /// <summary>
-/// Creates a folder to the target path recursively.
+/// Creates a program association file redirecting an executable to a Rebound target.
 /// </summary>
 public partial class ProgramAssociationCog : ICog
 {
@@ -40,6 +41,27 @@ public partial class ProgramAssociationCog : ICog
 
     public required ProgramAssociationTarget Target { get; set; }
 
+    private string GetAssociationFilePath()
+    {
+        if (string.IsNullOrWhiteSpace(OriginalExecutable) ||
+            OriginalExecutable.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            OriginalExecutable.Contains("..", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Invalid executable name.", nameof(OriginalExecutable));
+        }
+
+        string baseDir = Path.GetFullPath(Variables.ReboundProgramAssociationsFolder);
+        string fullPath = Path.GetFullPath(Path.Combine(baseDir, $"{OriginalExecutable}.prassoc"));
+        string prefix = baseDir.EndsWith(Path.DirectorySeparatorChar)
+            ? baseDir
+            : baseDir + Path.DirectorySeparatorChar;
+
+        if (!fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Program association path escapes the ProgramAssociations folder.", nameof(OriginalExecutable));
+
+        return fullPath;
+    }
+
     /// <inheritdoc/>
     public async Task<CogOperationResult> ApplyAsync(CancellationToken cancellationToken = default)
     {
@@ -49,13 +71,16 @@ public partial class ProgramAssociationCog : ICog
                 "ProgramAssociationCog Apply", 
                 $"Creating program association for {OriginalExecutable}...");
 
-            await File.WriteAllTextAsync(Path.Combine(Variables.ReboundProgramAssociationsFolder, $"{OriginalExecutable}.prassoc"), Target.Type switch
+            string filePath = GetAssociationFilePath();
+            DirectoryEx.Create(Variables.ReboundProgramAssociationsFolder);
+
+            await File.WriteAllTextAsync(filePath, Target.Type switch
             {
                 ProgramAssociationType.Executable => $"PATH={Target.Destination}",
                 ProgramAssociationType.URI => $"URI={Target.Destination}",
                 ProgramAssociationType.AUMID => $"AUMID={Target.Destination}",
                 _ => throw new NotSupportedException()
-            }, cancellationToken).ConfigureAwait(true);
+            }, cancellationToken).ConfigureAwait(false);
 
             ReboundLogger.WriteToLog(
                 "ProgramAssociationCog Apply",
@@ -75,7 +100,7 @@ public partial class ProgramAssociationCog : ICog
     }
 
     /// <inheritdoc/>
-    public async Task<CogOperationResult> RemoveAsync(CancellationToken cancellationToken = default)
+    public Task<CogOperationResult> RemoveAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -83,12 +108,14 @@ public partial class ProgramAssociationCog : ICog
                 "ProgramAssociationCog Remove", 
                 $"Deleting program association for {OriginalExecutable}...");
 
-            File.Delete(Path.Combine(Variables.ReboundProgramAssociationsFolder, $"{OriginalExecutable}.prassoc"));
+            string filePath = GetAssociationFilePath();
+            if (File.Exists(filePath))
+                File.Delete(filePath);
 
             ReboundLogger.WriteToLog(
                 "ProgramAssociationCog Remove", 
                 $"Program association deleted for {OriginalExecutable}.");
-            return new(true, null, true);
+            return Task.FromResult(new CogOperationResult(true, null, true));
         }
         catch (Exception ex)
         {
@@ -98,11 +125,10 @@ public partial class ProgramAssociationCog : ICog
                 LogMessageSeverity.Error,
                 ex);
 
-            return new CogOperationResult(false, "EXCEPTION", false);
+            return Task.FromResult(new CogOperationResult(false, "EXCEPTION", false));
         }
     }
 
-    /// <inheritdoc/>
     /// <inheritdoc/>
     public async Task<CogStatus> GetStatusAsync()
     {
@@ -112,9 +138,7 @@ public partial class ProgramAssociationCog : ICog
                 "ProgramAssociationCog GetStatus",
                 $"Checking status of program association for {OriginalExecutable}...");
 
-            string filePath = Path.Combine(
-                Variables.ReboundProgramAssociationsFolder,
-                $"{OriginalExecutable}.prassoc");
+            string filePath = GetAssociationFilePath();
 
             if (!File.Exists(filePath))
             {

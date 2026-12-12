@@ -1,5 +1,7 @@
 GetNamedPipeClientProcessId
 GetNamedPipeClientSessionId
+GetNamedPipeServerProcessId
+GetNamedPipeServerSessionId
 OpenProcess
 QueryFullProcessImageName
 OpenProcessToken

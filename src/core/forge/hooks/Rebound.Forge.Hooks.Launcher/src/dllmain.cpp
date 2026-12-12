@@ -34,7 +34,9 @@ static HANDLE g_shutdownEvent = nullptr;
 static HANDLE g_initThread = nullptr;
 static HANDLE g_pipeThread = nullptr;
 static HANDLE g_shutdownThread = nullptr;
-static HANDLE g_initMutex = nullptr;
+static ATOM g_instanceAtom = 0;
+
+static constexpr wchar_t kHookInstanceAtom[] = L"Rebound.Launcher_LaunchHook";
 
 static std::atomic<LifecycleState> g_state{
     LifecycleState::Starting
@@ -397,6 +399,44 @@ struct Target
 /// rejected so a crafted name can never address a stream, a device or a
 /// location outside the associations folder.
 /// </summary>
+static INIT_ONCE g_associationsDirInit = INIT_ONCE_STATIC_INIT;
+static std::wstring g_associationsDir;
+
+static BOOL CALLBACK InitAssociationsDirectory(PINIT_ONCE, PVOID, PVOID*)
+{
+    PWSTR programData = nullptr;
+    PWSTR userProfile = nullptr;
+
+    if (FAILED(SHGetKnownFolderPath(
+        FOLDERID_ProgramData, KF_FLAG_DEFAULT, nullptr, &programData)))
+    {
+        return TRUE;
+    }
+
+    if (FAILED(SHGetKnownFolderPath(
+        FOLDERID_Profile, KF_FLAG_DEFAULT, nullptr, &userProfile)))
+    {
+        CoTaskMemFree(programData);
+        return TRUE;
+    }
+
+    std::wstring profile(userProfile);
+    const size_t profileSeparator = profile.find_last_of(L"\\/");
+
+    if (profileSeparator != std::wstring::npos &&
+        profileSeparator != profile.size() - 1)
+    {
+        g_associationsDir.assign(programData);
+        g_associationsDir += L"\\Rebound\\";
+        g_associationsDir += profile.substr(profileSeparator + 1);
+        g_associationsDir += L"\\ProgramAssociations\\";
+    }
+
+    CoTaskMemFree(programData);
+    CoTaskMemFree(userProfile);
+    return TRUE;
+}
+
 static bool BuildAssociationFilePath(
     const std::wstring& requested,
     std::wstring& associationPath)
@@ -431,44 +471,13 @@ static bool BuildAssociationFilePath(
     if (IsReservedDeviceName(name))
         return false;
 
-    PWSTR programData = nullptr;
-    PWSTR userProfile = nullptr;
-
-    if (FAILED(SHGetKnownFolderPath(
-        FOLDERID_ProgramData, KF_FLAG_DEFAULT, nullptr, &programData)))
-    {
+    InitOnceExecuteOnce(&g_associationsDirInit, InitAssociationsDirectory, nullptr, nullptr);
+    if (g_associationsDir.empty())
         return false;
-    }
 
-    if (FAILED(SHGetKnownFolderPath(
-        FOLDERID_Profile, KF_FLAG_DEFAULT, nullptr, &userProfile)))
-    {
-        CoTaskMemFree(programData);
-        return false;
-    }
-
-    associationPath.assign(programData);
-    associationPath += L"\\Rebound\\";
-
-    std::wstring profile(userProfile);
-    const size_t profileSeparator = profile.find_last_of(L"\\/");
-
-    if (profileSeparator == std::wstring::npos ||
-        profileSeparator == profile.size() - 1)
-    {
-        CoTaskMemFree(programData);
-        CoTaskMemFree(userProfile);
-        associationPath.clear();
-        return false;
-    }
-
-    associationPath += profile.substr(profileSeparator + 1);
-    associationPath += L"\\ProgramAssociations\\";
+    associationPath = g_associationsDir;
     associationPath += name;
     associationPath += L".prassoc";
-
-    CoTaskMemFree(programData);
-    CoTaskMemFree(userProfile);
 
     return true;
 }
@@ -491,6 +500,11 @@ static bool DecodeAssociationText(const std::string& raw, std::wstring& text)
 
         text.resize(characters);
         memcpy(text.data(), raw.data() + 2, characters * sizeof(wchar_t));
+        if (text.find(L'\0') != std::wstring::npos)
+        {
+            text.clear();
+            return false;
+        }
         return true;
     }
 
@@ -521,6 +535,12 @@ static bool DecodeAssociationText(const std::string& raw, std::wstring& text)
         CP_UTF8, MB_ERR_INVALID_CHARS,
         raw.data() + offset, static_cast<int>(raw.size() - offset),
         text.data(), length))
+    {
+        text.clear();
+        return false;
+    }
+
+    if (text.find(L'\0') != std::wstring::npos)
     {
         text.clear();
         return false;
@@ -854,6 +874,48 @@ struct FirstToken
     std::wstring text;    // The program token without quotes.
 };
 
+static bool IsExistingFile(const std::wstring& path)
+{
+    const DWORD attrs = GetFileAttributesW(path.c_str());
+    return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static bool TokenMatchesApplication(const std::wstring& tokenText, LPCWSTR applicationName)
+{
+    if (tokenText.empty() || !applicationName || !*applicationName)
+        return false;
+
+    if (_wcsicmp(tokenText.c_str(), applicationName) == 0)
+        return true;
+
+    const std::wstring appStr(applicationName);
+    const size_t appSep = appStr.find_last_of(L"\\/");
+    const std::wstring appBase = (appSep == std::wstring::npos) ? appStr : appStr.substr(appSep + 1);
+
+    const size_t tokSep = tokenText.find_last_of(L"\\/");
+    const std::wstring tokBase = (tokSep == std::wstring::npos) ? tokenText : tokenText.substr(tokSep + 1);
+
+    if (appBase.empty() || tokBase.empty())
+        return false;
+
+    if (_wcsicmp(tokBase.c_str(), appBase.c_str()) == 0)
+        return true;
+
+    if (tokBase.find(L'.') == std::wstring::npos &&
+        _wcsicmp((tokBase + L".exe").c_str(), appBase.c_str()) == 0)
+    {
+        return true;
+    }
+
+    if (appBase.find(L'.') == std::wstring::npos &&
+        _wcsicmp(tokBase.c_str(), (appBase + L".exe").c_str()) == 0)
+    {
+        return true;
+    }
+
+    return false;
+}
+
 /// <summary>
 /// Finds the program token of a command line: the quoted string, or the text
 /// up to the first space/tab. (CreateProcess's probing of unquoted paths that
@@ -896,6 +958,49 @@ static bool ParseFirstToken(const wchar_t* commandLine, FirstToken& token)
             commandLine[end] != L' ' &&
             commandLine[end] != L'\t')
             ++end;
+
+        // Avoid splitting unquoted paths containing spaces (for example C:\Program Files\...)
+        // at the first space, which would falsely match "Program.exe.prassoc".
+        if (commandLine[end] == L' ' || commandLine[end] == L'\t')
+        {
+            std::wstring candidate(commandLine + i, end - i);
+            const size_t sep = candidate.find_last_of(L"\\/");
+            if (sep != std::wstring::npos && candidate.find(L'.', sep + 1) == std::wstring::npos)
+            {
+                // Match Windows CreateProcessW left-to-right probing before scanning past spaces.
+                if (!IsExistingFile(candidate + L".exe"))
+                {
+                    size_t scan = end;
+                    size_t matchedEnd = 0;
+                    while (commandLine[scan])
+                    {
+                        if (commandLine[scan] == L'.' &&
+                            _wcsnicmp(commandLine + scan, L".exe", 4) == 0 &&
+                            (commandLine[scan + 4] == L'\0' ||
+                                commandLine[scan + 4] == L' ' ||
+                                commandLine[scan + 4] == L'\t'))
+                        {
+                            std::wstring extended(commandLine + i, (scan + 4) - i);
+                            if (IsExistingFile(extended))
+                            {
+                                matchedEnd = scan + 4;
+                                break;
+                            }
+                        }
+                        ++scan;
+                    }
+
+                    if (matchedEnd > i)
+                    {
+                        token.text.assign(commandLine + i, matchedEnd - i);
+                        token.spanEnd = matchedEnd;
+                        return !token.text.empty();
+                    }
+
+                    return false;
+                }
+            }
+        }
 
         token.text.assign(commandLine + i, end - i);
         token.spanEnd = end;
@@ -1017,21 +1122,28 @@ static RedirectResult TryRedirectCreateW(
 
     case TargetKind::Aumid:
     {
-        if (!allowActivation)
+        if (!allowActivation ||
+            (creationFlags & (CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT)) ||
+            (startupFlags & STARTF_USESTDHANDLES))
+        {
             return RedirectResult::NotHandled;
-
-        // Best effort: activation cannot honour CreateProcess-specific
-        // flags such as CREATE_SUSPENDED or STARTF_USESTDHANDLES.
-        (void)startupFlags;
+        }
 
         std::wstring arguments;
 
         if (commandLine)
         {
             if (haveApplication)
-                arguments = commandLine;
+            {
+                if (haveToken && TokenMatchesApplication(token.text, applicationName))
+                    arguments = TrimLeading(commandLine + token.spanEnd);
+                else
+                    arguments = TrimLeading(commandLine);
+            }
             else if (haveToken)
+            {
                 arguments = TrimLeading(commandLine + token.spanEnd);
+            }
         }
 
         DWORD processId = 0;
@@ -1059,6 +1171,13 @@ static RedirectResult TryRedirectCreateW(
 
     case TargetKind::Uri:
     {
+        if (!allowActivation ||
+            (creationFlags & (CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT)) ||
+            (startupFlags & STARTF_USESTDHANDLES))
+        {
+            return RedirectResult::NotHandled;
+        }
+
         PROCESS_INFORMATION activatedInfo{};
 
         if (!ActivateUri(target.value.c_str(), activatedInfo))
@@ -1226,6 +1345,7 @@ static BOOL WINAPI CreateProcessW_Hook(
         return result;
     }
 
+    RedirectGuard passthroughGuard;
     return g_originalCreateProcessW(
         applicationName, commandLine,
         processAttributes, threadAttributes,
@@ -1277,6 +1397,7 @@ static BOOL WINAPI CreateProcessA_Hook(
         return result;
     }
 
+    RedirectGuard passthroughGuard;
     return g_originalCreateProcessA(
         applicationName, commandLine,
         processAttributes, threadAttributes,
@@ -1316,7 +1437,7 @@ static BOOL WINAPI CreateProcessAsUserW_Hook(
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        true,
+        false,
         result,
         [&](LPCWSTR application, LPWSTR command, LPPROCESS_INFORMATION info)
         {
@@ -1331,6 +1452,7 @@ static BOOL WINAPI CreateProcessAsUserW_Hook(
         return result;
     }
 
+    RedirectGuard passthroughGuard;
     return g_originalCreateProcessAsUserW(
         token, applicationName, commandLine,
         processAttributes, threadAttributes,
@@ -1368,7 +1490,7 @@ static BOOL WINAPI CreateProcessAsUserA_Hook(
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        true,
+        false,
         result,
         [&](LPCSTR application, LPSTR command, LPPROCESS_INFORMATION info)
         {
@@ -1383,6 +1505,7 @@ static BOOL WINAPI CreateProcessAsUserA_Hook(
         return result;
     }
 
+    RedirectGuard passthroughGuard;
     return g_originalCreateProcessAsUserA(
         token, applicationName, commandLine,
         processAttributes, threadAttributes,
@@ -1423,7 +1546,7 @@ static BOOL WINAPI CreateProcessInternalW_Hook(
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        true,
+        token == nullptr,
         result,
         [&](LPCWSTR application, LPWSTR command, LPPROCESS_INFORMATION info)
         {
@@ -1475,7 +1598,7 @@ static BOOL WINAPI CreateProcessWithLogonW_Hook(
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        true,
+        false,
         result,
         [&](LPCWSTR application, LPWSTR command, LPPROCESS_INFORMATION info)
         {
@@ -1489,6 +1612,7 @@ static BOOL WINAPI CreateProcessWithLogonW_Hook(
         return result;
     }
 
+    RedirectGuard passthroughGuard;
     return g_originalCreateProcessWithLogonW(
         userName, domain, password, logonFlags,
         applicationName, commandLine, creationFlags,
@@ -1523,7 +1647,7 @@ static BOOL WINAPI CreateProcessWithTokenW_Hook(
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        true,
+        false,
         result,
         [&](LPCWSTR application, LPWSTR command, LPPROCESS_INFORMATION info)
         {
@@ -1537,6 +1661,7 @@ static BOOL WINAPI CreateProcessWithTokenW_Hook(
         return result;
     }
 
+    RedirectGuard passthroughGuard;
     return g_originalCreateProcessWithTokenW(
         token, logonFlags,
         applicationName, commandLine, creationFlags,
@@ -1547,8 +1672,7 @@ static BOOL WINAPI CreateProcessWithTokenW_Hook(
 /// <summary>
 /// The shell's internal launcher: ShellExecute, RunFileDlg and Explorer end
 /// up here before reaching CreateProcess*. Only PATH redirection applies at
-/// this level; the request is modified in place (and always restored) so the
-/// caller's structure is never copied or truncated.
+/// this level; the caller's request is copied so it is never mutated in place.
 /// </summary>
 static BOOL WINAPI SHCreateProcessAsUserW_Hook(
     ReboundShCreateProcessInfoW* info)
@@ -1561,10 +1685,18 @@ static BOOL WINAPI SHCreateProcessAsUserW_Hook(
         return FALSE;
     }
 
+    constexpr ULONG unsupportedMask =
+        SEE_MASK_CLASSNAME |
+        SEE_MASK_CLASSKEY |
+        SEE_MASK_IDLIST |
+        SEE_MASK_INVOKEIDLIST;
+
     if (ShouldIntercept() &&
         info &&
         info->cbSize >= sizeof(ReboundShCreateProcessInfoW) &&
+        info->cbSize <= 65536 &&
         info->pszFile &&
+        !(info->fMask & unsupportedMask) &&
         !(info->dwCreationFlags &
             (DEBUG_PROCESS | DEBUG_ONLY_THIS_PROCESS)))
     {
@@ -1575,25 +1707,15 @@ static BOOL WINAPI SHCreateProcessAsUserW_Hook(
             if (ResolveRedirect(info->pszFile, target) &&
                 target.kind == TargetKind::Path)
             {
-                struct FileRestore
-                {
-                    ReboundShCreateProcessInfoW* request;
-                    PCWSTR file;
-
-                    ~FileRestore()
-                    {
-                        request->pszFile = file;
-                    }
-                };
+                std::vector<BYTE> copy(info->cbSize);
+                memcpy(copy.data(), info, info->cbSize);
+                auto* redirected = reinterpret_cast<ReboundShCreateProcessInfoW*>(copy.data());
+                redirected->pszFile = target.value.c_str();
 
                 BOOL ok;
-
                 {
-                    FileRestore restore{ info, info->pszFile };
                     RedirectGuard redirectGuard;
-
-                    info->pszFile = target.value.c_str();
-                    ok = g_originalSHCreateProcessAsUserW(info);
+                    ok = g_originalSHCreateProcessAsUserW(redirected);
                 }
 
                 if (ok)
@@ -1733,22 +1855,7 @@ static RedirectResult TryRedirectShellExecuteExW(SHELLEXECUTEINFOW* info)
         HANDLE process = nullptr;
 
         if (info->fMask & SEE_MASK_NOCLOSEPROCESS)
-        {
             process = OpenActivatedProcess(processId);
-
-            if (!process)
-            {
-                SetLastError(ERROR_ACCESS_DENIED);
-
-                if (!hInstIsSite)
-                {
-                    info->hInstApp = reinterpret_cast<HINSTANCE>(
-                        static_cast<INT_PTR>(SE_ERR_ACCESSDENIED));
-                }
-
-                return RedirectResult::Failed;
-            }
-        }
 
         if (!hInstIsSite)
         {
@@ -1817,6 +1924,22 @@ static RedirectResult TryRedirectShellExecuteExA(SHELLEXECUTEINFOA* info)
     return result;
 }
 
+static bool ShouldGuardShellPassthrough(LPCWSTR file)
+{
+    if (!file || !*file)
+        return false;
+
+    const wchar_t* lastSep = wcsrchr(file, L'\\');
+    const wchar_t* lastSlash = wcsrchr(file, L'/');
+    if (lastSlash && (!lastSep || lastSlash > lastSep))
+        lastSep = lastSlash;
+
+    const wchar_t* baseName = lastSep ? (lastSep + 1) : file;
+    const wchar_t* dot = wcsrchr(baseName, L'.');
+    // Guard direct .exe or bare-name launches; leave .lnk/documents unguarded so inner CreateProcess still checks them.
+    return dot == nullptr || _wcsicmp(dot, L".exe") == 0;
+}
+
 static BOOL WINAPI ShellExecuteExW_Hook(
     SHELLEXECUTEINFOW* info)
 {
@@ -1846,6 +1969,13 @@ static BOOL WINAPI ShellExecuteExW_Hook(
 
         if (result == RedirectResult::Failed)
             return FALSE;
+
+        if (info && info->cbSize >= sizeof(SHELLEXECUTEINFOW) &&
+            ShouldGuardShellPassthrough(info->lpFile))
+        {
+            RedirectGuard passthroughGuard;
+            return g_originalShellExecuteExW(info);
+        }
     }
 
     return g_originalShellExecuteExW(info);
@@ -1932,6 +2062,13 @@ static HINSTANCE WINAPI ShellExecuteW_Hook(
         }
         catch (...)
         {
+        }
+
+        if (ShouldGuardShellPassthrough(file))
+        {
+            RedirectGuard passthroughGuard;
+            return g_originalShellExecuteW(
+                hwnd, operation, file, parameters, directory, showCommand);
         }
     }
 
@@ -2034,25 +2171,38 @@ static void RequestShutdown()
         SetEvent(g_shutdownEvent);
 }
 
+static bool VerifyPipeServerSession(HANDLE pipe)
+{
+    ULONG serverPid = 0;
+    if (!GetNamedPipeServerProcessId(pipe, &serverPid) || serverPid == 0)
+        return false;
+
+    DWORD serverSession = 0;
+    DWORD currentSession = 0;
+    if (!ProcessIdToSessionId(serverPid, &serverSession) ||
+        !ProcessIdToSessionId(GetCurrentProcessId(), &currentSession))
+        return false;
+
+    return serverSession == currentSession;
+}
+
 /// <summary>
 /// Send a message to a named pipe server.
 /// </summary>
-/// <param name="pipeServer">
-/// The address of the named pipe server.
-/// </param>
-/// <param name="message">
-/// The message to be sent to the server.
-/// </param>
-/// <returns>
-/// True if the message is sent. Otherwise false.
-/// </returns>
 static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& message) {
     HANDLE hPipe = INVALID_HANDLE_VALUE;
 
     int retries = 0;
     while (retries < 10)
     {
-        hPipe = CreateFileW(pipeServer, GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        hPipe = CreateFileW(
+            pipeServer,
+            FILE_WRITE_DATA | FILE_WRITE_ATTRIBUTES | SYNCHRONIZE,
+            0,
+            nullptr,
+            OPEN_EXISTING,
+            SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
+            nullptr);
 
         if (hPipe != INVALID_HANDLE_VALUE)
             break;
@@ -2066,6 +2216,12 @@ static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& mess
 
     if (hPipe == INVALID_HANDLE_VALUE)
         return false;
+
+    if (!VerifyPipeServerSession(hPipe))
+    {
+        CloseHandle(hPipe);
+        return false;
+    }
 
     DWORD bytesWritten = 0;
     std::string utf8Message;
@@ -2091,16 +2247,10 @@ static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& mess
     utf8Message.pop_back(); // Remove the null terminator.
     utf8Message += '\n';
 
-    WriteFile(hPipe, utf8Message.data(), static_cast<DWORD>(utf8Message.size()), &bytesWritten, nullptr);
+    const BOOL ok = WriteFile(hPipe, utf8Message.data(), static_cast<DWORD>(utf8Message.size()), &bytesWritten, nullptr);
     CloseHandle(hPipe);
-    return true;
+    return ok && bytesWritten == utf8Message.size();
 }
-
-/// <summary>
-/// Finds a process by name. A failed snapshot is reported as Unknown so a
-/// transient error is never mistaken for "the process is gone".
-/// </summary>
-
 
 // ---------------------------------------------------------------------------
 // Hook table
@@ -2195,7 +2345,9 @@ static bool InstallLauncherHooks()
             continue;
         }
 
-        if (MH_CreateHook(TargetOf(hook), hook.detour, hook.original) != MH_OK)
+        const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
+
+        if (MH_CreateHookEx(hookIdent, TargetOf(hook), hook.detour, hook.original) != MH_OK)
         {
             hook.target = nullptr;
 
@@ -2207,18 +2359,20 @@ static bool InstallLauncherHooks()
         hook.created = true;
     }
 
+    const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
+
     // Enable everything in one batch: threads are frozen once, and either
     // all hooks go live or none does.
     for (const HookEntry& hook : g_hooks)
     {
         if (hook.created &&
-            MH_QueueEnableHook(TargetOf(hook)) != MH_OK)
+            MH_QueueEnableHookEx(hookIdent, TargetOf(hook)) != MH_OK)
         {
             return false;
         }
     }
 
-    return MH_ApplyQueued() == MH_OK;
+    return MH_ApplyQueuedEx(hookIdent) == MH_OK;
 }
 
 /// <summary>
@@ -2265,24 +2419,35 @@ static DWORD WINAPI DeferredInitThread(LPVOID)
 /// </summary>
 static DWORD WINAPI PipeListenerThread(LPVOID)
 {
+    DWORD reconnectBackoffMs = 500;
+
     while (WaitForSingleObject(g_shutdownEvent, 0) == WAIT_TIMEOUT)
     {
         HANDLE pipe = CreateFileW(
             REBOUND_DLL_INJECTION_PIPE,
-            GENERIC_READ,
+            FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
             0,
             nullptr,
             OPEN_EXISTING,
-            FILE_FLAG_OVERLAPPED,
+            FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
             nullptr);
 
         if (pipe == INVALID_HANDLE_VALUE)
         {
             if (GetLastError() == ERROR_PIPE_BUSY)
-                WaitNamedPipeW(REBOUND_DLL_INJECTION_PIPE, 250);
-            else
-                WaitForSingleObject(g_shutdownEvent, 250);
+                WaitNamedPipeW(REBOUND_DLL_INJECTION_PIPE, 500);
+            WaitForSingleObject(g_shutdownEvent, reconnectBackoffMs);
+            if (reconnectBackoffMs < 2000)
+                reconnectBackoffMs = (reconnectBackoffMs * 2 > 2000) ? 2000 : (reconnectBackoffMs * 2);
+            continue;
+        }
 
+        if (!VerifyPipeServerSession(pipe))
+        {
+            CloseHandle(pipe);
+            WaitForSingleObject(g_shutdownEvent, reconnectBackoffMs);
+            if (reconnectBackoffMs < 2000)
+                reconnectBackoffMs = (reconnectBackoffMs * 2 > 2000) ? 2000 : (reconnectBackoffMs * 2);
             continue;
         }
 
@@ -2291,11 +2456,13 @@ static DWORD WINAPI PipeListenerThread(LPVOID)
         if (!readEvent)
         {
             CloseHandle(pipe);
-            WaitForSingleObject(g_shutdownEvent, 250);
+            WaitForSingleObject(g_shutdownEvent, reconnectBackoffMs);
             continue;
         }
 
         char buffer[512];
+        std::string pending;
+        bool receivedData = false;
 
         while (WaitForSingleObject(g_shutdownEvent, 0) == WAIT_TIMEOUT)
         {
@@ -2336,27 +2503,49 @@ static DWORD WINAPI PipeListenerThread(LPVOID)
                 break;
             }
 
-            buffer[bytesRead] = '\0';
-            std::string msg(buffer);
+            receivedData = true;
+            reconnectBackoffMs = 500;
+            pending.append(buffer, bytesRead);
 
-            const size_t lastNonWs =
-                msg.find_last_not_of("\r\n \t");
-
-            if (lastNonWs == std::string::npos)
-                msg.clear();
-            else
-                msg.erase(lastNonWs + 1);
-
-            if (msg.find("UNINJECT") != std::string::npos &&
-                msg.find("Rebound.Forge.Hooks.Launcher.dll") != std::string::npos)
-            {
-                RequestShutdown();
+            if (pending.size() > 4096)
                 break;
+
+            size_t newlinePos = 0;
+            bool shouldShutdown = false;
+            while ((newlinePos = pending.find('\n')) != std::string::npos)
+            {
+                std::string msg = pending.substr(0, newlinePos);
+                pending.erase(0, newlinePos + 1);
+
+                const size_t lastNonWs = msg.find_last_not_of("\r\n \t");
+                if (lastNonWs == std::string::npos)
+                    msg.clear();
+                else
+                    msg.erase(lastNonWs + 1);
+
+                if (msg.find("UNINJECT") != std::string::npos &&
+                    msg.find("Rebound.Forge.Hooks.Launcher.dll") != std::string::npos)
+                {
+                    RequestShutdown();
+                    shouldShutdown = true;
+                    break;
+                }
             }
+
+            if (shouldShutdown)
+                break;
         }
 
+        CancelIoEx(pipe, nullptr);
         CloseHandle(readEvent);
         CloseHandle(pipe);
+
+        if (WaitForSingleObject(g_shutdownEvent, 0) != WAIT_TIMEOUT)
+            break;
+
+        WaitForSingleObject(g_shutdownEvent, reconnectBackoffMs);
+        if (!receivedData && reconnectBackoffMs < 2000)
+            reconnectBackoffMs = (reconnectBackoffMs * 2 > 2000) ? 2000 : (reconnectBackoffMs * 2);
     }
 
     return 0;
@@ -2373,97 +2562,7 @@ static void WaitAndCloseThread(HANDLE& thread)
 }
 
 /// <summary>
-/// True if any other thread's instruction pointer is inside this DLL's image.
-/// Used after the hooks are disabled to catch a thread that has just entered
-/// a detour (before it counted itself) or is executing a detour's epilogue
-/// (after it stopped counting itself). Nothing allocates while a thread is
-/// suspended, so a suspended thread can never be holding a lock we need.
-/// </summary>
-static bool IsAnyThreadExecutingInModule()
-{
-    const ULONG_PTR base = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
-
-    const IMAGE_DOS_HEADER* dos =
-        reinterpret_cast<const IMAGE_DOS_HEADER*>(g_moduleHandle);
-
-    const IMAGE_NT_HEADERS* nt =
-        reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
-
-    const ULONG_PTR end = base + nt->OptionalHeader.SizeOfImage;
-
-    const DWORD processId = GetCurrentProcessId();
-    const DWORD currentThreadId = GetCurrentThreadId();
-
-    std::vector<DWORD> threadIds;
-
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-
-    if (snapshot == INVALID_HANDLE_VALUE)
-        return false;
-
-    THREADENTRY32 entry{};
-    entry.dwSize = sizeof(entry);
-
-    if (Thread32First(snapshot, &entry))
-    {
-        do
-        {
-            if (entry.th32OwnerProcessID == processId &&
-                entry.th32ThreadID != currentThreadId)
-            {
-                threadIds.push_back(entry.th32ThreadID);
-            }
-        } while (Thread32Next(snapshot, &entry));
-    }
-
-    CloseHandle(snapshot);
-
-    for (const DWORD threadId : threadIds)
-    {
-        HANDLE thread = OpenThread(
-            THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, threadId);
-
-        if (!thread)
-            continue;
-
-        bool inside = false;
-
-        CONTEXT context;
-        ZeroMemory(&context, sizeof(context));
-        context.ContextFlags = CONTEXT_CONTROL;
-
-        if (SuspendThread(thread) != static_cast<DWORD>(-1))
-        {
-            if (GetThreadContext(thread, &context))
-            {
-#if defined(_M_X64)
-                const ULONG_PTR ip = static_cast<ULONG_PTR>(context.Rip);
-#elif defined(_M_IX86)
-                const ULONG_PTR ip = static_cast<ULONG_PTR>(context.Eip);
-#elif defined(_M_ARM64)
-                const ULONG_PTR ip = static_cast<ULONG_PTR>(context.Pc);
-#else
-#error Unsupported architecture
-#endif
-                inside = ip >= base && ip < end;
-            }
-
-            ResumeThread(thread);
-        }
-
-        CloseHandle(thread);
-
-        if (inside)
-            return true;
-    }
-
-    return false;
-}
-
-/// <summary>
-/// Blocks until no detour is in flight and no thread is executing this DLL,
-/// and that has held for several consecutive checks. Never gives up: a thread
-/// that is still inside our code means the DLL must not be unmapped.
+/// Blocks until no detour is in flight for several consecutive checks without suspending host threads.
 /// </summary>
 static void WaitForQuiescence()
 {
@@ -2471,17 +2570,12 @@ static void WaitForQuiescence()
 
     while (stableRounds < 3)
     {
-        if (g_activeCallbacks.load(std::memory_order_acquire) == 0 &&
-            !IsAnyThreadExecutingInModule())
-        {
+        if (g_activeCallbacks.load(std::memory_order_acquire) == 0)
             ++stableRounds;
-        }
         else
-        {
             stableRounds = 0;
-        }
 
-        Sleep(10);
+        Sleep(20);
     }
 }
 
@@ -2508,34 +2602,32 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 
     if (g_hooksInstalled.load(std::memory_order_acquire))
     {
-        // 1. Unpatch every hook in one batch (threads are frozen once and
-        //    any thread caught inside a trampoline is moved back).
+        const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
+
+        // 1. Unpatch every hook belonging to this DLL in one batch.
         for (const HookEntry& hook : g_hooks)
         {
             if (hook.created)
-                MH_QueueDisableHook(TargetOf(hook));
+                MH_QueueDisableHookEx(hookIdent, TargetOf(hook));
         }
 
-        if (MH_ApplyQueued() != MH_OK)
+        if (MH_ApplyQueuedEx(hookIdent) != MH_OK)
         {
-            // Hooks are still patched. Detours stay valid and forward
-            // calls, so keep the DLL mapped rather than risk a crash.
             OutputDebugStringW(
                 L"Launcher hook: failed to disable; retaining DLL.\n");
             return 1;
         }
 
-        // 2. Wait until nobody can still be in, or on the way into or out
-        //    of, a detour or a trampoline.
+        // 2. Wait until nobody is still executing a detour.
         WaitForQuiescence();
 
-        // 3. Only now free the trampolines.
+        // 3. Remove only this DLL's hooks; never call MH_Uninitialize on the shared MinHook DLL.
         for (HookEntry& hook : g_hooks)
         {
             if (!hook.created)
                 continue;
 
-            if (MH_RemoveHook(TargetOf(hook)) != MH_OK)
+            if (MH_RemoveHookEx(hookIdent, TargetOf(hook)) != MH_OK)
             {
                 OutputDebugStringW(
                     L"Launcher hook: failed to remove; retaining DLL.\n");
@@ -2544,9 +2636,6 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 
             hook.created = false;
         }
-
-        // MinHook is shared with other features in this process. Remove only
-        // our hooks; being the first initializer doesn't confer exclusive ownership.
 
         g_hooksInstalled.store(false, std::memory_order_release);
 
@@ -2557,6 +2646,8 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 
             hook.target = nullptr;
         }
+
+        Sleep(100);
     }
 
     // Release the references InstallLauncherHooks took on the hooked modules.
@@ -2576,11 +2667,11 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
         g_shutdownThread = nullptr;
     }
 
-    // Release the single-instance mutex last, right before the module goes.
-    if (g_initMutex)
+    // Release the single-instance local atom last, right before the module goes.
+    if (g_instanceAtom != 0)
     {
-        CloseHandle(g_initMutex);
-        g_initMutex = nullptr;
+        DeleteAtom(g_instanceAtom);
+        g_instanceAtom = 0;
     }
 
     // Drops the reference the injector took and ends this thread without
@@ -2598,32 +2689,19 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD reason, LPVOID)
     DisableThreadLibraryCalls(hinstDLL);
     g_moduleHandle = hinstDLL;
 
-    wchar_t mutexName[256]{};
-    swprintf_s(
-        mutexName,
-        L"Rebound.Launcher_LaunchHook_%lu",
-        GetCurrentProcessId());
-
-    SetLastError(ERROR_SUCCESS);
-    g_initMutex = CreateMutexW(nullptr, FALSE, mutexName);
-    DWORD mutexError = GetLastError();
-
-    if (!g_initMutex)
+    if (FindAtomW(kHookInstanceAtom) != 0)
         return FALSE;
 
-    if (mutexError == ERROR_ALREADY_EXISTS)
-    {
-        CloseHandle(g_initMutex);
-        g_initMutex = nullptr;
+    g_instanceAtom = AddAtomW(kHookInstanceAtom);
+    if (g_instanceAtom == 0)
         return FALSE;
-    }
 
     g_shutdownEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
 
     if (!g_shutdownEvent)
     {
-        CloseHandle(g_initMutex);
-        g_initMutex = nullptr;
+        DeleteAtom(g_instanceAtom);
+        g_instanceAtom = 0;
         return FALSE;
     }
 
@@ -2633,10 +2711,10 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD reason, LPVOID)
     if (!g_shutdownThread)
     {
         CloseHandle(g_shutdownEvent);
-        CloseHandle(g_initMutex);
+        DeleteAtom(g_instanceAtom);
 
         g_shutdownEvent = nullptr;
-        g_initMutex = nullptr;
+        g_instanceAtom = 0;
         return FALSE;
     }
 

@@ -14,7 +14,7 @@
 	  Publisher="CN=Ivirius Community"
 	  Version="0.0.11.0" />
 
-	<mp:PhoneIdentity PhoneProductId="6be5c1d5-5262-4a91-ad84-5203ad52917e" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+	<mp:PhoneIdentity PhoneProductId="a9f4c8e1-3b7d-4e20-9c61-7d8e5f2a1b43" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
 	<Properties>
 		<DisplayName>Rebound</DisplayName>

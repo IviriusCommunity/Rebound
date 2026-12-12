@@ -14,12 +14,12 @@ using Rebound.Core;
 using Rebound.Core.UI;
 using Rebound.Forge.Engines;
 using Rebound.ServiceHost.Modules;
-using Rebound.ServiceHost.Modules.Menus;
 using Rebound.ServiceHost.Views;
 
 using System;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 
 using Windows.UI.ViewManagement;
 
@@ -29,16 +29,18 @@ namespace Rebound.ServiceHost;
 
 public partial class App : Application
 {
-    private SingleInstanceAppService SingleInstanceAppService { get; } = new("Rebound.ServiceHost");
+    private static SingleInstanceAppService? SingleInstanceAppService { get; set; }
 
-    private static DLLInjectionModule DLLInjectionModule { get; } = new();
+    private static DLLInjectionModule? DLLInjectionModule { get; set; }
 
-    private static LauncherModule LauncherModule { get; } = new();
+    private static LauncherModule? LauncherModule { get; set; }
 
-    private static MenusModule MenusModule { get; } = new(DispatcherQueue.GetForCurrentThread());
+    private static App? _instance;
+    private static int _shuttingDown;
 
     public App()
     {
+        _instance = this;
         InitializeComponent();
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
     }
@@ -53,9 +55,10 @@ public partial class App : Application
                 LogMessageSeverity.Error,
                 e.Exception);
             // The environment is too unstable for execution to continue
-            Current.Exit();
+            Shutdown();
         };
 
+        SingleInstanceAppService = new("Rebound.ServiceHost");
         SingleInstanceAppService.Launched += OnSingleInstanceLaunched;
         SingleInstanceAppService.Launch();
     }
@@ -66,10 +69,10 @@ public partial class App : Application
 
     private readonly UISettings _uiSettings = new();
 
-    private DispatcherQueue _dispatcherQueue;
-    private static readonly RegistryKey PersonalizeKey =
+    private DispatcherQueue? _dispatcherQueue;
+    private static RegistryKey? PersonalizeKey =
         Registry.CurrentUser.OpenSubKey(
-            @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")!;
+            @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
 
     private static bool IsShellDark
     {
@@ -81,7 +84,40 @@ public partial class App : Application
         }
     }
 
-    private async void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
+    internal static void Shutdown()
+    {
+        if (Interlocked.Exchange(ref _shuttingDown, 1) != 0)
+            return;
+
+        var instance = _instance;
+        if (instance is not null)
+        {
+            try { instance._uiSettings.ColorValuesChanged -= instance.OnColorValuesChanged; } catch { }
+        }
+
+        try { DLLInjectionModule?.Dispose(); } catch { }
+        DLLInjectionModule = null;
+
+        try { LauncherModule?.Dispose(); } catch { }
+        LauncherModule = null;
+
+        try { TrayIcon?.Dispose(); } catch { }
+        TrayIcon = null;
+
+        try { PersonalizeKey?.Dispose(); } catch { }
+        PersonalizeKey = null;
+
+        try { SingleInstanceAppService?.Dispose(); } catch { }
+        SingleInstanceAppService = null;
+
+        var dispatcher = instance?._dispatcherQueue;
+        if (dispatcher is not null && !dispatcher.HasThreadAccess)
+            dispatcher.TryEnqueue(() => Current.Exit());
+        else
+            Current.Exit();
+    }
+
+    private void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
     {
         if (e.IsFirstLaunch)
         {
@@ -99,18 +135,46 @@ public partial class App : Application
 
             _uiSettings.ColorValuesChanged += OnColorValuesChanged;
 
-            DLLInjectionModule.Start();
-            LauncherModule.Start();
+            try
+            {
+                DLLInjectionModule = new();
+                DLLInjectionModule.Start();
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "ServiceHost",
+                    "Failed to start DLL injection module.",
+                    LogMessageSeverity.Error,
+                    ex);
+            }
 
-            // Unstable
-            //MenusModule.Start();
+            try
+            {
+                LauncherModule = new();
+                LauncherModule.Start();
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "ServiceHost",
+                    "Failed to start launcher module.",
+                    LogMessageSeverity.Error,
+                    ex);
+            }
         }
     }
 
     private void OnColorValuesChanged(UISettings sender, object args)
     {
-        _dispatcherQueue.TryEnqueue(() =>
+        if (Volatile.Read(ref _shuttingDown) != 0)
+            return;
+
+        _dispatcherQueue?.TryEnqueue(() =>
         {
+            if (Volatile.Read(ref _shuttingDown) != 0)
+                return;
+
             TrayIcon?.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", $"Rebound{(IsShellDark ? "Dark" : string.Empty)}.ico"));
         });
     }

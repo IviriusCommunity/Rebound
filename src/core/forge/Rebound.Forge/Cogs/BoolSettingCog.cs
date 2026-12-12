@@ -44,6 +44,8 @@ public class BoolSettingCog : ICog
     /// </summary>
     public required bool AppliedValue { get; set; }
 
+    private bool? _previousValue;
+
     /// <inheritdoc/>
     public Task<CogOperationResult> ApplyAsync(CancellationToken cancellationToken = default)
     {
@@ -52,7 +54,11 @@ public class BoolSettingCog : ICog
             ReboundLogger.WriteToLog(
                 "BoolSettingCog Apply", 
                 $"Applying setting {Key} for {SettingsFileName}");
+            _previousValue ??= SettingsManager.GetValue(Key, SettingsFileName, !AppliedValue);
             SettingsManager.SetValue(Key, SettingsFileName, AppliedValue);
+            if (SettingsManager.GetValue(Key, SettingsFileName, !AppliedValue) != AppliedValue)
+                return Task.FromResult(new CogOperationResult(false, "SETTING_WRITE_FAILED", false));
+
             ReboundLogger.WriteToLog(
                 "BoolSettingCog Apply", 
                 $"Applied setting {Key} for {SettingsFileName}");
@@ -66,7 +72,7 @@ public class BoolSettingCog : ICog
                 $"Failed to apply setting {Key} for {SettingsFileName}.", 
                 LogMessageSeverity.Error,
                 ex);
-            return Task.FromResult(new CogOperationResult(false, "EXCEPTION", true));
+            return Task.FromResult(new CogOperationResult(false, "EXCEPTION", false));
         }
     }
 
@@ -78,7 +84,12 @@ public class BoolSettingCog : ICog
             ReboundLogger.WriteToLog(
                 "BoolSettingCog Remove",
                 $"Removing setting {Key} for {SettingsFileName}");
-            SettingsManager.SetValue(Key, SettingsFileName, !AppliedValue);
+            bool targetValue = _previousValue ?? !AppliedValue;
+            SettingsManager.SetValue(Key, SettingsFileName, targetValue);
+            if (SettingsManager.GetValue(Key, SettingsFileName, !targetValue) != targetValue)
+                return Task.FromResult(new CogOperationResult(false, "SETTING_WRITE_FAILED", false));
+
+            _previousValue = null;
             ReboundLogger.WriteToLog(
                 "BoolSettingCog Remove",
                 $"Removed setting {Key} for {SettingsFileName}");
@@ -92,7 +103,7 @@ public class BoolSettingCog : ICog
                 $"Failed to remove setting {Key} for {SettingsFileName}.",
                 LogMessageSeverity.Error, 
                 ex);
-            return Task.FromResult(new CogOperationResult(false, "EXCEPTION", true));
+            return Task.FromResult(new CogOperationResult(false, "EXCEPTION", false));
         }
     }
 

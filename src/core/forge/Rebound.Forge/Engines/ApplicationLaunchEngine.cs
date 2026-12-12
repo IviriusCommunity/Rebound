@@ -1,6 +1,7 @@
 // Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
+using System.Runtime.InteropServices;
 using Rebound.Core.Native.Wrappers;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.CLSID;
@@ -25,7 +26,7 @@ public static class ApplicationLaunchEngine
     /// </param>
     public static unsafe void LaunchApp(string packageFamilyName, string entryPoint = "App")
     {
-        using StringPtr launchItem =packageFamilyName + "!" + entryPoint;
+        using StringPtr launchItem = packageFamilyName + "!" + entryPoint;
         using ObjectPtr<Guid> clsid = CLSID_ApplicationActivationManager;
         using ObjectPtr<Guid> iid = IID_IApplicationActivationManager;
 
@@ -39,15 +40,16 @@ public static class ApplicationLaunchEngine
             (void**)manager.GetAddressOf()
         );
 
-        if (SUCCEEDED(hr))
-        {
-            uint processId;
-            manager.Get()->ActivateApplication(
-                launchItem.GetChars(),
-                null,
-                ACTIVATEOPTIONS.AO_NONE,
-                &processId
-            );
-        }
+        Marshal.ThrowExceptionForHR(hr);
+
+        uint processId;
+        int activateHr = manager.Get()->ActivateApplication(
+            launchItem.GetChars(),
+            null,
+            ACTIVATEOPTIONS.AO_NONE,
+            &processId
+        );
+
+        Marshal.ThrowExceptionForHR(activateHr);
     }
 }

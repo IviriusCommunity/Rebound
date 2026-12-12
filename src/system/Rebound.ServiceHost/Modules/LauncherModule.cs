@@ -5,6 +5,7 @@ using Rebound.Core.IPC;
 using System;
 using System.ComponentModel;
 using System.Security;
+using System.Threading.Tasks;
 using Rebound.Core;
 
 namespace Rebound.ServiceHost.Modules;
@@ -21,7 +22,24 @@ internal partial class LauncherModule : IDisposable
         LauncherPipeServer.MessageReceived += LauncherPipeServer_MessageReceived;
     }
 
-    public void Start() => _ = LauncherPipeServer?.StartAsync();
+    public void Start() => _ = StartPipeServerAsync();
+
+    private async Task StartPipeServerAsync()
+    {
+        try
+        {
+            if (LauncherPipeServer is not null)
+                await LauncherPipeServer.StartAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            ReboundLogger.WriteToLog(
+                "Legacy launch",
+                "Launcher pipe server failed.",
+                LogMessageSeverity.Error,
+                ex);
+        }
+    }
 
     private void LauncherPipeServer_MessageReceived(object? sender, HostMessageReceivedEventArgs args)
     {

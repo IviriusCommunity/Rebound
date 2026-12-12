@@ -47,14 +47,35 @@ public class ShortcutCog : ICog
     /// <summary>
     /// Returns the full path to a Start Menu shortcut with the specified name.
     /// </summary>
-    public static string GetShortcutPath(string shortcutName) =>
-        Path.Combine(Variables.ReboundStartMenuFolder, $"{shortcutName}.lnk");
+    public static string GetShortcutPath(string shortcutName)
+    {
+        if (string.IsNullOrWhiteSpace(shortcutName) ||
+            shortcutName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            shortcutName.Contains("..", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Invalid shortcut name.", nameof(shortcutName));
+        }
+
+        string baseDir = Path.GetFullPath(Variables.ReboundStartMenuFolder);
+        string fullPath = Path.GetFullPath(Path.Combine(baseDir, $"{shortcutName}.lnk"));
+        string prefix = baseDir.EndsWith(Path.DirectorySeparatorChar)
+            ? baseDir
+            : baseDir + Path.DirectorySeparatorChar;
+
+        if (!fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Shortcut path escapes the Start Menu folder.", nameof(shortcutName));
+
+        return fullPath;
+    }
 
     /// <inheritdoc/>
     public unsafe Task<CogOperationResult> ApplyAsync(CancellationToken cancellationToken = default)
     {
         try
         {
+            if (!SettingsManager.GetValue("InstallShortcuts", "rebound", true))
+                return Task.FromResult(new CogOperationResult(true, null, true, true));
+
             var shortcutPath = GetShortcutPath(ShortcutName);
 
             DirectoryEx.Create(Variables.ReboundStartMenuFolder);
@@ -82,11 +103,17 @@ public class ShortcutCog : ICog
 
             // Set executable path
             using StringPtr exePath = ExePath;
-            shellLink.Get()->SetPath(exePath.GetChars());
+            hr = shellLink.Get()->SetPath(exePath.GetChars());
+            if (hr.FAILED)
+                return Task.FromResult(new CogOperationResult(false, "COM_SET_PATH_FAILED", false));
 
             // Set working directory
-            using StringPtr workingDir = Path.GetDirectoryName(ExePath)!;
-            shellLink.Get()->SetWorkingDirectory(workingDir.GetChars());
+            var workingDirectory = Path.GetDirectoryName(ExePath);
+            if (!string.IsNullOrEmpty(workingDirectory))
+            {
+                using StringPtr workingDir = workingDirectory;
+                shellLink.Get()->SetWorkingDirectory(workingDir.GetChars());
+            }
 
             // Set icon if provided
             if (!string.IsNullOrEmpty(IconLocation))
@@ -99,7 +126,7 @@ public class ShortcutCog : ICog
             using ComPtr<IPersistFile> persistFile = default;
             using ObjectPtr<Guid> iid2 = IID.IID_IPersistFile;
 
-            hr = ((IUnknown*)shellLink.Get())->QueryInterface(iid2.Get(), (void**)&persistFile);
+            hr = ((IUnknown*)shellLink.Get())->QueryInterface(iid2.Get(), (void**)persistFile.GetAddressOf());
 
             if (hr.FAILED || persistFile.Get() is null)
             {
@@ -111,7 +138,15 @@ public class ShortcutCog : ICog
             }
 
             using StringPtr shortcutPathPtr = shortcutPath;
-            persistFile.Get()->Save(shortcutPathPtr.GetChars(), true);
+            hr = persistFile.Get()->Save(shortcutPathPtr.GetChars(), true);
+            if (hr.FAILED)
+            {
+                ReboundLogger.WriteToLog(
+                    "ShortcutCog Apply",
+                    $"IPersistFile.Save failed. HRESULT=0x{hr.Value:X}",
+                    LogMessageSeverity.Error);
+                return Task.FromResult(new CogOperationResult(false, "COM_SAVE_FAILED", false));
+            }
 
             return Task.FromResult(new CogOperationResult(true, null, true));
         }
@@ -132,9 +167,6 @@ public class ShortcutCog : ICog
         try
         {
             var shortcutPath = GetShortcutPath(ShortcutName);
-
-            if (!SettingsManager.GetValue("InstallShortcuts", "rebound", true))
-                return Task.FromResult(new CogOperationResult(false, "COM_EXCEPTION", false));
 
             if (File.Exists(shortcutPath))
                 File.Delete(shortcutPath);
@@ -158,8 +190,8 @@ public class ShortcutCog : ICog
         try
         {
             if (!SettingsManager.GetValue("InstallShortcuts", "rebound", true))
-                return Task.FromResult(new CogStatus(CogState.NotInstalled, "Shortcuts are disabled."));
-                
+                return Task.FromResult(new CogStatus(CogState.Ignorable, "Shortcuts are disabled."));
+
             return Task.FromResult(new CogStatus(File.Exists(GetShortcutPath(ShortcutName)) ? CogState.Installed : CogState.NotInstalled));
         }
         catch (Exception ex)

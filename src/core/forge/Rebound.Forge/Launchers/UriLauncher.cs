@@ -12,6 +12,8 @@ public class UriLauncher : ILauncher
     /// <inheritdoc/>
     public async Task LaunchAsync()
     {
-        await Launcher.LaunchUriAsync(Uri);
+        bool launched = await Launcher.LaunchUriAsync(Uri);
+        if (!launched)
+            throw new InvalidOperationException($"Failed to launch URI '{Uri}'.");
     }
 }

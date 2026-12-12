@@ -11,6 +11,7 @@ public sealed class LegacyLaunchBrokerClient : IDisposable
     {
         PipeClient = new(pipeName);
         PipeClient.MessageReceived += OnMessage;
+        PipeClient.Disconnected += OnDisconnected;
     }
 
     public async Task<LegacyLaunchResult> LaunchAsync(LegacyLaunchRequest request, CancellationToken cancellationToken = default)
@@ -33,9 +34,19 @@ public sealed class LegacyLaunchBrokerClient : IDisposable
             completion.TrySetResult(result);
     }
 
+    private void OnDisconnected(object? sender, EventArgs e)
+    {
+        foreach (var kvp in _pending)
+        {
+            if (_pending.TryRemove(kvp.Key, out var completion))
+                completion.TrySetException(new IOException("Pipe disconnected."));
+        }
+    }
+
     public void Dispose()
     {
         PipeClient.MessageReceived -= OnMessage;
+        PipeClient.Disconnected -= OnDisconnected;
         PipeClient.Dispose();
         foreach (var completion in _pending.Values) completion.TrySetCanceled();
         _pending.Clear();

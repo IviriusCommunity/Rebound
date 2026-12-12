@@ -70,6 +70,9 @@ public partial class ModLabel : ObservableObject, IModItem
 /// </summary>
 public partial class ModBoolSetting : ObservableObject, IModSetting
 {
+    private readonly bool _defaultValue;
+    private bool _isLoading;
+
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string Description { get; set; } = "";
     [ObservableProperty] public partial string Identifier { get; set; } = "";
@@ -84,20 +87,48 @@ public partial class ModBoolSetting : ObservableObject, IModSetting
     /// <param name="defaultValue">Default value for the stored setting.</param>
     public ModBoolSetting(bool defaultValue = default)
     {
-        Value = SettingsManager.GetValue(Identifier, AppName, defaultValue);
+        _defaultValue = defaultValue;
+        _isLoading = true;
+        Value = defaultValue;
+        _isLoading = false;
+    }
+
+    partial void OnIdentifierChanged(string value) => LoadFromSettings();
+    partial void OnAppNameChanged(string value) => LoadFromSettings();
+
+    private void LoadFromSettings()
+    {
+        if (string.IsNullOrWhiteSpace(Identifier) || string.IsNullOrWhiteSpace(AppName))
+            return;
+
+        _isLoading = true;
+        try
+        {
+            Value = SettingsManager.GetValue(Identifier, AppName, _defaultValue);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
     partial void OnValueChanged(bool value)
     {
+        if (_isLoading || string.IsNullOrWhiteSpace(Identifier) || string.IsNullOrWhiteSpace(AppName))
+            return;
+
         SettingsManager.SetValue(Identifier, AppName, value);
     }
 }
 
 /// <summary>
-/// Converts to <see cref="InfoBar"/>
+/// Converts to a settings item with a string value.
 /// </summary>
 public partial class ModStringSetting : ObservableObject, IModSetting
 {
+    private readonly string _defaultValue;
+    private bool _isLoading;
+
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string Description { get; set; } = "";
     [ObservableProperty] public partial string Identifier { get; set; } = "";
@@ -108,25 +139,53 @@ public partial class ModStringSetting : ObservableObject, IModSetting
     [ObservableProperty] public partial string Value { get; set; } = "";
 
     /// <summary>
-    /// Creates an instance of the <see cref="ModBoolSetting"/> class.
+    /// Creates an instance of the <see cref="ModStringSetting"/> class.
     /// </summary>
     /// <param name="defaultValue">Default value for the stored setting.</param>
     public ModStringSetting(string defaultValue = "")
     {
-        Value = SettingsManager.GetValue(Identifier, AppName, defaultValue)!;
+        _defaultValue = defaultValue ?? string.Empty;
+        _isLoading = true;
+        Value = _defaultValue;
+        _isLoading = false;
+    }
+
+    partial void OnIdentifierChanged(string value) => LoadFromSettings();
+    partial void OnAppNameChanged(string value) => LoadFromSettings();
+
+    private void LoadFromSettings()
+    {
+        if (string.IsNullOrWhiteSpace(Identifier) || string.IsNullOrWhiteSpace(AppName))
+            return;
+
+        _isLoading = true;
+        try
+        {
+            Value = SettingsManager.GetValue(Identifier, AppName, _defaultValue) ?? _defaultValue;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
     partial void OnValueChanged(string value)
     {
+        if (_isLoading || string.IsNullOrWhiteSpace(Identifier) || string.IsNullOrWhiteSpace(AppName))
+            return;
+
         SettingsManager.SetValue(Identifier, AppName, value);
     }
 }
 
 /// <summary>
-/// Converts to <see cref="InfoBar"/>
+/// Converts to a settings item with an enum index value.
 /// </summary>
 public partial class ModEnumSetting : ObservableObject, IModSetting
 {
+    private readonly int _defaultValue;
+    private bool _isLoading;
+
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string Description { get; set; } = "";
     [ObservableProperty] public partial string Identifier { get; set; } = "";
@@ -137,16 +196,41 @@ public partial class ModEnumSetting : ObservableObject, IModSetting
     public ObservableCollection<string> Options { get; } = [];
 
     /// <summary>
-    /// Creates an instance of the <see cref="ModBoolSetting"/> class.
+    /// Creates an instance of the <see cref="ModEnumSetting"/> class.
     /// </summary>
     /// <param name="defaultValue">Default value for the stored setting.</param>
     public ModEnumSetting(int defaultValue = default)
     {
-        Value = SettingsManager.GetValue(Identifier, AppName, defaultValue);
+        _defaultValue = defaultValue;
+        _isLoading = true;
+        Value = defaultValue;
+        _isLoading = false;
+    }
+
+    partial void OnIdentifierChanged(string value) => LoadFromSettings();
+    partial void OnAppNameChanged(string value) => LoadFromSettings();
+
+    private void LoadFromSettings()
+    {
+        if (string.IsNullOrWhiteSpace(Identifier) || string.IsNullOrWhiteSpace(AppName))
+            return;
+
+        _isLoading = true;
+        try
+        {
+            Value = SettingsManager.GetValue(Identifier, AppName, _defaultValue);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
     partial void OnValueChanged(int value)
     {
+        if (_isLoading || string.IsNullOrWhiteSpace(Identifier) || string.IsNullOrWhiteSpace(AppName))
+            return;
+
         SettingsManager.SetValue(Identifier, AppName, value);
     }
 }
