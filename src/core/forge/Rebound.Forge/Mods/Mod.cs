@@ -371,7 +371,7 @@ public partial class Mod : ObservableObject, IDisposable
                 .Append(selectedVariant);
 
             // Iterate over all variants: apply the selected one, remove all others
-            foreach (var variant in orderedVariants)
+        loop_variant: foreach (var variant in orderedVariants)
             {
                 if (variant.Cogs is null || variant.Cogs.Count == 0)
                 {
@@ -403,8 +403,6 @@ public partial class Mod : ObservableObject, IDisposable
                 // Track which cogs have been successfully applied in this pass so we can revert them on failure.
                 // Only relevant during installation of the selected variant.
                 var appliedCogs = new List<ICog>();
-
-                bool haltedByFailure = false;
 
                 foreach (var cog in variant.Cogs)
                 {
@@ -482,9 +480,7 @@ public partial class Mod : ObservableObject, IDisposable
 
                         if (install && isSelectedVariant)
                             await RevertAppliedCogsAsync(appliedCogs).ConfigureAwait(false);
-
-                        haltedByFailure = true;
-                        break;
+                        break loop_variant;
                     }
                     else
                     {
@@ -497,9 +493,6 @@ public partial class Mod : ObservableObject, IDisposable
                         SetOnUiThread(() => Progress = ++progress);
                     }
                 }
-
-                if (haltedByFailure)
-                    break;
             }
 
             await UpdateIntegrityAsync().ConfigureAwait(false);
@@ -754,7 +747,10 @@ public partial class Mod : ObservableObject, IDisposable
         var allMods = GetAllCatalogMods();
 
         var dependentMods = allMods
-            .Where(mod => mod.Variants.Any(v => v.Dependencies.Any(d => d == currentModId)))
+            .Where(mod =>
+                mod.SelectedVariantIndex >= 0 &&
+                mod.SelectedVariantIndex < mod.Variants.Count &&
+                mod.Variants[mod.SelectedVariantIndex].Dependencies.Contains(currentModId ?? Guid.Empty))
             .ToList();
 
         foreach (var dependentMod in dependentMods)

@@ -65,7 +65,7 @@ internal sealed partial class RootPage : Page
             App.WindowReady = true;
 
             // Load settings
-            ViewModel._listener.SettingChanged += (s, e) => ViewModel.UpdateSettings();
+            ViewModel._listener.SettingChanged += (s, e) => DispatcherQueue.TryEnqueue(ViewModel.UpdateSettings);
             ViewModel.UpdateSettings();
 
             // Load profile picture and username

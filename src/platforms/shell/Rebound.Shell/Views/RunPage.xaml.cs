@@ -53,7 +53,7 @@ internal sealed partial class RunWindow : Page
                 ViewModel.Path = ViewModel.RunHistory[^1];
             InputBox.IsSuggestionListOpen = false;
 
-            ViewModel._listener.SettingChanged += (s, e) => ViewModel.UpdateSettings();
+            ViewModel._listener.SettingChanged += (s, e) => DispatcherQueue.TryEnqueue(ViewModel.UpdateSettings);
             ViewModel.UpdateSettings();
         };
     }

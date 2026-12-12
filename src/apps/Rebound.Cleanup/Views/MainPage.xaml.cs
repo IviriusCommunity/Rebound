@@ -52,7 +52,7 @@ internal sealed partial class MainPage : Page
 
     private void _listener_SettingChanged(object? sender, Core.Settings.SettingChangedEventArgs e)
     {
-        ViewModel.UpdateSettings();
+        DispatcherQueue.TryEnqueue(ViewModel.UpdateSettings);
     }
 
     private void CleanItems_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
