@@ -158,7 +158,7 @@ internal partial class ModSettingTemplateSelector : DataTemplateSelector
 
 internal sealed partial class ModPage : Page
 {
-    private Mod? Mod { get; set; }
+    public Mod? Mod { get; private set; }
     private bool isLoaded = false;
     private bool isNavigated = false;
 

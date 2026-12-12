@@ -149,7 +149,7 @@ internal sealed partial class ShellPage : Page
 
     public void NavigateTo(Type pageType, object? parameter = null)
     {
-        if (MainFrame.CurrentSourcePageType != pageType)
+        if (MainFrame.CurrentSourcePageType != pageType || (MainFrame.Content is ModPage modPage && modPage.Mod != parameter))
             MainFrame.Navigate(pageType, parameter);
     }
 
