@@ -3,6 +3,7 @@ OpenServiceW
 QueryServiceConfigW
 ChangeServiceConfig
 CoInitializeEx
+CoUninitialize
 CoInitializeSecurity
 CoCreateInstance
 ITaskService

@@ -47,57 +47,67 @@ internal sealed partial class HomePage : Page
     {
         Loaded -= HomePage_Loaded;
 
-        // This needs a STA thread for some reason (Shell COM moment)
-        var (wallpaper, userPicture) = await STAThread.RunOnSTAThread(() =>
+        try
         {
-            string w = string.Empty, u = string.Empty;
-            try { w = UserInformation.GetWallpaperPath()!; } catch { }
-            try { u = UserInformation.GetUserPicturePath(); } catch { }
-            return (w, u);
-        }).ConfigureAwait(true);
+            // This needs a STA thread for some reason (Shell COM moment)
+            var (wallpaper, userPicture) = await STAThread.RunOnSTAThread(() =>
+            {
+                string w = string.Empty, u = string.Empty;
+                try { w = UserInformation.GetWallpaperPath()!; } catch { }
+                try { u = UserInformation.GetUserPicturePath(); } catch { }
+                return (w, u);
+            }).ConfigureAwait(true);
 
-        if (!string.IsNullOrEmpty(wallpaper) && File.Exists(wallpaper))
-            WallpaperPath = wallpaper;
-        else
-            BKGImage.Visibility = Visibility.Collapsed;
-        UserPicturePath = userPicture;
+            if (!string.IsNullOrEmpty(wallpaper) && File.Exists(wallpaper))
+                WallpaperPath = wallpaper;
+            else
+                BKGImage.Visibility = Visibility.Collapsed;
+            UserPicturePath = userPicture;
 
-        // ViewModel init
-        await ViewModel.InitializeAsync().ConfigureAwait(false);
+            // ViewModel init
+            await ViewModel.InitializeAsync().ConfigureAwait(false);
 
-        // Rebound Hub query
-        var (hubInstalled, _) = await Catalog.ReboundHub.UpdateIntegrityAsync().ConfigureAwait(true);
+            // Rebound Hub query
+            var (hubInstalled, _) = await Catalog.ReboundHub.UpdateIntegrityAsync().ConfigureAwait(true);
 
-        // Rebound Shell query
-        var (shellInstalled, _) = await Catalog.Mods
-            .FirstOrDefault(m => m.Id!.Value.ToString() == "5545cc21-f12c-4ce2-b36d-b4b0127a462b")! // Rebound Shell ID
-            .UpdateIntegrityAsync().ConfigureAwait(true);
+            // Rebound Shell query
+            var shellMod = Catalog.Mods
+                .FirstOrDefault(m => m.Id == new Guid("5545cc21-f12c-4ce2-b36d-b4b0127a462b"));
+            var (shellInstalled, _) = shellMod != null
+                ? await shellMod.UpdateIntegrityAsync().ConfigureAwait(true)
+                : (false, false);
 
-        // Wintoys query
-        var (wintoysInstalled, _) = await Wintoys.UpdateIntegrityAsync().ConfigureAwait(true);
+            // Wintoys query
+            var (wintoysInstalled, _) = await Wintoys.UpdateIntegrityAsync().ConfigureAwait(true);
 
-        // PowerToys query
-        var machinePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "PowerToys",
-            "WinUI3Apps",
-            "PowerToys.Settings.exe");
-        var userPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "PowerToys",
-            "WinUI3Apps",
-            "PowerToys.Settings.exe");
+            // PowerToys query
+            var machinePath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "PowerToys",
+                "WinUI3Apps",
+                "PowerToys.Settings.exe");
+            var userPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "PowerToys",
+                "WinUI3Apps",
+                "PowerToys.Settings.exe");
+            bool powerToysInstalled = File.Exists(userPath) || File.Exists(machinePath);
 
-        // Marshal to the UI thread
-        await DispatcherQueue.EnqueueAsync(async () =>
+            // Marshal to the UI thread
+            await DispatcherQueue.EnqueueAsync(() =>
+            {
+                ViewModel.IsReboundHubInstalled = hubInstalled;
+                ViewModel.IsReboundShellInstalled = shellInstalled;
+                ViewModel.IsWintoysInstalled = wintoysInstalled;
+                ViewModel.IsPowerToysInstalled = powerToysInstalled;
+                ViewModel.HasReboundApps = hubInstalled || shellInstalled;
+                ViewModel.Has3rdPartyApps = wintoysInstalled || powerToysInstalled;
+            }).ConfigureAwait(true);
+        }
+        catch (Exception ex)
         {
-            ViewModel.IsReboundHubInstalled = hubInstalled;
-            ViewModel.IsReboundShellInstalled = shellInstalled;
-            ViewModel.IsWintoysInstalled = wintoysInstalled;
-            ViewModel.IsPowerToysInstalled = File.Exists(userPath) || File.Exists(machinePath);
-            ViewModel.HasReboundApps = hubInstalled || shellInstalled;
-            ViewModel.Has3rdPartyApps = wintoysInstalled || (File.Exists(userPath) || File.Exists(machinePath));
-        }).ConfigureAwait(true);
+            ReboundLogger.WriteToLog("Home Page", "Failed to load Home page data.", LogMessageSeverity.Error, ex);
+        }
     }
 
     [RelayCommand]
@@ -149,7 +159,7 @@ internal sealed partial class HomePage : Page
 
             if (File.Exists(userPath))
             {
-                Process.Start(new ProcessStartInfo()
+                using var proc = Process.Start(new ProcessStartInfo()
                 {
                     UseShellExecute = true,
                     FileName = userPath
@@ -157,7 +167,7 @@ internal sealed partial class HomePage : Page
             }
             else if (File.Exists(machinePath))
             {
-                Process.Start(new ProcessStartInfo()
+                using var proc = Process.Start(new ProcessStartInfo()
                 {
                     UseShellExecute = true,
                     FileName = machinePath
@@ -215,7 +225,7 @@ internal sealed partial class HomePage : Page
     {
         try
         {
-            Process.Start(new ProcessStartInfo()
+            using var proc = Process.Start(new ProcessStartInfo()
             {
                 FileName = "control.exe",
                 Arguments = "/name Microsoft.AdministrativeTools",
@@ -233,7 +243,7 @@ internal sealed partial class HomePage : Page
     {
         try
         {
-            Process.Start(new ProcessStartInfo()
+            using var proc = Process.Start(new ProcessStartInfo()
             {
                 FileName = path,
                 UseShellExecute = true

@@ -24,7 +24,11 @@ internal sealed partial class CredentialManagerPage : Page
     {
         base.OnNavigatedFrom(e);
 
-        // Since the credentials page may have been censored by authentication when viewing a password, we want to restore screen capture capabilities when leaving the page
-        unsafe { SetWindowDisplayAffinity(new((void*)App.MainWindow!.GetWindowHandle()), WDA_NONE); }
+        ViewModel.ClearSecrets();
+
+        if (App.MainWindow != null)
+        {
+            unsafe { SetWindowDisplayAffinity(new((void*)App.MainWindow.GetWindowHandle()), WDA_NONE); }
+        }
     }
 }

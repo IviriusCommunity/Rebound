@@ -3,18 +3,27 @@
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.Win32;
 using Rebound.Core.Environment;
 using Rebound.Core.Native.Windows;
 using Rebound.Forge;
 using Rebound.Forge.Engines;
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace Rebound.ControlPanel.ViewModels;
 
 internal partial class BootAndBsodConfigurationViewModel : ObservableObject
 {
+    private const string AutoPagefileMarker = @"?:\pagefile.sys";
+    private bool _suppressPropertyChanges;
+
     [ObservableProperty] public partial bool IsElevated { get; set; }
 
     [ObservableProperty] public partial int ProcessorScheduling { get; set; }
@@ -23,7 +32,7 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsPagefileModeCustom { get; set; }
 
-    [ObservableProperty] public partial string PagefileSize { get; set; }
+    [ObservableProperty] public partial string PagefileSize { get; set; } = string.Empty;
 
     [ObservableProperty] public partial int Timeout { get; set; }
 
@@ -41,7 +50,7 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
 
     [ObservableProperty] public partial int DumpType { get; set; }
 
-    [ObservableProperty] public partial string DumpDirectory { get; set; }
+    [ObservableProperty] public partial string DumpDirectory { get; set; } = @"%SystemRoot%\Minidump";
 
     [ObservableProperty] public partial bool RequiresRestart { get; set; }
 
@@ -72,62 +81,41 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
                 _ => 0
             };
 
-            // Pagefile config
-            bool auto = RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.AutomaticManagedPagefile,
-                true);
-
+            // Pagefile config: Windows stores "?:\pagefile.sys" in PagingFiles when system-managed
             var pagingFiles = RegistrySettingsEngine.GetValue<string[]>(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.PagingFiles);
 
-            if (auto)
+            bool isAuto = pagingFiles != null && pagingFiles.Any(IsAutoPagefileEntry);
+
+            if (isAuto)
             {
                 PagefileMode = 0; // Auto
             }
+            else if (pagingFiles == null || pagingFiles.Length == 0)
+            {
+                PagefileMode = 1; // No pagefile
+            }
             else
             {
-                PagefileMode = (pagingFiles == null || pagingFiles.Length == 0)
-                    ? 1 // No pagefile
-                    : 2; // Custom
+                PagefileMode = 2; // Custom
             }
 
-            // Pagefile size
-            if (PagefileMode == 2 &&
-                pagingFiles?.Length > 0)
+            if (PagefileMode == 2 && pagingFiles?.Length > 0)
             {
-                var entry = pagingFiles[0];
-                var parts = entry.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
+                var parts = pagingFiles[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length >= 3 &&
-                    long.TryParse(parts[1], out var mb))
+                    long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var mb) &&
+                    mb > 0)
                 {
-                    PagefileSize = ToHumanReadable(mb * 1024 * 1024);
+                    PagefileSize = ToHumanReadable(mb * 1024L * 1024L);
                 }
             }
 
             IsPagefileModeCustom = PagefileMode == 2;
 
-            // Boot timeout
-            Timeout = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.BootloaderTimeout);
-
-            // Boot parameters
-            NoGuiBoot = RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.NoGuiBoot);
-
-            BootLog = RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.BootLog);
-
-            BaseVideo = RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.BaseVideo);
-
-            OsBootInfo = RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.OsBootInfo);
+            // Boot parameters from BCD
+            LoadBcdSettings();
 
             // BSoD
             AutoRestart = RegistrySettingsEngine.GetBool(
@@ -151,11 +139,15 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
                 _ => 3,
             };
 
-            // Dump directory
-            DumpDirectory = RegistrySettingsEngine.GetValue<string>(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.MinidumpDir,
-                "%SystemRoot%\\Minidump");
+            // Dump directory (read unexpanded so %SystemRoot%\Minidump is preserved)
+            using (var crashKey = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.MinidumpDir.KeyPath!))
+            {
+                DumpDirectory = crashKey?.GetValue(
+                    RegistrySettingsCatalog.MinidumpDir.ValueName!,
+                    @"%SystemRoot%\Minidump",
+                    RegistryValueOptions.DoNotExpandEnvironmentNames) as string
+                    ?? @"%SystemRoot%\Minidump";
+            }
         }
 
         PropertyChanged += BootAndBsodConfigurationViewModel_PropertyChanged;
@@ -163,8 +155,16 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
 
     private void BootAndBsodConfigurationViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (_suppressPropertyChanges)
+            return;
+
         switch (e.PropertyName)
         {
+            case nameof(RequiresRestart):
+            case nameof(IsPagefileModeCustom):
+            case nameof(IsElevated):
+                return;
+
             // Processor scheduling
             case nameof(ProcessorScheduling):
                 {
@@ -186,18 +186,14 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
                     switch (PagefileMode)
                     {
                         case 0: // Auto
-                            RegistrySettingsEngine.SetBool(
+                            RegistrySettingsEngine.SetValue<string[]>(
                                 RegistryHive.LocalMachine,
-                                RegistrySettingsCatalog.AutomaticManagedPagefile,
-                                true);
+                                RegistrySettingsCatalog.PagingFiles,
+                                [AutoPagefileMarker],
+                                RegistryValueKind.MultiString);
                             break;
 
                         case 1: // None
-                            RegistrySettingsEngine.SetBool(
-                                RegistryHive.LocalMachine,
-                                RegistrySettingsCatalog.AutomaticManagedPagefile,
-                                false);
-
                             RegistrySettingsEngine.SetValue<string[]>(
                                 RegistryHive.LocalMachine,
                                 RegistrySettingsCatalog.PagingFiles,
@@ -207,23 +203,27 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
 
                         case 2: // Custom
                             {
-                                RegistrySettingsEngine.SetBool(
-                                    RegistryHive.LocalMachine,
-                                    RegistrySettingsCatalog.AutomaticManagedPagefile,
-                                    false);
-
                                 var pagingFiles = RegistrySettingsEngine.GetValue<string[]>(
                                     RegistryHive.LocalMachine,
                                     RegistrySettingsCatalog.PagingFiles);
 
-                                if (pagingFiles?.Length > 0)
+                                var firstCustom = pagingFiles?.FirstOrDefault(p => !IsAutoPagefileEntry(p));
+                                if (firstCustom != null)
                                 {
-                                    var parts = pagingFiles[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
+                                    var parts = firstCustom.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                                     if (parts.Length >= 3 &&
-                                        long.TryParse(parts[1], out var mb))
+                                        long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var mb) &&
+                                        mb > 0)
                                     {
-                                        PagefileSize = ToHumanReadable(mb * 1024 * 1024);
+                                        _suppressPropertyChanges = true;
+                                        try
+                                        {
+                                            PagefileSize = ToHumanReadable(mb * 1024L * 1024L);
+                                        }
+                                        finally
+                                        {
+                                            _suppressPropertyChanges = false;
+                                        }
                                     }
                                 }
 
@@ -243,55 +243,61 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
                         return;
 
                     var mb = BytesToMB(bytes);
-                    var entry = $@"C:\pagefile.sys {mb} {mb}";
+                    if (mb < 16)
+                        return;
 
-                    RegistrySettingsEngine.SetBool(
+                    var existing = RegistrySettingsEngine.GetValue<string[]>(
                         RegistryHive.LocalMachine,
-                        RegistrySettingsCatalog.AutomaticManagedPagefile,
-                        false);
+                        RegistrySettingsCatalog.PagingFiles) ?? [];
+
+                    var preservedEntries = existing
+                        .Where(entry => !string.IsNullOrWhiteSpace(entry) && !IsAutoPagefileEntry(entry))
+                        .ToList();
+
+                    string systemDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
+                    string primaryPath = Path.Combine(systemDrive, "pagefile.sys");
+
+                    if (preservedEntries.Count > 0)
+                    {
+                        var firstParts = preservedEntries[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        if (firstParts.Length >= 1)
+                            primaryPath = firstParts[0];
+
+                        preservedEntries[0] = string.Create(CultureInfo.InvariantCulture, $"{primaryPath} {mb} {mb}");
+                    }
+                    else
+                    {
+                        preservedEntries.Add(string.Create(CultureInfo.InvariantCulture, $"{primaryPath} {mb} {mb}"));
+                    }
 
                     RegistrySettingsEngine.SetValue<string[]>(
                         RegistryHive.LocalMachine,
                         RegistrySettingsCatalog.PagingFiles,
-                        new[] { entry },
+                        preservedEntries.ToArray(),
                         RegistryValueKind.MultiString);
 
                     break;
                 }
             case nameof(Timeout):
                 {
-                    RegistrySettingsEngine.SetValue(
-                        RegistryHive.LocalMachine,
-                        RegistrySettingsCatalog.BootloaderTimeout,
-                        Timeout);
+                    int clamped = Math.Clamp(Timeout, 0, 999);
+                    RunBcdEdit("/timeout", clamped.ToString(CultureInfo.InvariantCulture));
                     break;
                 }
             case nameof(NoGuiBoot):
-                RegistrySettingsEngine.SetBool(
-                    RegistryHive.LocalMachine,
-                    RegistrySettingsCatalog.NoGuiBoot,
-                    NoGuiBoot);
+                SetBcdFlag("quietboot", NoGuiBoot);
                 break;
 
             case nameof(BootLog):
-                RegistrySettingsEngine.SetBool(
-                    RegistryHive.LocalMachine,
-                    RegistrySettingsCatalog.BootLog,
-                    BootLog);
+                SetBcdFlag("bootlog", BootLog);
                 break;
 
             case nameof(BaseVideo):
-                RegistrySettingsEngine.SetBool(
-                    RegistryHive.LocalMachine,
-                    RegistrySettingsCatalog.BaseVideo,
-                    BaseVideo);
+                SetBcdFlag("vga", BaseVideo);
                 break;
 
             case nameof(OsBootInfo):
-                RegistrySettingsEngine.SetBool(
-                    RegistryHive.LocalMachine,
-                    RegistrySettingsCatalog.OsBootInfo,
-                    OsBootInfo);
+                SetBcdFlag("sos", OsBootInfo);
                 break;
 
             case nameof(AutoRestart):
@@ -328,7 +334,7 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
                     RegistryHive.LocalMachine,
                     RegistrySettingsCatalog.MinidumpDir,
                     DumpDirectory,
-                    RegistryValueKind.String);
+                    RegistryValueKind.ExpandString);
                 break;
         }
 
@@ -336,10 +342,119 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public static void Restart()
-        => Shutdown.RestartNow(true);
+    public static async Task RestartAsync()
+    {
+        if (App.MainWindow?.Content?.XamlRoot is { } xamlRoot)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = "Restart your PC?",
+                Content = "Save any open work before restarting. Unsaved changes in other apps may be lost.",
+                PrimaryButtonText = "Restart now",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = xamlRoot
+            };
+
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                return;
+        }
+
+        Shutdown.RestartNow(false);
+    }
 
     #region Helpers
+
+    private static bool IsAutoPagefileEntry(string entry)
+        => entry.TrimStart().StartsWith(@"?\", StringComparison.Ordinal) ||
+           entry.TrimStart().StartsWith(@"?:", StringComparison.Ordinal);
+
+    private void LoadBcdSettings()
+    {
+        var bootmgr = ParseBcdEnum("{bootmgr}");
+        if (bootmgr.TryGetValue("timeout", out var timeoutStr) &&
+            int.TryParse(timeoutStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds))
+        {
+            Timeout = Math.Clamp(seconds, 0, 999);
+        }
+
+        var current = ParseBcdEnum("{current}");
+        NoGuiBoot = IsBcdFlagEnabled(current, "quietboot");
+        BootLog = IsBcdFlagEnabled(current, "bootlog");
+        BaseVideo = IsBcdFlagEnabled(current, "vga");
+        OsBootInfo = IsBcdFlagEnabled(current, "sos");
+    }
+
+    private static readonly HashSet<string> TruthyBcdValues = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Yes", "On", "True", "1",
+        "Ja", "Oui", "Sim", "Sí", "Si", "Sì", "Да", "はい", "是",
+        "예", "Tak", "Так", "Ano", "Áno", "Evet", "Kyllä", "Igen",
+        "Da", "Ναι", "نعم", "כן", "ใช่", "Có", "Ya"
+    };
+
+    private static void SetBcdFlag(string flagName, bool enabled)
+    {
+        if (enabled)
+            RunBcdEdit("/set", "{current}", flagName, "on");
+        else
+            RunBcdEdit("/deletevalue", "{current}", flagName);
+    }
+
+    private static bool IsBcdFlagEnabled(Dictionary<string, string> bcdValues, string key)
+        => bcdValues.TryGetValue(key, out var val) && TruthyBcdValues.Contains(val.Trim());
+
+    private static Dictionary<string, string> ParseBcdEnum(string identifier)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var output = RunBcdEdit("/enum", identifier);
+        if (string.IsNullOrWhiteSpace(output))
+            return result;
+
+        foreach (var rawLine in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            int firstSpace = line.IndexOf(' ');
+            if (firstSpace <= 0)
+                continue;
+
+            string key = line[..firstSpace].Trim();
+            string value = line[firstSpace..].Trim();
+            if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(value))
+                result.TryAdd(key, value);
+        }
+
+        return result;
+    }
+
+    private static string? RunBcdEdit(params string[] arguments)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, "bcdedit.exe"),
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                CreateNoWindow = true
+            };
+
+            foreach (var arg in arguments)
+                psi.ArgumentList.Add(arg);
+
+            using var process = Process.Start(psi);
+            if (process == null)
+                return null;
+
+            string output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit(3000);
+            return process.ExitCode == 0 ? output : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     public static bool TryParseToBytes(string input, out long bytes)
     {
@@ -356,15 +471,23 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
 
             var numberPart = input[..^unit.Name.Length].Trim();
 
-            if (double.TryParse(numberPart, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            if (double.TryParse(numberPart, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                && double.IsFinite(value)
+                && value > 0)
             {
-                bytes = (long)(value * unit.Factor);
+                double product = value * unit.Factor;
+                if (!double.IsFinite(product) || product <= 0 || product > long.MaxValue)
+                    return false;
+
+                bytes = (long)product;
                 return true;
             }
+
+            return false;
         }
 
         // raw bytes fallback
-        return long.TryParse(input, out bytes);
+        return long.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out bytes) && bytes > 0;
     }
 
     public static string ToHumanReadable(long bytes)
@@ -374,11 +497,11 @@ internal partial class BootAndBsodConfigurationViewModel : ObservableObject
             if (bytes >= unit.Factor)
             {
                 var value = (double)bytes / unit.Factor;
-                return $"{value:0.##} {unit.Name}";
+                return string.Create(CultureInfo.InvariantCulture, $"{value:0.##} {unit.Name}");
             }
         }
 
-        return $"{bytes} B";
+        return string.Create(CultureInfo.InvariantCulture, $"{bytes} B");
     }
 
     public static long BytesToMB(long bytes) => bytes / (1024 * 1024);

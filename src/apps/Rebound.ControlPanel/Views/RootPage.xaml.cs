@@ -283,8 +283,21 @@ internal sealed partial class RootPage : Page
         => await Launcher.LaunchFolderPathAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     [RelayCommand]
-    public static void LogOut()
-        => ExitWindowsEx(EWX.EWX_LOGOFF, 0);
+    public async Task LogOutAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Sign out of Windows?",
+            Content = "Any unsaved work in open applications may be lost.",
+            PrimaryButtonText = "Sign out",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            ExitWindowsEx(EWX.EWX_LOGOFF, 0);
+    }
 
     [RelayCommand]
     public async Task CreateShortcutAsync()
@@ -412,45 +425,23 @@ internal sealed partial class RootPage : Page
     public void TogglePane()
         => NavView.IsPaneOpen = !NavView.IsPaneOpen;
 
-    private unsafe void CreateShortcutNative(CplItem item)
+    private static void CreateShortcutNative(CplItem item)
     {
-        // Get the actual Desktop folder path
-        using StringPtr desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        using StringPtr shortcutPath = Path.Combine(desktopPath.ToManagedString()!, $"{item.Name} - Control Panel.lnk");
+        try
+        {
+            string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            string safeName = string.Concat(item.Name.Split(Path.GetInvalidFileNameChars()));
+            if (string.IsNullOrWhiteSpace(safeName))
+                return;
 
-        using ObjectPtr<Guid> clsidShellLink = CLSID.CLSID_ShellLink;
-        using ObjectPtr<Guid> iidShellLink = IID.IID_IShellLinkW;
-        using ObjectPtr<Guid> iidPersistFile = IID.IID_IPersistFile;
+            string urlPath = Path.Combine(desktopPath, $"{safeName} - Control Panel.url");
+            string iconPath = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, item.PageOpenIconPath!);
 
-        // Create an instance of the ShellLink component
-        using ComPtr<IShellLinkW> shellLink = default;
-        HRESULT hr = CoCreateInstance(
-            clsidShellLink.Get(),
-            null,
-            (uint)CLSCTX.CLSCTX_INPROC_SERVER,
-            iidShellLink.Get(),
-            (void**)shellLink.GetAddressOf());
-
-        if (hr.FAILED)
-            throw new Win32Exception($"Failed to create IShellLink instance. HRESULT: {hr}");
-
-        // Set the path to the application/executable the shortcut launches
-        using StringPtr target = $"rebound-controlpanel:{item.PageOpenUri}";
-        shellLink.Get()->SetPath(target.GetChars());
-
-        // Set the shortcut's description
-        using StringPtr description = $"{item.Name} - Control Panel Shortcut";
-        shellLink.Get()->SetDescription(description.GetChars());
-
-        // Set the custom icon
-        using StringPtr icon = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, item.PageOpenIconPath!);
-        shellLink.Get()->SetIconLocation(icon.GetChars(), 0);
-
-        // Query for IPersistFile to save the shortcut to disk
-        using ComPtr<IPersistFile> persistFile = default;
-        shellLink.Get()->QueryInterface(iidPersistFile.Get(), (void**)persistFile.GetAddressOf());
-
-        // Save the shortcut (.lnk) file
-        persistFile.Get()->Save(shortcutPath.GetChars(), true);
+            // Protocol URIs require a Windows Internet Shortcut (.url) file rather than a filesystem .lnk.
+            File.WriteAllText(
+                urlPath,
+                $"[InternetShortcut]\r\nURL=rebound-controlpanel:{item.PageOpenUri}\r\nIconFile={iconPath}\r\nIconIndex=0\r\n");
+        }
+        catch { }
     }
 }

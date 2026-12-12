@@ -7,11 +7,14 @@ using Rebound.ControlPanel.Models;
 using Rebound.Core.Native.Windows;
 using Rebound.Core.Native.Wrappers;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using TerraFX.Interop.Windows;
@@ -41,19 +44,22 @@ internal static partial class ReliabilityService
         return await Task.Run(() => LoadInternal(daysBack)).ConfigureAwait(true);
     }
 
+    private static readonly ConcurrentDictionary<string, CachedIconEntry> IconCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly SemaphoreSlim IconLoadGate = new(4, 4);
+
     private static readonly EventSource[] Sources =
     [
         // App crashes (Event ID 1000)
         new("Application",
             "*[System[(EventID=1000)]]",
             ReliabilityEventKind.Error,
-            xml => BuildAppFaultSummary(xml, "Stopped working")),
+            doc => BuildAppFaultSummary(doc, "Stopped working")),
 
         // App hangs (Event ID 1002)
         new("Application",
             "*[System[(EventID=1002)]]",
             ReliabilityEventKind.Error,
-            xml => BuildAppFaultSummary(xml, "Stopped responding")),
+            doc => BuildAppFaultSummary(doc, "Stopped responding")),
 
         // BugCheck / BSOD (Event ID 1001, source BugCheck in System log)
         new("System",
@@ -71,7 +77,7 @@ internal static partial class ReliabilityService
         new("System",
             "*[System[Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and (EventID=20 or EventID=24)]]",
             ReliabilityEventKind.Warning,
-            xml => BuildUpdateSummary(xml, failed: true)),
+            doc => BuildUpdateSummary(doc, failed: true)),
 
         // Diagnostics-Performance boot degradation (IDs 100/101)
         new("Microsoft-Windows-Diagnostics-Performance/Operational",
@@ -89,7 +95,7 @@ internal static partial class ReliabilityService
         new("System",
             "*[System[Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and (EventID=19 or EventID=43)]]",
             ReliabilityEventKind.Informational,
-            xml => BuildUpdateSummary(xml, failed: false)),
+            doc => BuildUpdateSummary(doc, failed: false)),
 
         // Successful application recovery via WER (Application ID 1001)
         new("Application",
@@ -224,8 +230,8 @@ internal static partial class ReliabilityService
         var endUtc = to.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Local).ToUniversalTime();
 
         // EVT time format: YYYY-MM-DDTHH:MM:SS.000Z
-        var startStr = startUtc.ToString("yyyy-MM-ddTHH:mm:ss.000Z", null);
-        var endStr = endUtc.ToString("yyyy-MM-ddTHH:mm:ss.000Z", null);
+        var startStr = startUtc.ToString("yyyy-MM-ddTHH:mm:ss.000Z", CultureInfo.InvariantCulture);
+        var endStr = endUtc.ToString("yyyy-MM-ddTHH:mm:ss.000Z", CultureInfo.InvariantCulture);
 
         // Build the query and run it
         var query = $"{source.XPathFilter} and *[System[TimeCreated[@SystemTime>='{startStr}' and @SystemTime<='{endStr}']]]";
@@ -277,7 +283,7 @@ internal static partial class ReliabilityService
         if (xml is null) 
             return;
 
-        // Parse timestamp from the XML — <TimeCreated SystemTime="..."/>
+        // Parse XML once and reuse the XDocument across timestamp, summary, formatting, and executable path extraction.
         try
         {
             var doc = XDocument.Parse(xml);
@@ -286,15 +292,14 @@ internal static partial class ReliabilityService
             var systemEl = doc.Root?.Element(ns + "System");
             var timeStr = systemEl?.Element(ns + "TimeCreated")?.Attribute("SystemTime")?.Value;
 
-            if (!DateTimeOffset.TryParse(timeStr, out var timestamp))
+            if (!DateTimeOffset.TryParse(timeStr, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var timestamp))
                 return;
 
             var recordIdStr = systemEl?.Element(ns + "EventRecordID")?.Value;
-            if (!ulong.TryParse(recordIdStr, out var recordId))
+            if (!ulong.TryParse(recordIdStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var recordId))
                 recordId = 0;
 
-            // Build source name + summary from the xml
-            var (sourceName, summary) = source.SummaryBuilder(xml);
+            var (sourceName, summary) = source.SummaryBuilder(doc);
 
             var day = DateOnly.FromDateTime(timestamp.LocalDateTime);
             if (!dayMap.TryGetValue(day, out var events))
@@ -306,10 +311,10 @@ internal static partial class ReliabilityService
                 Summary = summary,
                 Kind = source.Kind,
                 Timestamp = timestamp,
-                RawXml = FormatXml(xml),
+                RawXml = doc.ToString(SaveOptions.None),
                 EventRecordId = recordId,
                 Channel = source.Channel,
-                ExecutablePath = ExtractExecutablePath(xml),
+                ExecutablePath = ExtractExecutablePath(doc),
             });
         }
         catch
@@ -318,25 +323,42 @@ internal static partial class ReliabilityService
         }
     }
 
-    private static (string source, string summary) BuildAppFaultSummary(string xml, string statusText)
+    private static Dictionary<string, string> BuildNamedDataMap(List<XElement> dataElements)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var el in dataElements)
+        {
+            var name = el.Attribute("Name")?.Value;
+            if (!string.IsNullOrWhiteSpace(name))
+                map.TryAdd(name, el.Value);
+        }
+        return map;
+    }
+
+    private static (string source, string summary) BuildAppFaultSummary(XDocument doc, string statusText)
     {
         try
         {
-            var doc = XDocument.Parse(xml);
             XNamespace ns = "http://schemas.microsoft.com/win/2004/08/events/event";
-            var data = doc.Root
+            var dataElements = doc.Root
                 ?.Element(ns + "EventData")
                 ?.Elements(ns + "Data")
-                .ToDictionary(e => e.Attribute("Name")?.Value ?? "", e => e.Value);
+                .ToList();
 
-            if (data is null) return ("Application", statusText);
+            if (dataElements is null || dataElements.Count == 0)
+                return ("Application", statusText);
 
-            // Event 1000/1002 Data fields: ApplicationName, ApplicationPath
-            var appName = data.GetValueOrDefault("ApplicationName")
-                ?? data.GetValueOrDefault("AppName")
-                ?? "Unknown application";
+            var named = BuildNamedDataMap(dataElements);
 
-            return (appName, statusText);
+            // Event 1000/1002 may have unnamed positional <Data> elements where index 0 is the faulting application name.
+            var appName = GetNamed(named, "ApplicationName")
+                ?? GetNamed(named, "AppName")
+                ?? GetPositional(dataElements, 0);
+
+            if (string.IsNullOrWhiteSpace(appName))
+                return ("Application", statusText);
+
+            return (CleanDisplayName(appName), statusText);
         }
         catch
         {
@@ -344,30 +366,50 @@ internal static partial class ReliabilityService
         }
     }
 
-    public static async Task<ImageSource?> LoadIconAsync(string? executablePath)
+    public static async Task<ImageSource?> LoadIconAsync(string? executablePath, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(executablePath))
             return new BitmapImage(new Uri("ms-appx:///Assets/Glyphs/Program.ico"));
 
-        // Try executable icon
-        var pixels = await Task.Run(() => ExtractShellIconPixels(executablePath)).ConfigureAwait(true);
-        if (pixels is not null)
-            return CreateBitmapFromPixels(pixels);
+        if (!IconCache.TryGetValue(executablePath, out var cached))
+        {
+            await IconLoadGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+            try
+            {
+                if (!IconCache.TryGetValue(executablePath, out cached))
+                {
+                    cached = await Task.Run(() =>
+                    {
+                        var pixels = ExtractShellIconPixels(executablePath);
+                        if (pixels is not null)
+                            return new CachedIconEntry(pixels, null);
 
-        // If none, try package assets
-        var logoPath = await Task.Run(() => TryFindPackagedAppLogoPath(executablePath)).ConfigureAwait(true);
-        if (logoPath is not null)
-            return new BitmapImage(new Uri(logoPath));
+                        var logoPath = TryFindPackagedAppLogoPath(executablePath);
+                        return new CachedIconEntry(null, logoPath);
+                    }, cancellationToken).ConfigureAwait(true);
 
-        // Default icon
+                    IconCache.TryAdd(executablePath, cached);
+                }
+            }
+            finally
+            {
+                IconLoadGate.Release();
+            }
+        }
+
+        if (cached.Pixels is not null)
+            return CreateBitmapFromPixels(cached.Pixels);
+
+        if (cached.LogoPath is not null)
+            return new BitmapImage(new Uri(cached.LogoPath));
+
         return new BitmapImage(new Uri("ms-appx:///Assets/Glyphs/Program.ico"));
     }
 
-    private static (string source, string summary) BuildProblemReportSummary(string xml)
+    private static (string source, string summary) BuildProblemReportSummary(XDocument doc)
     {
         try
         {
-            var doc = XDocument.Parse(xml);
             XNamespace ns = "http://schemas.microsoft.com/win/2004/08/events/event";
 
             var data = doc.Root
@@ -375,12 +417,10 @@ internal static partial class ReliabilityService
                 ?.Elements(ns + "Data")
                 .ToList();
 
-            if (data is null)
+            if (data is null || data.Count == 0)
                 return ("Application", "Problem report generated");
 
-            var named = data
-                .Where(e => !string.IsNullOrWhiteSpace(e.Attribute("Name")?.Value))
-                .ToDictionary(e => e.Attribute("Name")!.Value, e => e.Value);
+            var named = BuildNamedDataMap(data);
 
             var appName =
                 GetNamed(named, "ApplicationName")
@@ -587,6 +627,7 @@ internal static partial class ReliabilityService
             bmi.bmiHeader.biCompression = BI_RGB;
 
             var hdc = GetDC(HWND.NULL);
+            byte[]? maskPixels = null;
 
             try
             {
@@ -604,28 +645,84 @@ internal static partial class ReliabilityService
                         return null;
                     }
                 }
+
+                bool hasAlpha = false;
+                for (var i = 3; i < pixels.Length; i += 4)
+                {
+                    if (pixels[i] != 0)
+                    {
+                        hasAlpha = true;
+                        break;
+                    }
+                }
+
+                if (!hasAlpha && iconInfo.hbmMask != 0)
+                {
+                    maskPixels = new byte[pixels.Length];
+                    fixed (byte* maskPtr = maskPixels)
+                    {
+                        if (GetDIBits(
+                            hdc,
+                            new((void*)iconInfo.hbmMask),
+                            0,
+                            (uint)height,
+                            maskPtr,
+                            &bmi,
+                            DIB_RGB_COLORS) == 0)
+                        {
+                            maskPixels = null;
+                        }
+                    }
+                }
+
+                var span = pixels.AsSpan();
+                if (hasAlpha)
+                {
+                    // Premultiply alpha for WinUI WriteableBitmap (BGRA8 premultiplied).
+                    for (var i = 0; i < span.Length; i += 4)
+                    {
+                        byte a = span[i + 3];
+                        if (a == 0)
+                        {
+                            span[i] = 0;
+                            span[i + 1] = 0;
+                            span[i + 2] = 0;
+                        }
+                        else if (a < 255)
+                        {
+                            span[i] = (byte)(span[i] * a / 255);
+                            span[i + 1] = (byte)(span[i + 1] * a / 255);
+                            span[i + 2] = (byte)(span[i + 2] * a / 255);
+                        }
+                    }
+                }
+                else if (maskPixels != null)
+                {
+                    // Legacy mask icons: mask pixel == 0x00 means opaque foreground, non-zero means transparent background.
+                    for (var i = 0; i < span.Length; i += 4)
+                    {
+                        if (maskPixels[i] == 0)
+                        {
+                            span[i + 3] = 255;
+                        }
+                        else
+                        {
+                            span[i] = 0;
+                            span[i + 1] = 0;
+                            span[i + 2] = 0;
+                            span[i + 3] = 0;
+                        }
+                    }
+                }
+                else
+                {
+                    for (var i = 3; i < span.Length; i += 4)
+                        span[i] = 255;
+                }
             }
             finally
             {
                 _ = ReleaseDC(HWND.NULL, hdc);
-            }
-
-            var span = pixels.AsSpan();
-
-            var hasAlpha = false;
-            for (var i = 3; i < span.Length; i += 4)
-            {
-                if (span[i] != 0)
-                {
-                    hasAlpha = true;
-                    break;
-                }
-            }
-
-            if (!hasAlpha)
-            {
-                for (var i = 3; i < span.Length; i += 4)
-                    span[i] = 255;
             }
 
             return new IconPixels(pixels, width, height);
@@ -651,20 +748,21 @@ internal static partial class ReliabilityService
         return bitmap;
     }
 
-    private static (string source, string summary) BuildUpdateSummary(string xml, bool failed)
+    private static (string source, string summary) BuildUpdateSummary(XDocument doc, bool failed)
     {
         try
         {
-            var doc = XDocument.Parse(xml);
             XNamespace ns = "http://schemas.microsoft.com/win/2004/08/events/event";
-            var data = doc.Root
+            var dataElements = doc.Root
                 ?.Element(ns + "EventData")
                 ?.Elements(ns + "Data")
-                .ToDictionary(e => e.Attribute("Name")?.Value ?? "", e => e.Value);
+                .ToList();
+
+            var named = dataElements is not null ? BuildNamedDataMap(dataElements) : null;
 
             // The update title is typically in "updateTitle" or param1
-            var title = data?.GetValueOrDefault("updateTitle")
-                ?? data?.GetValueOrDefault("param1")
+            var title = (named is not null ? GetNamed(named, "updateTitle") ?? GetNamed(named, "param1") : null)
+                ?? (dataElements is not null ? GetPositional(dataElements, 0) : null)
                 ?? "Windows Update";
 
             var summary = failed ? "Failed Windows Update" : "Successful Windows Update";
@@ -676,11 +774,10 @@ internal static partial class ReliabilityService
         }
     }
 
-    private static (string source, string summary) BuildLogonSummary(string xml)
+    private static (string source, string summary) BuildLogonSummary(XDocument doc)
     {
         try
         {
-            var doc = XDocument.Parse(xml);
             XNamespace ns = "http://schemas.microsoft.com/win/2004/08/events/event";
             var eventId = doc.Root
                 ?.Element(ns + "System")
@@ -696,11 +793,10 @@ internal static partial class ReliabilityService
         }
     }
 
-    private static string? ExtractExecutablePath(string xml)
+    private static string? ExtractExecutablePath(XDocument doc)
     {
         try
         {
-            var doc = XDocument.Parse(xml);
             XNamespace ns = "http://schemas.microsoft.com/win/2004/08/events/event";
 
             var dataElements = doc.Root
@@ -711,24 +807,22 @@ internal static partial class ReliabilityService
             if (dataElements is null || dataElements.Count == 0)
                 return null;
 
-            var namedData = dataElements
-                .Where(e => !string.IsNullOrWhiteSpace(e.Attribute("Name")?.Value))
-                .ToDictionary(e => e.Attribute("Name")!.Value, e => e.Value);
+            var namedData = BuildNamedDataMap(dataElements);
 
             var candidates = new[]
             {
-            GetNamed(namedData, "ApplicationPath"),
-            GetNamed(namedData, "FaultingApplicationPath"),
-            GetNamed(namedData, "FaultingModulePath"),
-            GetNamed(namedData, "ExceptionModule"),
-            GetNamed(namedData, "AppPath"),
-            GetNamed(namedData, "Path"),
+                GetNamed(namedData, "ApplicationPath"),
+                GetNamed(namedData, "FaultingApplicationPath"),
+                GetNamed(namedData, "FaultingModulePath"),
+                GetNamed(namedData, "ExceptionModule"),
+                GetNamed(namedData, "AppPath"),
+                GetNamed(namedData, "Path"),
 
-            // Common positional guesses for Application Error / WER events.
-            GetPositional(dataElements, 1),
-            GetPositional(dataElements, 6),
-            GetPositional(dataElements, 10),
-        };
+                // Common positional guesses for Application Error / WER events.
+                GetPositional(dataElements, 1),
+                GetPositional(dataElements, 6),
+                GetPositional(dataElements, 10),
+            };
 
             foreach (var candidate in candidates)
             {
@@ -761,18 +855,6 @@ internal static partial class ReliabilityService
         return null;
     }
 
-    private static string FormatXml(string xml)
-    {
-        try
-        {
-            return XDocument.Parse(xml).ToString(SaveOptions.None);
-        }
-        catch
-        {
-            return xml;
-        }
-    }
-
     private static void TryApplyWmiStabilityMetrics(List<ReliabilityDay> days)
     {
         try
@@ -780,7 +862,7 @@ internal static partial class ReliabilityService
             // Win32_ReliabilityStabilityMetrics has: TimeGenerated (datetime), SystemStabilityIndex (real)
             var wmiData = new Dictionary<DateOnly, double>();
 
-            new WmiConnection().ExecuteWmiQuery(
+            WmiConnection.Shared.ExecuteWmiQuery(
                 "SELECT TimeGenerated, SystemStabilityIndex FROM Win32_ReliabilityStabilityMetrics",
                 obj =>
                 {
@@ -814,15 +896,12 @@ internal static partial class ReliabilityService
         result = default;
         if (wmiDate.Length < 8) return false;
 
-        if (int.TryParse(wmiDate[..4], out var year) &&
-            int.TryParse(wmiDate[4..6], out var month) &&
-            int.TryParse(wmiDate[6..8], out var day))
-        {
-            result = new DateOnly(year, month, day);
-            return true;
-        }
-
-        return false;
+        return DateOnly.TryParseExact(
+            wmiDate.AsSpan(0, 8),
+            "yyyyMMdd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out result);
     }
 
     private const uint EvtQueryChannelPath = 0x1;
@@ -912,9 +991,11 @@ internal static partial class ReliabilityService
 
     private sealed record IconPixels(byte[] Bgra, int Width, int Height);
 
+    private sealed record CachedIconEntry(IconPixels? Pixels, string? LogoPath);
+
     private sealed record EventSource(
         string Channel,
         string XPathFilter,
         ReliabilityEventKind Kind,
-        Func<string, (string SourceName, string Summary)> SummaryBuilder);
+        Func<XDocument, (string SourceName, string Summary)> SummaryBuilder);
 }
