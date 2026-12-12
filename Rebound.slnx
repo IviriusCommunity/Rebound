@@ -107,6 +107,7 @@
       <Platform Solution="*|ARM64" Project="ARM64" />
       <Platform Solution="*|x64" Project="x64" />
     </Project>
+    <Project Path="tests/Rebound.Security.Tests/Rebound.Security.Tests.csproj" />
   </Folder>
   <Folder Name="/var/">
     <File Path="LICENSE.md" />
