@@ -121,7 +121,7 @@
     <value>Paleta de cores de destaque</value>
   </data>
   <data name="ActivationState.Text" xml:space="preserve">
-    <value>Estado de Ativação</value>
+    <value>Estado de ativação</value>
   </data>
   <data name="ActivationStatusActivated" xml:space="preserve">
     <value>A instalação atual do Windows está ativada com uma chave de produto válida.</value>
@@ -139,8 +139,7 @@
     <value>Não foi possível obter o status de ativação.</value>
   </data>
   <data name="ActivationStatusUnlicensed" xml:space="preserve">
-    <value>O Windows não está ativado. Considere comprar uma chave de produto do Windows para desbloquear todos os recursos.
-</value>
+    <value>O Windows não está ativado. Considere comprar uma chave de produto do Windows para desbloquear todos os recursos.</value>
   </data>
   <data name="AdministratorAccount.Text" xml:space="preserve">
     <value>Conta de administrador</value>
@@ -158,13 +157,13 @@
     <value>Nome do computador</value>
   </data>
   <data name="CopyFirstFour.Text" xml:space="preserve">
-    <value>Copiar os quatro primeiros</value>
+    <value>Copiar os quatro primeiros itens</value>
   </data>
   <data name="CopyLicenseOwners.Text" xml:space="preserve">
-    <value>Copiar proprietários da licença</value>
+    <value>Copiar titulares da licença</value>
   </data>
   <data name="CopyrightLabel.Text" xml:space="preserve">
-    <value>Copyright ©️ Microsoft Corporation. All rights reserved.</value>
+    <value>Copyright ©️ Microsoft Corporation. Todos os direitos reservados.</value>
   </data>
   <data name="CopyWindowsVer.Text" xml:space="preserve">
     <value>Copiar versão do Windows</value>
@@ -197,22 +196,22 @@
     <value>Olá, {0}!</value>
   </data>
   <data name="InformationLabel.Text" xml:space="preserve">
-    <value>Informação</value>
+    <value>Informações</value>
   </data>
   <data name="InformationSegmentedItem.Content" xml:space="preserve">
-    <value>Informação</value>
+    <value>Informações</value>
   </data>
   <data name="InstalledOnLabel.Text" xml:space="preserve">
     <value>Instalado em</value>
   </data>
   <data name="LegacyWinver.Text" xml:space="preserve">
-    <value>Winver legado</value>
+    <value>Winver clássico</value>
   </data>
   <data name="LegalInfo" xml:space="preserve">
     <value>O sistema operacional {0} e sua interface de usuário são protegidos por marcas registradas e outros direitos de propriedade intelectual pendentes ou existentes nos Estados Unidos e em outros países/regiões.</value>
   </data>
   <data name="LicensedUnderLabel.Text" xml:space="preserve">
-    <value>Este produto é licenciado sob a</value>
+    <value>Este produto é licenciado de acordo com os </value>
   </data>
   <data name="LicenseInformation.Text" xml:space="preserve">
     <value>Informações da licença</value>
@@ -233,7 +232,7 @@
     <value>Conta Microsoft</value>
   </data>
   <data name="MicrosoftLicenseTermsLabel.Text" xml:space="preserve">
-    <value>Termos de Licença de Software da Microsoft</value>
+    <value>Termos de Licença para Software Microsoft</value>
   </data>
   <data name="MoreInformation.Content" xml:space="preserve">
     <value>Mais informações</value>
@@ -248,10 +247,10 @@
     <value>Abrir pasta do usuário</value>
   </data>
   <data name="OpenWinActivation.Text" xml:space="preserve">
-    <value>Abra as configurações de ativação do Windows</value>
+    <value>Abrir configurações de ativação do Windows</value>
   </data>
   <data name="PasswordExpiresOn.Text" xml:space="preserve">
-    <value>A senha expira em:</value>
+    <value>A senha expira em: </value>
   </data>
   <data name="PhysicalRam.Text" xml:space="preserve">
     <value>Física</value>
@@ -260,13 +259,13 @@
     <value>RAM</value>
   </data>
   <data name="ReboundInfo.Text" xml:space="preserve">
-    <value>Rebound é um mod do Windows que não modifica arquivos de sistema. A instalação atual do Windows contém aplicativos adicionais para executar o Rebound.</value>
+    <value>O Rebound é um mod do Windows que não modifica arquivos do sistema. A instalação atual do Windows contém aplicativos adicionais para executar o Rebound.</value>
   </data>
   <data name="ReboundInstalledText" xml:space="preserve">
-    <value>Rebound é um meta‑mod do Windows que não modifica arquivos de sistema. A instalação atual do Windows contém aplicativos e serviços adicionais para executar o Rebound.</value>
+    <value>O Rebound é um metamod do Windows que não modifica arquivos do sistema. A instalação atual do Windows contém aplicativos e serviços adicionais para executar o Rebound.</value>
   </data>
   <data name="ReboundNotInstalledText" xml:space="preserve">
-    <value>Rebound é um meta‑mod do Windows que não modifica arquivos de sistema. Rebound não está instalado no seu sistema no momento.</value>
+    <value>O Rebound é um metamod do Windows que não modifica arquivos do sistema. O Rebound não está instalado no seu sistema no momento.</value>
   </data>
   <data name="SaturationGradient.Text" xml:space="preserve">
     <value>Gradiente de saturação</value>
@@ -284,7 +283,7 @@
     <value>Sobre o Windows</value>
   </data>
   <data name="ToLabel.Text" xml:space="preserve">
-    <value>para:</value>
+    <value> para:</value>
   </data>
   <data name="TotalLabel.Text" xml:space="preserve">
     <value>Total</value>
@@ -293,13 +292,13 @@
     <value>Desconhecido</value>
   </data>
   <data name="UnknownLicenseHolders" xml:space="preserve">
-    <value>Titulares de licença desconhecidos</value>
+    <value>Titulares da licença desconhecidos</value>
   </data>
   <data name="UptimeLabel.Text" xml:space="preserve">
     <value>Tempo de atividade</value>
   </data>
   <data name="UsableRam.Text" xml:space="preserve">
-    <value>Usável</value>
+    <value>Utilizável</value>
   </data>
   <data name="UserAccount.Text" xml:space="preserve">
     <value>Conta do usuário</value>
@@ -308,7 +307,7 @@
     <value>Versão</value>
   </data>
   <data name="VersionOSBuild" xml:space="preserve">
-    <value>Versão {0} (Compilação do S.O {1}.{2})</value>
+    <value>Versão {0} (compilação do SO {1}.{2})</value>
   </data>
   <data name="ViewMore.Text" xml:space="preserve">
     <value>Ver mais</value>
@@ -320,12 +319,90 @@
     <value>Rebound Service Host não encontrado.</value>
   </data>
   <data name="ServiceHostNotFoundInfo" xml:space="preserve">
-    <value>Não foi possível encontrar o Rebound Service Host. Este processo é necessário para que o recurso “Winver legado” funcione.</value>
+    <value>Não foi possível encontrar o Rebound Service Host. Este processo é necessário para que o recurso “Winver clássico” funcione.</value>
   </data>
   <data name="CouldntLaunchServiceHost" xml:space="preserve">
     <value>Não foi possível iniciar o Rebound Service Host.</value>
   </data>
   <data name="CouldntLaunchServiceHostInfo" xml:space="preserve">
     <value>Sua instalação do Rebound pode estar corrompida. Abra o Rebound Hub e verifique.</value>
+  </data>
+  <data name="MicrosoftWindowsHeading.Text" xml:space="preserve">
+    <value>Microsoft Windows</value>
+  </data>
+  <data name="ReboundHeading.Text" xml:space="preserve">
+    <value>Rebound</value>
+  </data>
+  <data name="PagefileLabel.Text" xml:space="preserve">
+    <value>Arquivo de paginação</value>
+  </data>
+  <data name="PercentageSymbol.Text" xml:space="preserve">
+    <value>%</value>
+  </data>
+  <data name="AboutTitleBar.Title" xml:space="preserve">
+    <value>Sobre o Windows</value>
+  </data>
+  <data name="Loading" xml:space="preserve">
+    <value>Carregando...</value>
+  </data>
+  <data name="Never" xml:space="preserve">
+    <value>Nunca</value>
+  </data>
+  <data name="InformationUnavailable" xml:space="preserve">
+    <value>Não foi possível obter esta informação.</value>
+  </data>
+  <data name="ActivationSettingsErrorTitle" xml:space="preserve">
+    <value>Não foi possível abrir as configurações de ativação.</value>
+  </data>
+  <data name="ActivationSettingsErrorMessage" xml:space="preserve">
+    <value>Ocorreu um erro e não foi possível abrir a página de configurações de ativação.</value>
+  </data>
+  <data name="SystemInformationErrorTitle" xml:space="preserve">
+    <value>Não foi possível abrir as Informações do Sistema.</value>
+  </data>
+  <data name="SystemInformationErrorMessage" xml:space="preserve">
+    <value>Ocorreu um erro e não foi possível abrir as Informações do Sistema. ({0})</value>
+  </data>
+  <data name="UptimeFormat" xml:space="preserve">
+    <value>{0} d {1} h {2} min</value>
+  </data>
+  <data name="DisplayResolutionFormat" xml:space="preserve">
+    <value>{0}x{1}</value>
+  </data>
+  <data name="DisplayRefreshRateFormat" xml:space="preserve">
+    <value>{0} Hz</value>
+  </data>
+  <data name="DetailedWindowsVersionFormat" xml:space="preserve">
+    <value>{0} ({1}.{2})</value>
+  </data>
+  <data name="AppDisplayName" xml:space="preserve">
+    <value>Rebound About</value>
+  </data>
+  <data name="AppDescription" xml:space="preserve">
+    <value>Aplicativo moderno para consultar a versão do Windows.</value>
+  </data>
+  <data name="CopyWindowsVersionButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Copiar versão do Windows</value>
+  </data>
+  <data name="CopyWindowsVersionButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copiar versão do Windows</value>
+  </data>
+  <data name="CopyReboundVersionButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Copiar versão do Rebound</value>
+  </data>
+  <data name="CopyReboundVersionButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copiar versão do Rebound</value>
+  </data>
+  <data name="CopyLicenseOwnersButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Copiar titulares da licença</value>
+  </data>
+  <data name="CopyLicenseOwnersButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copiar titulares da licença</value>
+  </data>
+  <data name="LegacyLaunchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Abrir winver clássico</value>
+  </data>
+  <data name="LegacyLaunchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Abrir winver clássico</value>
   </data>
 </root>
