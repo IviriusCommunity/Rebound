@@ -3,6 +3,7 @@
 
 using Rebound.Core.Settings;
 using System.Diagnostics;
+using System.Globalization;
 
 #pragma warning disable CA1031 // Do not catch general exception types
 
@@ -31,9 +32,22 @@ public enum LogMessageSeverity
 
 public static class ReboundLogger
 {
-    private static readonly string _processName = Process.GetCurrentProcess().ProcessName;
+    private const long MaxLogFileBytes = 5 * 1024 * 1024;
+
+    private static readonly string _processName = GetCurrentProcessName();
 
     private static readonly Lock _lock = new();
+
+    private static bool _directoryEnsured;
+
+    [ThreadStatic]
+    private static bool _isWriting;
+
+    private static string GetCurrentProcessName()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.ProcessName;
+    }
 
     /// <summary>
     /// Writes a log message to the Rebound log file. 
@@ -55,27 +69,46 @@ public static class ReboundLogger
     /// </remarks>
     public static void WriteToLog(string actionType, string message, LogMessageSeverity messageSeverity = LogMessageSeverity.Message, Exception? ex = null)
     {
+        if (_isWriting)
+            return;
+
+        _isWriting = true;
         try
         {
-            if (!SettingsManager.GetValue("Verbose", "rebound", false) && messageSeverity == LogMessageSeverity.Message)
+            if (messageSeverity == LogMessageSeverity.Message && !SettingsManager.GetValue("Verbose", "rebound", false))
                 return;
 
-            var line = $"[{messageSeverity}] [{_processName}] [{actionType}] [{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}";
+            var timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+            var line = $"[{messageSeverity}] [{_processName}] [{actionType}] [{timestamp}] {message}";
             if (ex != null)
             {
                 line += $" ***** {ex}";
             }
+
             lock (_lock)
             {
                 try
                 {
-                    var dir = Path.GetDirectoryName(Variables.ReboundLogFile);
-                    if (!string.IsNullOrEmpty(dir))
+                    var logFile = Variables.ReboundLogFile;
+                    var dir = Path.GetDirectoryName(logFile);
+                    if (!_directoryEnsured && !string.IsNullOrEmpty(dir))
                     {
                         Directory.CreateDirectory(dir);
-                        File.SetAttributes(dir, FileAttributes.Directory);
+                        _directoryEnsured = true;
                     }
-                    File.AppendAllText(Variables.ReboundLogFile, line + System.Environment.NewLine);
+
+                    RotateIfNeeded(logFile);
+
+                    try
+                    {
+                        File.AppendAllText(logFile, line + System.Environment.NewLine);
+                    }
+                    catch (DirectoryNotFoundException) when (!string.IsNullOrEmpty(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                        _directoryEnsured = true;
+                        File.AppendAllText(logFile, line + System.Environment.NewLine);
+                    }
                 }
                 catch (IOException ioEx)
                 {
@@ -86,6 +119,28 @@ public static class ReboundLogger
         catch (Exception outerEx)
         {
             Debug.WriteLine("ReboundLogger: Logging failed: " + message + " - " + outerEx);
+        }
+        finally
+        {
+            _isWriting = false;
+        }
+    }
+
+    private static void RotateIfNeeded(string logFile)
+    {
+        var info = new FileInfo(logFile);
+        if (info.Exists && info.Length >= MaxLogFileBytes)
+        {
+            try
+            {
+                File.Move(logFile, logFile + ".old", overwrite: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 }

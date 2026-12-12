@@ -5,7 +5,8 @@ namespace Rebound.Core.UI.Localizer;
 
 public static class LocalizedResource
 {
-    private static readonly Windows.ApplicationModel.Resources.ResourceLoader resourceLoader = new();
+    private static readonly Windows.ApplicationModel.Resources.ResourceLoader resourceLoader =
+        Windows.ApplicationModel.Resources.ResourceLoader.GetForViewIndependentUse();
 
     /// <summary>
     /// Retrieves a localized string from resource files.

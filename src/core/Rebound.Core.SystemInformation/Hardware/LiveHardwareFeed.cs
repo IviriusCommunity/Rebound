@@ -2,7 +2,8 @@
 // Licensed under the MIT License.
 
 using Rebound.Core.SystemInformation.Software;
-using TerraFX.Interop.Windows;
+
+#pragma warning disable CA1031 // Do not catch general exception types
 
 namespace Rebound.Core.SystemInformation.Hardware;
 
@@ -38,57 +39,130 @@ public partial class LiveHardwareFeed : IDisposable
     /// </summary>
     public bool IsRunning { get; private set; }
 
+    private readonly Lock _stateLock = new();
     private bool _disposed;
-    private System.Timers.Timer? _timer;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
 
-    private const int POLLING_INTERVAL = 500;
+    private const int POLLING_INTERVAL = 1000;
 
     public void Start()
     {
-        if (IsRunning || _disposed) return;
-        _timer = new System.Timers.Timer(POLLING_INTERVAL) { AutoReset = true };
-        _timer.Elapsed += (_, _) => Tick();
-        _timer.Start();
-        IsRunning = true;
+        PeriodicTimer timer;
+        CancellationToken token;
+
+        lock (_stateLock)
+        {
+            if (IsRunning || _disposed) return;
+
+            _cts = new CancellationTokenSource();
+            _timer = new PeriodicTimer(TimeSpan.FromMilliseconds(POLLING_INTERVAL));
+            IsRunning = true;
+            timer = _timer;
+            token = _cts.Token;
+        }
+
+        _ = Task.Run(() => RunLoopAsync(timer, token));
     }
 
     public void Stop()
     {
-        _timer?.Stop();
-        _timer?.Dispose();
-        _timer = null;
-        IsRunning = false;
+        PeriodicTimer? timer;
+        CancellationTokenSource? cts;
+
+        lock (_stateLock)
+        {
+            if (!IsRunning && _timer is null && _cts is null) return;
+
+            IsRunning = false;
+            timer = _timer;
+            _timer = null;
+            cts = _cts;
+            _cts = null;
+        }
+
+        DisposeResources(timer, cts);
     }
 
-    private unsafe void Tick()
+    private static void DisposeResources(PeriodicTimer? timer, CancellationTokenSource? cts)
     {
-        var hr = TerraFX.Interop.Windows.Windows.CoInitializeEx(null, (uint)COINIT.COINIT_MULTITHREADED);
-        var shouldUninitialize = hr == S.S_OK || hr == S.S_FALSE;
+        try
+        {
+            cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
 
+        timer?.Dispose();
+        cts?.Dispose();
+    }
+
+    private async Task RunLoopAsync(PeriodicTimer timer, CancellationToken ct)
+    {
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                if (ct.IsCancellationRequested)
+                    break;
+
+                Tick(ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private void Tick(CancellationToken ct)
+    {
         try
         {
             CpuUsage = CPU.GetUsage();
-            RamUsagePercent = RAM.GetUsage();
-            RamUsageBytes = RAM.GetUsageBytes();
+            RAM.GetUsageSnapshot(out var ramPercent, out var ramMegabytes);
+            RamUsagePercent = ramPercent;
+            RamUsageBytes = ramMegabytes;
             GpuUsage = GPU.GetUsage();
             Uptime = WindowsInformation.GetUptime();
-            OnUpdate?.Invoke(this, new HardwareFeedUpdateEventArgs(CpuUsage, RamUsageBytes, RamUsagePercent, GpuUsage, Uptime));
+
+            if (!ct.IsCancellationRequested)
+            {
+                OnUpdate?.Invoke(this, new HardwareFeedUpdateEventArgs(CpuUsage, RamUsageBytes, RamUsagePercent, GpuUsage, Uptime));
+            }
         }
-        finally
+        catch
         {
-            if (shouldUninitialize)
-                TerraFX.Interop.Windows.Windows.CoUninitialize();
         }
     }
 
     protected virtual void Dispose(bool disposing)
     {
-        if (_disposed) return;
+        PeriodicTimer? timer = null;
+        CancellationTokenSource? cts = null;
+
+        lock (_stateLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+
+            if (disposing)
+            {
+                IsRunning = false;
+                timer = _timer;
+                _timer = null;
+                cts = _cts;
+                _cts = null;
+            }
+        }
 
         if (disposing)
-            Stop();
-
-        _disposed = true;
+        {
+            DisposeResources(timer, cts);
+        }
     }
 
     public void Dispose()

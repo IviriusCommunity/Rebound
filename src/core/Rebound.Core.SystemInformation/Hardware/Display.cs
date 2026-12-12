@@ -99,15 +99,25 @@ public static class Display
     /// higher DPI settings.</returns>
     public static double GetScale(HWND hwnd)
     {
-        // Get the device context for the window
+        if (hwnd != HWND.NULL)
+        {
+            var windowDpi = TerraFX.Interop.Windows.Windows.GetDpiForWindow(hwnd);
+            if (windowDpi > 0)
+                return windowDpi / 96.0;
+        }
+
         var hdc = TerraFX.Interop.Windows.Windows.GetDC(hwnd);
+        if (hdc == HDC.NULL)
+            return 1.0;
 
-        // Get the DPI
-        var dpiX = TerraFX.Interop.Windows.Windows.GetDeviceCaps(hdc, 88); // LOGPIXELSX
-
-        // Release the device context
-        _ = TerraFX.Interop.Windows.Windows.ReleaseDC(hwnd, hdc);
-
-        return dpiX / 96.0;
+        try
+        {
+            var dpiX = TerraFX.Interop.Windows.Windows.GetDeviceCaps(hdc, 88); // LOGPIXELSX
+            return dpiX > 0 ? dpiX / 96.0 : 1.0;
+        }
+        finally
+        {
+            _ = TerraFX.Interop.Windows.Windows.ReleaseDC(hwnd, hdc);
+        }
     }
 }

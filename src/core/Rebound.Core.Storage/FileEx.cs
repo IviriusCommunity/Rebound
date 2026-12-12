@@ -15,7 +15,10 @@ public static class FileEx
     public static void Copy(string source, string destination, bool overwrite = false)
     {
         var destinationFolderPath = Path.GetDirectoryName(destination);
-        DirectoryEx.Create(destinationFolderPath!);
+        if (!string.IsNullOrEmpty(destinationFolderPath))
+        {
+            DirectoryEx.Create(destinationFolderPath);
+        }
         File.Copy(source, destination, overwrite);
     }
 }

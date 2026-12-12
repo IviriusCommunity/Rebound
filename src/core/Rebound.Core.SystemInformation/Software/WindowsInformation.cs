@@ -131,14 +131,10 @@ public static class WindowsInformation
     /// <returns>true if the computer name is valid; otherwise, false.</returns>
     public static bool IsValidComputerName(string name)
     {
-        // Can't be empty
         if (string.IsNullOrWhiteSpace(name)) return false;
-        // Must be shorter than 15 chaaracters
         if (name.Length > 15) return false;
-        // Cannot start or end with hyphens
         if (name.StartsWith('-') || name.EndsWith('-')) return false;
-        // Only ASCII stuff and only some of it
-        return name.All(c => char.IsLetterOrDigit(c) || c == '-');
+        return name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
     }
 
     /// <summary>
@@ -170,14 +166,17 @@ public static class WindowsInformation
             var installDateObj = key.GetValue(valueName);
             if (installDateObj is int installDateInt)
             {
-                // Convert Unix timestamp to DateTime
-                DateTime installDate = DateTimeOffset.FromUnixTimeSeconds(installDateInt).DateTime;
-                return installDate;
+                return DateTimeOffset.FromUnixTimeSeconds(unchecked((uint)installDateInt)).DateTime;
             }
-            else
+            if (installDateObj is uint installDateUInt)
             {
-                return DateTime.MinValue;
+                return DateTimeOffset.FromUnixTimeSeconds(installDateUInt).DateTime;
             }
+            if (installDateObj is long installDateLong && installDateLong >= 0)
+            {
+                return DateTimeOffset.FromUnixTimeSeconds(installDateLong).DateTime;
+            }
+            return DateTime.MinValue;
         }
         else
         {
@@ -246,29 +245,34 @@ public static class WindowsInformation
         HRESULT hr;
         WindowsActivationType result = WindowsActivationType.Unknown;
 
-        ComPtr<IWbemLocator> pLocator = null;
-        ComPtr<IWbemServices> pServices = null;
-        ComPtr<IEnumWbemClassObject> pEnumerator = null;
+        var initHr = CoInitializeEx(null, (uint)COINIT.COINIT_MULTITHREADED);
+        var shouldUninitialize = initHr == S.S_OK || initHr == S.S_FALSE;
+        const int RPC_E_CHANGED_MODE_HR = unchecked((int)0x80010106);
+
+        if (!shouldUninitialize && initHr != new HRESULT(RPC_E_CHANGED_MODE_HR))
+            return WindowsActivationType.Unknown;
+
+        ComPtr<IWbemLocator> pLocator = default;
+        ComPtr<IWbemServices> pServices = default;
+        ComPtr<IEnumWbemClassObject> pEnumerator = default;
 
         try
         {
             var clsid = CLSID_WbemLocator;
             var iid = IID.IID_IWbemLocator;
 
-            // Create IWbemLocator
             hr = CoCreateInstance(
-                &clsid,          // Correct TerraFX CLSID
+                &clsid,
                 null,
                 (uint)CLSCTX.CLSCTX_INPROC_SERVER,
                 &iid,
-                (void**)&pLocator
+                (void**)pLocator.GetAddressOf()
             );
-            if (FAILED(hr))
-                throw new Win32Exception($"CoCreateInstance failed: 0x{hr.Value:X8}");
+            if (FAILED(hr) || pLocator.Get() is null)
+                return WindowsActivationType.Unknown;
 
-            using StringPtr pNamespace = @"ROOT\CIMV2";
+            using StringPtr pNamespace = new(@"ROOT\CIMV2", NativeStringEncoding.BStr);
 
-            // Connect to WMI namespace ROOT\CIMV2
             hr = pLocator.Get()->ConnectServer(
                 pNamespace.GetChars(),
                 null,
@@ -279,27 +283,25 @@ public static class WindowsInformation
                 null,
                 pServices.GetAddressOf()
             );
-            if (FAILED(hr))
-                throw new Win32Exception($"ConnectServer failed: 0x{hr.Value:X8}");
+            if (FAILED(hr) || pServices.Get() is null)
+                return WindowsActivationType.Unknown;
 
-            // Set security levels on the proxy
             hr = CoSetProxyBlanket(
                 (IUnknown*)pServices.Get(),
-                (uint)RPC_C_AUTHN_WINNT,
-                (uint)RPC_C_AUTHZ_NONE,
+                RPC_C_AUTHN_WINNT,
+                RPC_C_AUTHZ_NONE,
                 null,
-                (uint)RPC_C_AUTHN_LEVEL_CALL,
-                (uint)RPC_C_IMP_LEVEL_IMPERSONATE,
+                RPC_C_AUTHN_LEVEL_CALL,
+                RPC_C_IMP_LEVEL_IMPERSONATE,
                 null,
-                (uint)EOAC_NONE
+                EOAC_NONE
             );
             if (FAILED(hr))
-                throw new Win32Exception($"CoSetProxyBlanket failed: 0x{hr.Value:X8}");
+                return WindowsActivationType.Unknown;
 
-            using StringPtr strQueryLanguage = "WQL";
-            using StringPtr strQuery = "SELECT LicenseStatus FROM SoftwareLicensingProduct WHERE PartialProductKey IS NOT NULL";
+            using StringPtr strQueryLanguage = new("WQL", NativeStringEncoding.BStr);
+            using StringPtr strQuery = new("SELECT LicenseStatus FROM SoftwareLicensingProduct WHERE PartialProductKey IS NOT NULL", NativeStringEncoding.BStr);
 
-            // Query for SoftwareLicensingProduct entries
             hr = pServices.Get()->ExecQuery(
                 strQueryLanguage.GetChars(),
                 strQuery.GetChars(),
@@ -307,44 +309,64 @@ public static class WindowsInformation
                 null,
                 pEnumerator.GetAddressOf()
             );
-            if (FAILED(hr))
-                throw new Win32Exception($"ExecQuery failed: 0x{hr.Value:X8}");
+            if (FAILED(hr) || pEnumerator.Get() is null)
+                return WindowsActivationType.Unknown;
 
-            // Enumerate results
             IWbemClassObject* pObj = null;
             uint returned = 0;
 
-            while (pEnumerator.Get()->Next(unchecked((int)WBEM_INFINITE), 1, &pObj, &returned) == S_OK)
+            using StringPtr strLicenseStatus = "LicenseStatus";
+
+            while (pEnumerator.Get()->Next(unchecked((int)WBEM_INFINITE), 1, &pObj, &returned) == S_OK && pObj is not null)
             {
                 VARIANT vtStatus;
                 VariantInit(&vtStatus);
 
-                using StringPtr strLicenseStatus = "LicenseStatus";
-
-                pObj->Get(strLicenseStatus.GetChars(), 0, &vtStatus, null, null);
-                uint status = vtStatus.uintVal;
-                VariantClear(&vtStatus);
-                pObj->Release();
-
-                result = status switch
+                try
                 {
-                    0 => WindowsActivationType.Unlicensed,
-                    1 => WindowsActivationType.Activated,
-                    2 => WindowsActivationType.GracePeriod,
-                    3 => WindowsActivationType.NonGenuine,
-                    4 => WindowsActivationType.ExtendedGracePeriod,
-                    _ => WindowsActivationType.Unknown
-                };
+                    var getHr = pObj->Get(strLicenseStatus.GetChars(), 0, &vtStatus, null, null);
+                    if (FAILED(getHr) || vtStatus.vt == (ushort)VARENUM.VT_NULL || vtStatus.vt == (ushort)VARENUM.VT_EMPTY)
+                        continue;
 
-                break; // only first valid entry needed
+                    uint? status = vtStatus.vt switch
+                    {
+                        (ushort)VARENUM.VT_UI4 => vtStatus.Anonymous.Anonymous.Anonymous.uintVal,
+                        (ushort)VARENUM.VT_I4 when vtStatus.Anonymous.Anonymous.Anonymous.intVal >= 0
+                            => (uint)vtStatus.Anonymous.Anonymous.Anonymous.intVal,
+                        (ushort)VARENUM.VT_BSTR when vtStatus.Anonymous.Anonymous.Anonymous.bstrVal != null &&
+                            uint.TryParse(new string(vtStatus.Anonymous.Anonymous.Anonymous.bstrVal), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                            => parsed,
+                        _ => null
+                    };
+
+                    if (status.HasValue)
+                    {
+                        result = status.Value switch
+                        {
+                            0 => WindowsActivationType.Unlicensed,
+                            1 => WindowsActivationType.Activated,
+                            2 => WindowsActivationType.GracePeriod,
+                            3 => WindowsActivationType.NonGenuine,
+                            4 => WindowsActivationType.ExtendedGracePeriod,
+                            _ => WindowsActivationType.Unknown
+                        };
+                        break;
+                    }
+                }
+                finally
+                {
+                    VariantClear(&vtStatus);
+                    pObj->Release();
+                    pObj = null;
+                }
             }
         }
         finally
         {
-            if (pEnumerator.Get() is not null) pEnumerator.Get()->Release();
-            if (pServices.Get() is not null) pServices.Get()->Release();
-            if (pLocator.Get() is not null) pLocator.Get()->Release();
-            CoUninitialize();
+            if (pEnumerator.Get() is not null) pEnumerator.Dispose();
+            if (pServices.Get() is not null) pServices.Dispose();
+            if (pLocator.Get() is not null) pLocator.Dispose();
+            if (shouldUninitialize) CoUninitialize();
         }
 
         return result;
@@ -391,10 +413,14 @@ public static class WindowsInformation
         if (key != null)
         {
             var windowsVersionTitle = key.GetValue("ProductName")?.ToString();
-            var isWindows11 = int.Parse(key.GetValue("CurrentBuildNumber")?.ToString()!, null) >= 22000;
+            var isWindows11 = int.TryParse(
+                key.GetValue("CurrentBuildNumber")?.ToString(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var buildNumber) && buildNumber >= 22000;
 
             return isWindows11
-                ? windowsVersionTitle?.Replace("10", "11", StringComparison.InvariantCultureIgnoreCase)!
+                ? windowsVersionTitle?.Replace("10", "11", StringComparison.InvariantCultureIgnoreCase) ?? "Unknown"
                 : windowsVersionTitle ?? "Unknown";
         }
 

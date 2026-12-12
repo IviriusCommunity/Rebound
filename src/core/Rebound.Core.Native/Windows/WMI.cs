@@ -9,15 +9,14 @@ using static TerraFX.Interop.Windows.Windows;
 namespace Rebound.Core.Native.Windows;
 
 /// <summary>
-/// Manages a lazy, auto-recovering WMI connection to a given namespace.
-/// Call <see cref="ExecuteWmiQuery"/> to run WQL and iterate results;
-/// the connection is (re-)established transparently on demand.
+/// Manages WMI queries against a given namespace.
+/// Call <see cref="ExecuteWmiQuery"/> to run WQL and iterate results.
 /// Thread-safe - concurrent callers are serialized internally.
 /// </summary>
 /// <param name="wmiNamespace">
 /// The WMI namespace to connect to, e.g. <c>"ROOT\\CIMV2"</c>.
 /// </param>
-public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
+public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2") : IDisposable
 {
     /// <summary>
     /// A shared, lazily-initialized instance connected to <c>ROOT\CIMV2</c>.
@@ -27,13 +26,14 @@ public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
 
     private readonly string _namespace = wmiNamespace;
     private readonly Lock _lock = new();
-    private ComPtr<IWbemServices> _services;
+    private bool _disposed;
 
     private const uint RPC_C_AUTHN_WINNT = 10;
     private const uint RPC_C_AUTHZ_NONE = 0;
     private const uint RPC_C_AUTHN_LEVEL_CALL = 3;
     private const uint RPC_C_IMP_LEVEL_IMPERSONATE = 3;
     private const uint EOAC_NONE = 0;
+    private const int RPC_E_CHANGED_MODE_HR = unchecked((int)0x80010106);
 
     /// <summary>
     /// Executes a WQL query and calls <paramref name="rowCallback"/> for every
@@ -54,17 +54,27 @@ public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
     {
         lock (_lock)
         {
-            if (!EnsureConnected())
+            if (_disposed)
                 return false;
 
+            var initHr = CoInitializeEx(null, (uint)COINIT.COINIT_MULTITHREADED);
+            var shouldUninit = initHr == S.S_OK || initHr == S.S_FALSE;
+
+            if (!shouldUninit && initHr != new HRESULT(RPC_E_CHANGED_MODE_HR))
+                return false;
+
+            ComPtr<IWbemServices> services = default;
             ComPtr<IEnumWbemClassObject> enumerator = default;
 
             try
             {
-                using StringPtr lang = "WQL";
-                using StringPtr query = wql;
+                if (!ConnectServices(services.GetAddressOf()))
+                    return false;
 
-                var hr = _services.Get()->ExecQuery(
+                using StringPtr lang = new("WQL", NativeStringEncoding.BStr);
+                using StringPtr query = new(wql, NativeStringEncoding.BStr);
+
+                var hr = services.Get()->ExecQuery(
                     lang.GetChars(), query.GetChars(),
                     (int)(WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_FORWARD_ONLY |
                           WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_RETURN_IMMEDIATELY),
@@ -72,22 +82,42 @@ public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
                     enumerator.GetAddressOf());
 
                 if (FAILED(hr))
-                {
-                    // Stale connection — drop it so the next call reconnects.
-                    DropConnection();
                     return false;
-                }
 
-                uint returned = 0;
+                const uint BatchSize = 32;
+                IWbemClassObject** batch = stackalloc IWbemClassObject*[(int)BatchSize];
 
                 while (true)
                 {
-                    using ComPtr<IWbemClassObject> obj = default;
-
-                    if (enumerator.Get()->Next(3000, 1, obj.GetAddressOf(), &returned) != S.S_OK)
+                    uint returned = 0;
+                    var nextHr = enumerator.Get()->Next(3000, BatchSize, batch, &returned);
+                    if (returned == 0)
                         break;
 
-                    rowCallback?.Invoke((nint)obj.Get());
+                    try
+                    {
+                        for (uint i = 0; i < returned; i++)
+                        {
+                            if (batch[i] != null)
+                            {
+                                rowCallback?.Invoke((nint)batch[i]);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        for (uint i = 0; i < returned; i++)
+                        {
+                            if (batch[i] != null)
+                            {
+                                batch[i]->Release();
+                                batch[i] = null;
+                            }
+                        }
+                    }
+
+                    if (nextHr != S.S_OK)
+                        break;
                 }
 
                 return true;
@@ -96,6 +126,10 @@ public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
             {
                 if (enumerator.Get() != null)
                     enumerator.Dispose();
+                if (services.Get() != null)
+                    services.Dispose();
+                if (shouldUninit)
+                    CoUninitialize();
             }
         }
     }
@@ -114,13 +148,17 @@ public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
     /// </returns>
     private static object? ReadVariant(IWbemClassObject* obj, string propertyName)
     {
+        if (obj == null)
+            return null;
+
         VARIANT v;
         VariantInit(&v);
 
         try
         {
             using StringPtr prop = propertyName;
-            obj->Get(prop.GetChars(), 0, &v, null, null);
+            if (FAILED(obj->Get(prop.GetChars(), 0, &v, null, null)))
+                return null;
 
             return v.vt switch
             {
@@ -199,7 +237,7 @@ public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
         {
             bool b => b,
             double d => d != 0,
-            string s => s is "1" or "true" or "True",
+            string s => s.Equals("1", StringComparison.Ordinal) || s.Equals("true", StringComparison.OrdinalIgnoreCase),
             _ => false
         };
 
@@ -219,35 +257,37 @@ public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
         => ReadVariant(obj, propertyName) switch
         {
             double d => (int)d,
-            string s => int.TryParse(s, out var i) ? i : 0,
+            string s => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) ? i : 0,
             _ => 0
         };
 
-    private bool EnsureConnected()
+    private bool ConnectServices(IWbemServices** ppServices)
     {
-        if (_services.Get() != null) return true;
-
         ComPtr<IWbemLocator> locator = default;
-        using var clsid = new ObjectPtr<Guid>(CLSID.CLSID_WbemLocator);
-        using var iid = new ObjectPtr<Guid>(IID.IID_IWbemLocator);
+        var clsid = CLSID.CLSID_WbemLocator;
+        var iid = IID.IID_IWbemLocator;
 
-        if (FAILED(CoCreateInstance(clsid.Get(), null, (uint)CLSCTX.CLSCTX_INPROC_SERVER, iid.Get(), (void**)locator.GetAddressOf())))
+        if (FAILED(CoCreateInstance(&clsid, null, (uint)CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)locator.GetAddressOf())))
             return false;
 
         try
         {
-            using StringPtr ns = new(_namespace);
+            using StringPtr ns = new(_namespace, NativeStringEncoding.BStr);
 
-            if (FAILED(locator.Get()->ConnectServer(ns.GetChars(), null, null, null, 0, null, null, _services.GetAddressOf())))
+            if (FAILED(locator.Get()->ConnectServer(ns.GetChars(), null, null, null, 0, null, null, ppServices)))
                 return false;
 
             if (FAILED(CoSetProxyBlanket(
-                    (IUnknown*)_services.Get(),
+                    (IUnknown*)(*ppServices),
                     RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, null,
                     RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
                     null, EOAC_NONE)))
             {
-                DropConnection();
+                if (*ppServices != null)
+                {
+                    (*ppServices)->Release();
+                    *ppServices = null;
+                }
                 return false;
             }
 
@@ -255,14 +295,17 @@ public sealed unsafe class WmiConnection(string wmiNamespace = "ROOT\\CIMV2")
         }
         finally
         {
-            locator.Dispose();
+            if (locator.Get() != null)
+                locator.Dispose();
         }
     }
 
-    private void DropConnection()
+    public void Dispose()
     {
-        if (_services.Get() != null)
-            _services.Dispose();
+        lock (_lock)
+        {
+            _disposed = true;
+        }
     }
 }
 
@@ -290,19 +333,19 @@ public static class WMI
             hr = CoCreateInstance(&clsid, null, (uint)CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)pLocator.GetAddressOf());
             if (FAILED(hr)) return null;
 
-            fixed (char* pNamespace = "ROOT\\CIMV2")
-                hr = pLocator.Get()->ConnectServer(pNamespace, null, null, null, 0, null, null, pServices.GetAddressOf());
+            using StringPtr pNamespace = new("ROOT\\CIMV2", NativeStringEncoding.BStr);
+            hr = pLocator.Get()->ConnectServer(pNamespace.GetChars(), null, null, null, 0, null, null, pServices.GetAddressOf());
             if (FAILED(hr)) return null;
 
             hr = CoSetProxyBlanket((IUnknown*)pServices.Get(), RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, null,
                                    RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, null, EOAC_NONE);
             if (FAILED(hr)) return null;
 
-            fixed (char* pLanguage = "WQL")
-            fixed (char* pQuery = query)  // NOTE: query must be a local variable for fixed to work, see below
-                hr = pServices.Get()->ExecQuery(pLanguage, pQuery,
-                    (int)(WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_FORWARD_ONLY | WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_RETURN_IMMEDIATELY),
-                    null, pEnumerator.GetAddressOf());
+            using StringPtr pLanguage = new("WQL", NativeStringEncoding.BStr);
+            using StringPtr pQuery = new(query, NativeStringEncoding.BStr);
+            hr = pServices.Get()->ExecQuery(pLanguage.GetChars(), pQuery.GetChars(),
+                (int)(WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_FORWARD_ONLY | WBEM_GENERIC_FLAG_TYPE.WBEM_FLAG_RETURN_IMMEDIATELY),
+                null, pEnumerator.GetAddressOf());
             if (FAILED(hr)) return null;
 
             IWbemClassObject* pObj = null;
@@ -310,15 +353,24 @@ public static class WMI
 
             fixed (char* pProperty = property)
             {
-                if (pEnumerator.Get()->Next((int)WBEM_TIMEOUT_TYPE.WBEM_INFINITE, 1, &pObj, &returned) == S.S_OK)
+                if (pEnumerator.Get()->Next((int)WBEM_TIMEOUT_TYPE.WBEM_INFINITE, 1, &pObj, &returned) == S.S_OK && pObj != null)
                 {
                     VARIANT vt;
                     VariantInit(&vt);
-                    pObj->Get(pProperty, 0, &vt, null, null);
-                    if (vt.vt == (ushort)VARENUM.VT_BSTR && vt.Anonymous.Anonymous.Anonymous.bstrVal != null)
-                        result = new string(vt.Anonymous.Anonymous.Anonymous.bstrVal);
-                    VariantClear(&vt);
-                    pObj->Release();
+                    try
+                    {
+                        if (SUCCEEDED(pObj->Get(pProperty, 0, &vt, null, null)) &&
+                            vt.vt == (ushort)VARENUM.VT_BSTR &&
+                            vt.Anonymous.Anonymous.Anonymous.bstrVal != null)
+                        {
+                            result = new string(vt.Anonymous.Anonymous.Anonymous.bstrVal);
+                        }
+                    }
+                    finally
+                    {
+                        VariantClear(&vt);
+                        pObj->Release();
+                    }
                 }
             }
         }
