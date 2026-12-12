@@ -24,3 +24,4 @@ EnumProcessModulesEx
 GetModuleFileNameExW
 GetModuleHandleW
 GetProcessId
+GetProcessTimes

@@ -3,7 +3,6 @@
 
 #include "pch.h"
 #include <windows.h>
-#include <tlhelp32.h>
 #include <stdio.h>
 #include <shlobj.h>
 #include <fstream>
@@ -11,11 +10,10 @@
 #include <string>
 #include <atomic>
 #include "MinHook.h"
+#include "../../common/InjectionLifetime.h"
 
 typedef int (WINAPI* RunFileDlg_t)(HWND, HICON, LPCWSTR, LPCWSTR, LPCWSTR, UINT);
 
-static const wchar_t* REBOUND_SERVICE_HOST_EXE = L"Rebound.ServiceHost.exe";
-static const wchar_t* REBOUND_SHELL_EXE = L"Rebound.Shell.exe";
 static const wchar_t* REBOUND_SHELL_PIPE = L"\\\\.\\pipe\\REBOUND_SHELL_ACTIONS";
 static const wchar_t* REBOUND_DLL_INJECTION_PIPE = L"\\\\.\\pipe\\REBOUND_DLL_INJECTION";
 
@@ -33,7 +31,6 @@ static FARPROC g_hookTarget = nullptr;
 
 static HANDLE g_shutdownEvent = nullptr;
 static HANDLE g_initThread = nullptr;
-static HANDLE g_monitorThread = nullptr;
 static HANDLE g_pipeThread = nullptr;
 static HANDLE g_shutdownThread = nullptr;
 static HANDLE g_initMutex = nullptr;
@@ -42,8 +39,13 @@ static std::atomic<LifecycleState> g_state{
     LifecycleState::Starting
 };
 
+// Operational state for diagnostics; loading the DLL alone doesn't mean its hooks are ready.
+extern "C" __declspec(dllexport) DWORD WINAPI ReboundGetState()
+{
+    return static_cast<DWORD>(g_state.load(std::memory_order_acquire));
+}
+
 static std::atomic<bool> g_hooksInstalled{ false };
-static bool g_ownsMinHookInitialization = false;
 
 static HANDLE g_callbacksDrainedEvent = nullptr;
 static std::atomic<unsigned long> g_activeCallbacks{ 0 };
@@ -123,6 +125,14 @@ static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& mess
     if (hPipe == INVALID_HANDLE_VALUE)
         return false;
 
+    ULONG serverPid = 0;
+    if (!GetNamedPipeServerProcessId(hPipe, &serverPid))
+    {
+        CloseHandle(hPipe);
+        return false;
+    }
+    AllowSetForegroundWindow(serverPid);
+
     DWORD bytesWritten = 0;
     std::string utf8Message;
 
@@ -147,94 +157,9 @@ static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& mess
     utf8Message.pop_back(); // Remove the null terminator.
     utf8Message += '\n';
 
-    WriteFile(hPipe, utf8Message.data(), static_cast<DWORD>(utf8Message.size()), &bytesWritten, nullptr);
+    const BOOL written = WriteFile(hPipe, utf8Message.data(), static_cast<DWORD>(utf8Message.size()), &bytesWritten, nullptr);
     CloseHandle(hPipe);
-    return true;
-}
-
-/// <summary>
-/// Check if Rebound Shell is running in the background.
-/// </summary>
-static bool IsReboundShellRunning()
-{
-    HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (hSnapshot == INVALID_HANDLE_VALUE) return false;
-
-    PROCESSENTRY32 pe = {};
-    pe.dwSize = sizeof(PROCESSENTRY32);
-    bool found = false;
-
-    if (Process32First(hSnapshot, &pe))
-    {
-        do
-        {
-            if (_wcsicmp(pe.szExeFile, REBOUND_SHELL_EXE) == 0)
-            {
-                found = true;
-                break;
-            }
-        } while (Process32Next(hSnapshot, &pe));
-    }
-
-    CloseHandle(hSnapshot);
-    return found;
-}
-
-/// <summary>
-/// Finds a pricess by name and returns its PID.
-/// </summary>
-/// <param name="processName">
-/// The process name to track down.
-/// </param>
-/// <returns>
-/// A DWORD value containing the PID of the located process.
-/// </returns>
-static DWORD FindProcessByName(const wchar_t* processName) {
-    DWORD processId = 0;
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-
-    if (snapshot != INVALID_HANDLE_VALUE) {
-        PROCESSENTRY32W entry{};
-        entry.dwSize = sizeof(PROCESSENTRY32W);
-
-        if (Process32FirstW(snapshot, &entry)) {
-            do {
-                if (_wcsicmp(processName, entry.szExeFile) == 0) {
-                    processId = entry.th32ProcessID;
-                    break;
-                }
-            } while (Process32NextW(snapshot, &entry));
-        }
-        CloseHandle(snapshot);
-    }
-    return processId;
-}
-
-/// <summary>
-/// Continuously heck if Rebound Service Host is alive.
-/// </summary>
-static DWORD WINAPI MonitorInjectorThread(LPVOID)
-{
-    constexpr int checkIntervalMs = 1000;
-    constexpr int missingThreshold = 3;
-
-    int missingCount = 0;
-
-    while (WaitForSingleObject(g_shutdownEvent, checkIntervalMs)
-        == WAIT_TIMEOUT)
-    {
-        if (FindProcessByName(REBOUND_SERVICE_HOST_EXE) != 0)
-        {
-            missingCount = 0;
-        }
-        else if (++missingCount >= missingThreshold)
-        {
-            RequestShutdown();
-            break;
-        }
-    }
-
-    return 0;
+    return written && bytesWritten == utf8Message.size();
 }
 
 static int WINAPI RunFileDlg_Hook(
@@ -248,10 +173,8 @@ static int WINAPI RunFileDlg_Hook(
         ? g_originalRunFileDlg(hwnd, icon, path, title, prompt, flags)
         : 0;
 
-    if (IsReboundShellRunning())
+    if (SendMessageToApp(REBOUND_SHELL_PIPE, L"RUN_DIALOG"))
     {
-        AllowSetForegroundWindow(FindProcessByName(REBOUND_SHELL_EXE));
-        SendMessageToApp(REBOUND_SHELL_PIPE, L"RUN_DIALOG");
         return 0;
     }
     else
@@ -477,23 +400,22 @@ static void WaitAndCloseThread(HANDLE& thread)
 
 static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 {
-    g_initThread = CreateThread(
-        nullptr, 0, DeferredInitThread, nullptr, 0, nullptr);
-
-    g_monitorThread = CreateThread(
-        nullptr, 0, MonitorInjectorThread, nullptr, 0, nullptr);
-
-    g_pipeThread = CreateThread(
-        nullptr, 0, PipeListenerThread, nullptr, 0, nullptr);
-
-    if (!g_initThread || !g_monitorThread || !g_pipeThread)
+    Rebound::InjectionLifetime lifetime(g_moduleHandle, g_shutdownEvent);
+    if (lifetime.IsActive())
+    {
+        g_initThread = CreateThread(
+            nullptr, 0, DeferredInitThread, nullptr, 0, nullptr);
+        g_pipeThread = CreateThread(
+            nullptr, 0, PipeListenerThread, nullptr, 0, nullptr);
+    }
+    if (!g_initThread || !g_pipeThread)
         RequestShutdown();
 
-    WaitForSingleObject(g_shutdownEvent, INFINITE);
+    lifetime.Wait();
+    RequestShutdown();
 
     // Stop and join every worker before removing the hook.
     WaitAndCloseThread(g_initThread);
-    WaitAndCloseThread(g_monitorThread);
     WaitAndCloseThread(g_pipeThread);
 
     if (g_hooksInstalled.load(std::memory_order_acquire))
@@ -549,6 +471,7 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
         g_shutdownThread = nullptr;
     }
 
+    lifetime.Close();
     FreeLibraryAndExitThread(g_moduleHandle, 0);
 }
 

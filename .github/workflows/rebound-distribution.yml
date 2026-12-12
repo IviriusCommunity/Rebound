@@ -6,6 +6,7 @@ on:
       - 'src/**'
       - 'eng/Rebound.Installer/**'
       - 'build/**'
+      - 'tests/Rebound.Injection.Tests/**'
       - 'var/**'
       - 'global.json'
       - 'Rebound.slnx'

@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/steps/setup_build
+      - name: Check DLL registration and shutdown lifecycle
+        shell: pwsh
+        run: dotnet run --project tests/Rebound.Injection.Tests -c Release -p:Platform=x64 -- . --filesystem-only
       - name: Build hooks, sign packages and publish installers
         shell: pwsh
         run: ./build/Build.ps1
