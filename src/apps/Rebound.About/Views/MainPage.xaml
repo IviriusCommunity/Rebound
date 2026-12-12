@@ -55,116 +55,127 @@
     </Page.Resources>
 
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <!--  Compact layout  -->
-        <Grid Visibility="{x:Bind ViewModel.ShowExpandedView, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <!--  Blur logo  -->
-            <StackPanel
-                Grid.Row="0"
-                Margin="0,52,0,24"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Top"
-                Orientation="Horizontal"
-                Spacing="24"
-                Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
-                <Grid VerticalAlignment="Center">
-                    <Path Data="M 0 4 C 0 2 2 0 4 0 L 33 0 L 33 33 L 0 33 M 35 0 L 64 0 C 66 0 68 2 68 4 L 68 33 L 35 33 M 33 35 L 0 35 L 0 64 C 0 66 2 68 4 68 L 33 68 M 35 35 L 68 35 L 68 64 C 68 66 66 68 64 68 L 35 68">
-                        <Path.Fill>
-                            <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
-                                <LinearGradientBrush.GradientStops>
-                                    <GradientStop Color="{ThemeResource SystemAccentColorLight3}" />
-                                    <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
-                                </LinearGradientBrush.GradientStops>
-                            </LinearGradientBrush>
-                        </Path.Fill>
-                    </Path>
-                </Grid>
-                <TextBlock
-                    Margin="0,-8,0,0"
-                    VerticalAlignment="Center"
-                    FontFamily="Segoe UI Variable"
-                    FontSize="54"
-                    FontWeight="SemiBold"
-                    Text="{x:Bind ViewModel.OSDisplayName, Mode=OneWay}">
-                    <TextBlock.Foreground>
-                        <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
-                            <LinearGradientBrush.GradientStops>
-                                <GradientStop Offset="1" Color="{ThemeResource SystemAccentColorLight3}" />
-                                <GradientStop Color="{ThemeResource SystemAccentColorLight1}" />
-                            </LinearGradientBrush.GradientStops>
-                        </LinearGradientBrush>
-                    </TextBlock.Foreground>
-                </TextBlock>
-            </StackPanel>
-
-            <!--  Custom logo  -->
-            <Grid Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay}">
-                <Image
-                    Height="100"
-                    Margin="0,32,0,12"
-                    Source="{x:Bind CustomLogoPath, Mode=OneWay}"
-                    Stretch="Uniform" />
+        <!--  Shared branding header: layout changes only replace the content below.  -->
+        <Grid>
+            <!--  Fallback background for the expanded layout  -->
+            <Grid Visibility="{x:Bind ViewModel.ShowExpandedView, Mode=OneWay}">
+                <Grid
+                    Background="{ThemeResource SystemControlBackgroundAltMediumLowBrush}"
+                    Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}" />
             </Grid>
 
-            <!--  Blur  -->
-            <Grid Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay}">
-                <Grid.Background>
-                    <media:BackdropBlurBrush Amount="36.0" />
-                </Grid.Background>
-            </Grid>
+            <!--  Keep the glow and logo in the same coordinate space while resizing.  -->
+            <Grid HorizontalAlignment="Center">
+                <Grid Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay}">
+                    <!--  Blur logo  -->
+                    <StackPanel
+                        Grid.Row="0"
+                        Margin="0,52,0,24"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        Orientation="Horizontal"
+                        Spacing="24"
+                        Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
+                        <Grid VerticalAlignment="Center">
+                            <Path Data="M 0 4 C 0 2 2 0 4 0 L 33 0 L 33 33 L 0 33 M 35 0 L 64 0 C 66 0 68 2 68 4 L 68 33 L 35 33 M 33 35 L 0 35 L 0 64 C 0 66 2 68 4 68 L 33 68 M 35 35 L 68 35 L 68 64 C 68 66 66 68 64 68 L 35 68">
+                                <Path.Fill>
+                                    <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
+                                        <LinearGradientBrush.GradientStops>
+                                            <GradientStop Color="{ThemeResource SystemAccentColorLight3}" />
+                                            <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
+                                        </LinearGradientBrush.GradientStops>
+                                    </LinearGradientBrush>
+                                </Path.Fill>
+                            </Path>
+                        </Grid>
+                        <TextBlock
+                            Margin="0,-8,0,0"
+                            VerticalAlignment="Center"
+                            FontFamily="Segoe UI Variable"
+                            FontSize="54"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind ViewModel.OSDisplayName, Mode=OneWay}">
+                            <TextBlock.Foreground>
+                                <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
+                                    <LinearGradientBrush.GradientStops>
+                                        <GradientStop Offset="1" Color="{ThemeResource SystemAccentColorLight3}" />
+                                        <GradientStop Color="{ThemeResource SystemAccentColorLight1}" />
+                                    </LinearGradientBrush.GradientStops>
+                                </LinearGradientBrush>
+                            </TextBlock.Foreground>
+                        </TextBlock>
+                    </StackPanel>
 
-            <!--  Logo  -->
-            <StackPanel
-                Grid.Row="0"
-                Margin="0,52,0,24"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Top"
-                Orientation="Horizontal"
-                Spacing="24"
-                Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
-                <Grid VerticalAlignment="Center">
-                    <Path Data="M 0 4 C 0 2 2 0 4 0 L 33 0 L 33 33 L 0 33 M 35 0 L 64 0 C 66 0 68 2 68 4 L 68 33 L 35 33 M 33 35 L 0 35 L 0 64 C 0 66 2 68 4 68 L 33 68 M 35 35 L 68 35 L 68 64 C 68 66 66 68 64 68 L 35 68">
-                        <Path.Fill>
+                    <!--  Custom logo  -->
+                    <Grid Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay}">
+                        <Image
+                            Height="100"
+                            Margin="0,32,0,12"
+                            Source="{x:Bind CustomLogoPath, Mode=OneWay}"
+                            Stretch="Uniform" />
+                    </Grid>
+                </Grid>
+
+                <!--  Blur  -->
+                <!--  Allow the blur (3 * 36) to extend outside the centered layout slot.  -->
+                <Grid Margin="-108,0" Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay}">
+                    <Grid.Background>
+                        <media:BackdropBlurBrush Amount="36.0" />
+                    </Grid.Background>
+                </Grid>
+
+                <!--  Logo  -->
+                <StackPanel
+                    Grid.Row="0"
+                    Margin="0,52,0,24"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Orientation="Horizontal"
+                    Spacing="24"
+                    Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
+                    <Grid VerticalAlignment="Center">
+                        <Path Data="M 0 4 C 0 2 2 0 4 0 L 33 0 L 33 33 L 0 33 M 35 0 L 64 0 C 66 0 68 2 68 4 L 68 33 L 35 33 M 33 35 L 0 35 L 0 64 C 0 66 2 68 4 68 L 33 68 M 35 35 L 68 35 L 68 64 C 68 66 66 68 64 68 L 35 68">
+                            <Path.Fill>
+                                <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
+                                    <LinearGradientBrush.GradientStops>
+                                        <GradientStop Color="{ThemeResource SystemAccentColorLight3}" />
+                                        <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
+                                    </LinearGradientBrush.GradientStops>
+                                </LinearGradientBrush>
+                            </Path.Fill>
+                        </Path>
+                    </Grid>
+                    <TextBlock
+                        Margin="0,-8,0,0"
+                        VerticalAlignment="Center"
+                        FontFamily="Segoe UI Variable"
+                        FontSize="54"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind ViewModel.OSDisplayName, Mode=OneWay}">
+                        <TextBlock.Foreground>
                             <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
                                 <LinearGradientBrush.GradientStops>
-                                    <GradientStop Color="{ThemeResource SystemAccentColorLight3}" />
-                                    <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
+                                    <GradientStop Offset="1" Color="{ThemeResource SystemAccentColorLight3}" />
+                                    <GradientStop Color="{ThemeResource SystemAccentColorLight1}" />
                                 </LinearGradientBrush.GradientStops>
                             </LinearGradientBrush>
-                        </Path.Fill>
-                    </Path>
-                </Grid>
-                <TextBlock
-                    Margin="0,-8,0,0"
-                    VerticalAlignment="Center"
-                    FontFamily="Segoe UI Variable"
-                    FontSize="54"
-                    FontWeight="SemiBold"
-                    Text="{x:Bind ViewModel.OSDisplayName, Mode=OneWay}">
-                    <TextBlock.Foreground>
-                        <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
-                            <LinearGradientBrush.GradientStops>
-                                <GradientStop Offset="1" Color="{ThemeResource SystemAccentColorLight3}" />
-                                <GradientStop Color="{ThemeResource SystemAccentColorLight1}" />
-                            </LinearGradientBrush.GradientStops>
-                        </LinearGradientBrush>
-                    </TextBlock.Foreground>
-                </TextBlock>
-            </StackPanel>
+                        </TextBlock.Foreground>
+                    </TextBlock>
+                </StackPanel>
 
-            <!--  Custom logo  -->
-            <Grid Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay}">
-                <Image
-                    Height="100"
-                    Margin="0,32,0,12"
-                    Source="{x:Bind CustomLogoPath, Mode=OneWay}"
-                    Stretch="Uniform" />
+                <!--  Custom logo  -->
+                <Grid Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay}">
+                    <Image
+                        Height="100"
+                        Margin="0,32,0,12"
+                        Source="{x:Bind CustomLogoPath, Mode=OneWay}"
+                        Stretch="Uniform" />
+                </Grid>
             </Grid>
 
             <!--  Glow line  -->
@@ -182,8 +193,17 @@
                 </ui:Effects.Shadow>
             </Grid>
 
+        </Grid>
+
+        <!--  Compact layout  -->
+        <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.ShowExpandedView, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
             <!--  Tabs  -->
-            <Grid Grid.Row="1">
+            <Grid Grid.Row="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -644,7 +664,7 @@
 
             <!--  Bottom bar  -->
             <Grid
-                Grid.Row="4"
+                Grid.Row="1"
                 Grid.ColumnSpan="2"
                 Height="80"
                 Padding="24"
@@ -696,9 +716,8 @@
         </Grid>
 
         <!--  Extended layout  -->
-        <Grid Visibility="{x:Bind ViewModel.ShowExpandedView, Mode=OneWay}">
+        <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.ShowExpandedView, Mode=OneWay}">
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -707,158 +726,16 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!--  Blur logo  -->
-            <StackPanel
-                Grid.Row="0"
-                Grid.ColumnSpan="2"
-                MaxWidth="1200"
-                Margin="40,52,0,24"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Top"
-                Orientation="Horizontal"
-                Spacing="24"
-                Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
-                <Grid VerticalAlignment="Center">
-                    <Path Data="M 0 4 C 0 2 2 0 4 0 L 33 0 L 33 33 L 0 33 M 35 0 L 64 0 C 66 0 68 2 68 4 L 68 33 L 35 33 M 33 35 L 0 35 L 0 64 C 0 66 2 68 4 68 L 33 68 M 35 35 L 68 35 L 68 64 C 68 66 66 68 64 68 L 35 68">
-                        <Path.Fill>
-                            <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
-                                <LinearGradientBrush.GradientStops>
-                                    <GradientStop Color="{ThemeResource SystemAccentColorLight3}" />
-                                    <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
-                                </LinearGradientBrush.GradientStops>
-                            </LinearGradientBrush>
-                        </Path.Fill>
-                    </Path>
-                </Grid>
-                <TextBlock
-                    Margin="0,-8,0,0"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    FontFamily="Segoe UI Variable"
-                    FontSize="54"
-                    FontWeight="SemiBold"
-                    Text="{x:Bind ViewModel.OSDisplayName, Mode=OneWay}">
-                    <TextBlock.Foreground>
-                        <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
-                            <LinearGradientBrush.GradientStops>
-                                <GradientStop Offset="1" Color="{ThemeResource SystemAccentColorLight3}" />
-                                <GradientStop Color="{ThemeResource SystemAccentColorLight1}" />
-                            </LinearGradientBrush.GradientStops>
-                        </LinearGradientBrush>
-                    </TextBlock.Foreground>
-                </TextBlock>
-            </StackPanel>
-
-            <!--  Fallback background  -->
-            <Grid
-                Grid.ColumnSpan="2"
-                Background="{ThemeResource SystemControlBackgroundAltMediumLowBrush}"
-                Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}" />
-
-            <!--  Custom logo  -->
-            <Grid
-                Grid.ColumnSpan="2"
-                MaxWidth="1200"
-                HorizontalAlignment="Stretch"
-                Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay}">
-                <Image
-                    Height="100"
-                    Margin="0,32,0,12"
-                    HorizontalAlignment="Left"
-                    Source="{x:Bind CustomLogoPath, Mode=OneWay}"
-                    Stretch="Uniform" />
-            </Grid>
-
-            <!--  Blur  -->
-            <Grid Grid.ColumnSpan="2" Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay}">
-                <Grid.Background>
-                    <media:BackdropBlurBrush Amount="36.0" />
-                </Grid.Background>
-            </Grid>
-
-            <!--  Logo  -->
-            <StackPanel
-                Grid.ColumnSpan="2"
-                MaxWidth="1200"
-                Margin="40,52,0,24"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Top"
-                Orientation="Horizontal"
-                Spacing="24"
-                Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
-                <Grid VerticalAlignment="Center">
-                    <Path Data="M 0 4 C 0 2 2 0 4 0 L 33 0 L 33 33 L 0 33 M 35 0 L 64 0 C 66 0 68 2 68 4 L 68 33 L 35 33 M 33 35 L 0 35 L 0 64 C 0 66 2 68 4 68 L 33 68 M 35 35 L 68 35 L 68 64 C 68 66 66 68 64 68 L 35 68">
-                        <Path.Fill>
-                            <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
-                                <LinearGradientBrush.GradientStops>
-                                    <GradientStop Color="{ThemeResource SystemAccentColorLight3}" />
-                                    <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
-                                </LinearGradientBrush.GradientStops>
-                            </LinearGradientBrush>
-                        </Path.Fill>
-                    </Path>
-                </Grid>
-                <TextBlock
-                    Margin="0,-8,0,0"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Center"
-                    FontFamily="Segoe UI Variable"
-                    FontSize="54"
-                    FontWeight="SemiBold"
-                    Text="{x:Bind ViewModel.OSDisplayName, Mode=OneWay}">
-                    <TextBlock.Foreground>
-                        <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
-                            <LinearGradientBrush.GradientStops>
-                                <GradientStop Offset="1" Color="{ThemeResource SystemAccentColorLight3}" />
-                                <GradientStop Color="{ThemeResource SystemAccentColorLight1}" />
-                            </LinearGradientBrush.GradientStops>
-                        </LinearGradientBrush>
-                    </TextBlock.Foreground>
-                </TextBlock>
-            </StackPanel>
-
-            <!--  Custom logo  -->
-            <Grid
-                Grid.ColumnSpan="2"
-                MaxWidth="1200"
-                HorizontalAlignment="Stretch"
-                Visibility="{x:Bind ViewModel.ShowCustomBranding, Mode=OneWay}">
-                <Image
-                    Height="100"
-                    Margin="0,32,0,12"
-                    HorizontalAlignment="Left"
-                    Source="{x:Bind CustomLogoPath, Mode=OneWay}"
-                    Stretch="Uniform" />
-            </Grid>
-
-            <!--  Glow line  -->
-            <Grid
-                Grid.ColumnSpan="2"
-                Margin="0,142,0,0"
-                Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay}">
-                <Grid.Background>
-                    <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 1">
-                        <LinearGradientBrush.GradientStops>
-                            <GradientStop Color="{ThemeResource SystemAccentColorLight2}" />
-                            <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
-                        </LinearGradientBrush.GradientStops>
-                    </LinearGradientBrush>
-                </Grid.Background>
-                <ui:Effects.Shadow>
-                    <media:AttachedCardShadow Color="{ThemeResource SystemAccentColorLight2}" />
-                </ui:Effects.Shadow>
-            </Grid>
-
             <!--  Effects  -->
             <header:HomePageHeaderImage
-                Grid.Row="1"
+                Grid.Row="0"
                 Height="320"
                 Margin="0,100,600,0"
                 VerticalAlignment="Top"
                 Image="{x:Bind WallpaperPath, Mode=OneWay, TargetNullValue=''}"
                 Opacity="0.3" />
             <header:HomePageHeaderImage
-                Grid.Row="1"
+                Grid.Row="0"
                 Grid.Column="2"
                 Height="320"
                 Margin="600,100,0,0"
@@ -868,7 +745,7 @@
                 ImageHorizontalAlignment="Right"
                 Opacity="0.3" />
             <Grid
-                Grid.Row="1"
+                Grid.Row="0"
                 Grid.ColumnSpan="2"
                 MaxWidth="1200">
                 <Grid.Background>
@@ -876,7 +753,7 @@
                 </Grid.Background>
             </Grid>
             <Grid
-                Grid.Row="1"
+                Grid.Row="0"
                 Grid.ColumnSpan="2"
                 MaxWidth="1264"
                 Margin="-32,0,-32,0">
@@ -900,7 +777,7 @@
 
             <!--  Tabs  -->
             <Grid
-                Grid.Row="1"
+                Grid.Row="0"
                 Grid.ColumnSpan="2"
                 MaxWidth="1200"
                 Margin="-1,0"
@@ -1816,7 +1693,7 @@
 
             <!--  Bottom bar  -->
             <Grid
-                Grid.Row="4"
+                Grid.Row="1"
                 Grid.ColumnSpan="2"
                 Height="80"
                 Padding="24"
@@ -1870,6 +1747,6 @@
         </Grid>
 
         <!--  Title bar  -->
-        <TitleBar x:Uid="AboutTitleBar" VerticalAlignment="Top" />
+        <TitleBar Grid.RowSpan="2" x:Uid="AboutTitleBar" VerticalAlignment="Top" />
     </Grid>
 </Page>
