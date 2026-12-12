@@ -2,13 +2,14 @@
 // Licensed under the MIT License.
 
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Dispatching;
 using Rebound.Core.Settings;
 
 namespace Rebound.Hub.ViewModels;
 
 internal partial class SettingsViewModel : ObservableObject
 {
+    private bool _isInitializing;
+
     [ObservableProperty] public partial bool ShowBlurAndGlow { get; set; }
 
     [ObservableProperty] public partial bool ManageStoreApps { get; set; }
@@ -19,43 +20,41 @@ internal partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel()
     {
-        DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
+        _isInitializing = true;
+        try
         {
             ShowBlurAndGlow = SettingsManager.GetValue("ShowBlurAndGlow", "rebound", true);
             ManageStoreApps = SettingsManager.GetValue("ManageStoreApps", "rebound", false);
             EnableLegacyLaunch = SettingsManager.GetValue("EnableLegacyLaunch", "rebound", true);
             Verbose = SettingsManager.GetValue("Verbose", "rebound", false);
-        });
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
     }
 
     partial void OnShowBlurAndGlowChanged(bool value)
     {
-        UpdateSettings();
+        if (!_isInitializing)
+            SettingsManager.SetValue("ShowBlurAndGlow", "rebound", value);
     }
 
     partial void OnManageStoreAppsChanged(bool value)
     {
-        UpdateSettings();
-    }
-
-    partial void OnVerboseChanged(bool value)
-    {
-        UpdateSettings();
+        if (!_isInitializing)
+            SettingsManager.SetValue("ManageStoreApps", "rebound", value);
     }
 
     partial void OnEnableLegacyLaunchChanged(bool value)
     {
-        UpdateSettings();
+        if (!_isInitializing)
+            SettingsManager.SetValue("EnableLegacyLaunch", "rebound", value);
     }
 
-    private void UpdateSettings()
+    partial void OnVerboseChanged(bool value)
     {
-        DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
-        {
-            SettingsManager.SetValue("ShowBlurAndGlow", "rebound", ShowBlurAndGlow);
-            SettingsManager.SetValue("ManageStoreApps", "rebound", ManageStoreApps);
-            SettingsManager.SetValue("EnableLegacyLaunch", "rebound", EnableLegacyLaunch);
-            SettingsManager.SetValue("Verbose", "rebound", Verbose);
-        });
+        if (!_isInitializing)
+            SettingsManager.SetValue("Verbose", "rebound", value);
     }
 }

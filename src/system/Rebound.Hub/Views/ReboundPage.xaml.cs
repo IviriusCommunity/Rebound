@@ -216,7 +216,7 @@ internal partial class ModToTasksListConverter : IValueConverter
                 {
                     tb.Inlines.Add(new Run()
                     {
-                        Text = $"\n•   {cog.CogDescription}",
+                        Text = $"\n\u2022   {cog.CogDescription}",
                     });
                 }
             }
@@ -250,51 +250,10 @@ internal partial class ReboundPage : Page
     {
         if (sender is Button button && button.DataContext is Mod mod && mod.PreferredInstallationTemplate != InstallationTemplate.Mandatory)
         {
-            if (App.MainWindow?.Content is Frame frame && frame.Content is ShellPage shellPage)
-            {
-                var ancestors = new Stack<Microsoft.UI.Xaml.Controls.NavigationViewItem>();
-                if (FindNavItemByContent(shellPage.NavigationViewControl.MenuItems, mod.Name, out var navItem, ancestors) && navItem != null)
-                {
-                    // Expand all ancestors
-                    foreach (var ancestor in ancestors)
-                    {
-                        ancestor.IsExpanded = true;
-                    }
+            var shellPage = (App.MainWindow as MainWindow)?.RootFrame.Content as ShellPage
+                ?? (App.MainWindow?.Content as Frame)?.Content as ShellPage;
 
-                    shellPage.NavigationViewControl.SelectedItem = navItem;
-                }
-
-                shellPage.NavigateTo(typeof(ModPage), mod);
-            }
+            shellPage?.NavigateToMod(mod);
         }
-    }
-
-    private bool FindNavItemByContent(IEnumerable<object> items, string content, out Microsoft.UI.Xaml.Controls.NavigationViewItem? foundItem, Stack<Microsoft.UI.Xaml.Controls.NavigationViewItem> ancestors)
-    {
-        foreach (var item in items)
-        {
-            if (item is Microsoft.UI.Xaml.Controls.NavigationViewItem navItem)
-            {
-                if (navItem.Content?.ToString() == content)
-                {
-                    foundItem = navItem;
-                    return true;
-                }
-
-                var submenu = navItem.MenuItems;
-                if (submenu != null && submenu.Count > 0)
-                {
-                    ancestors.Push(navItem);
-                    if (FindNavItemByContent(submenu, content, out foundItem, ancestors))
-                    {
-                        return true;
-                    }
-                    ancestors.Pop();
-                }
-            }
-        }
-
-        foundItem = null;
-        return false;
     }
 }

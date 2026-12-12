@@ -12,8 +12,16 @@ internal sealed partial class MainWindow : WindowEx
     public MainWindow()
         => InitializeComponent();
 
-    private async void RootFrame_Loaded(object sender, RoutedEventArgs e)
+    private void RootFrame_Loaded(object sender, RoutedEventArgs e)
     {
-        RootFrame.Navigate(typeof(Views.ShellPage));
+        if (RootFrame.Content is null)
+            RootFrame.Navigate(typeof(Views.ShellPage));
+
+        if (!string.IsNullOrEmpty(App.PendingProtocolRoute) && RootFrame.Content is Views.ShellPage shellPage)
+        {
+            var route = App.PendingProtocolRoute;
+            App.PendingProtocolRoute = null;
+            shellPage.NavigateByRoute(route);
+        }
     }
 }
