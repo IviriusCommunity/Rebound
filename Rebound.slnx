@@ -102,6 +102,12 @@
       <Deploy />
     </Project>
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rebound.Injection.Tests/Rebound.Injection.Tests.csproj">
+      <Platform Solution="*|ARM64" Project="ARM64" />
+      <Platform Solution="*|x64" Project="x64" />
+    </Project>
+  </Folder>
   <Folder Name="/var/">
     <File Path="LICENSE.md" />
     <File Path="var/Version.props" />

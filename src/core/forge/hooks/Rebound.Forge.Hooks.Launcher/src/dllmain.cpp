@@ -16,8 +16,8 @@
 #include <cstring>
 #include <vector>
 #include "MinHook.h"
+#include "../../common/InjectionLifetime.h"
 
-static const wchar_t* REBOUND_SERVICE_HOST_EXE = L"Rebound.ServiceHost.exe";
 static const wchar_t* REBOUND_DLL_INJECTION_PIPE = L"\\\\.\\pipe\\REBOUND_DLL_INJECTION";
 
 enum class LifecycleState
@@ -32,7 +32,6 @@ static HMODULE g_moduleHandle = nullptr;
 
 static HANDLE g_shutdownEvent = nullptr;
 static HANDLE g_initThread = nullptr;
-static HANDLE g_monitorThread = nullptr;
 static HANDLE g_pipeThread = nullptr;
 static HANDLE g_shutdownThread = nullptr;
 static HANDLE g_initMutex = nullptr;
@@ -41,8 +40,13 @@ static std::atomic<LifecycleState> g_state{
     LifecycleState::Starting
 };
 
+// Operational state for diagnostics; loading the DLL alone doesn't mean its hooks are ready.
+extern "C" __declspec(dllexport) DWORD WINAPI ReboundGetState()
+{
+    return static_cast<DWORD>(g_state.load(std::memory_order_acquire));
+}
+
 static std::atomic<bool> g_hooksInstalled{ false };
-static bool g_ownsMinHookInitialization = false;
 
 // Number of hook detours currently executing (including the time spent inside
 // the original function they forwarded to).
@@ -2092,74 +2096,11 @@ static bool SendMessageToApp(const LPCWSTR& pipeServer, const std::wstring& mess
     return true;
 }
 
-enum class ProcessPresence
-{
-    Present,
-    Absent,
-    Unknown
-};
-
 /// <summary>
 /// Finds a process by name. A failed snapshot is reported as Unknown so a
 /// transient error is never mistaken for "the process is gone".
 /// </summary>
-static ProcessPresence FindProcessByName(const wchar_t* processName) {
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
 
-    if (snapshot == INVALID_HANDLE_VALUE)
-        return ProcessPresence::Unknown;
-
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof(PROCESSENTRY32W);
-
-    if (!Process32FirstW(snapshot, &entry)) {
-        CloseHandle(snapshot);
-        return ProcessPresence::Unknown;
-    }
-
-    ProcessPresence presence = ProcessPresence::Absent;
-
-    do {
-        if (_wcsicmp(processName, entry.szExeFile) == 0) {
-            presence = ProcessPresence::Present;
-            break;
-        }
-    } while (Process32NextW(snapshot, &entry));
-
-    CloseHandle(snapshot);
-    return presence;
-}
-
-/// <summary>
-/// Continuously check if Rebound Service Host is alive.
-/// </summary>
-static DWORD WINAPI MonitorInjectorThread(LPVOID)
-{
-    constexpr int checkIntervalMs = 1000;
-    constexpr int missingThreshold = 3;
-
-    int missingCount = 0;
-
-    while (WaitForSingleObject(g_shutdownEvent, checkIntervalMs)
-        == WAIT_TIMEOUT)
-    {
-        const ProcessPresence presence =
-            FindProcessByName(REBOUND_SERVICE_HOST_EXE);
-
-        if (presence == ProcessPresence::Present)
-        {
-            missingCount = 0;
-        }
-        else if (presence == ProcessPresence::Absent &&
-            ++missingCount >= missingThreshold)
-        {
-            RequestShutdown();
-            break;
-        }
-    }
-
-    return 0;
-}
 
 // ---------------------------------------------------------------------------
 // Hook table
@@ -2290,11 +2231,7 @@ static DWORD WINAPI DeferredInitThread(LPVOID)
 
     const MH_STATUS status = MH_Initialize();
 
-    if (status == MH_OK)
-    {
-        g_ownsMinHookInitialization = true;
-    }
-    else if (status != MH_ERROR_ALREADY_INITIALIZED)
+    if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED)
     {
         RequestShutdown();
         return 1;
@@ -2550,24 +2487,23 @@ static void WaitForQuiescence()
 
 static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 {
-    g_initThread = CreateThread(
-        nullptr, 0, DeferredInitThread, nullptr, 0, nullptr);
-
-    g_monitorThread = CreateThread(
-        nullptr, 0, MonitorInjectorThread, nullptr, 0, nullptr);
-
-    g_pipeThread = CreateThread(
-        nullptr, 0, PipeListenerThread, nullptr, 0, nullptr);
-
-    if (!g_initThread || !g_monitorThread || !g_pipeThread)
+    Rebound::InjectionLifetime lifetime(g_moduleHandle, g_shutdownEvent);
+    if (lifetime.IsActive())
+    {
+        g_initThread = CreateThread(
+            nullptr, 0, DeferredInitThread, nullptr, 0, nullptr);
+        g_pipeThread = CreateThread(
+            nullptr, 0, PipeListenerThread, nullptr, 0, nullptr);
+    }
+    if (!g_initThread || !g_pipeThread)
         RequestShutdown();
 
-    WaitForSingleObject(g_shutdownEvent, INFINITE);
+    lifetime.Wait();
+    RequestShutdown();
 
     // From here on every detour only forwards to the original function.
     // Stop and join every worker before touching the hooks.
     WaitAndCloseThread(g_initThread);
-    WaitAndCloseThread(g_monitorThread);
     WaitAndCloseThread(g_pipeThread);
 
     if (g_hooksInstalled.load(std::memory_order_acquire))
@@ -2609,18 +2545,8 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
             hook.created = false;
         }
 
-        // 4. Release MinHook's heap and trampoline memory.
-        if (g_ownsMinHookInitialization)
-        {
-            if (MH_Uninitialize() != MH_OK)
-            {
-                OutputDebugStringW(
-                    L"Launcher hook: failed to uninitialize; retaining DLL.\n");
-                return 1;
-            }
-
-            g_ownsMinHookInitialization = false;
-        }
+        // MinHook is shared with other features in this process. Remove only
+        // our hooks; being the first initializer doesn't confer exclusive ownership.
 
         g_hooksInstalled.store(false, std::memory_order_release);
 
@@ -2659,6 +2585,7 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
 
     // Drops the reference the injector took and ends this thread without
     // ever returning into code that is about to be unmapped.
+    lifetime.Close();
     FreeLibraryAndExitThread(g_moduleHandle, 0);
 }
 
