@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.BadgeNotifications;
 
 using Rebound.Core;
+using Rebound.Core.Settings;
 using Rebound.Forge;
 using Rebound.Forge.Engines;
 using Rebound.Forge.Mods;
@@ -527,30 +528,91 @@ internal partial class ReboundService : ObservableObject
 
             App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
             {
-                var title = e.CogTypeName switch
+                var contentDialog = new ContentDialog()
                 {
-                    "ProcessLaunchCog" => "Process Launcher",
-                    "ProcessKillCog" => "Process Kill",
-                    _ => "Cog Operation"
-                };
-
-                var description = e.CogTypeName switch
-                {
-                    "ProcessLaunchCog" => $"Allow {mod?.Name} to launch a process in the background?",
-                    "ProcessKillCog" => $"Allow {mod?.Name} to kill a currently running process?",
-                    _ => "This mod requires your consent to perform an operation."
-                };
-
-                var dialog = new ContentDialog()
-                {
-                    Title = title,
-                    Content = description,
+                    Title = "Mod Confirmation",
+                    Content = $"The mod {mod?.Name} is requesting confirmation for an operation.",
                     PrimaryButtonText = "Allow",
                     CloseButtonText = "Do not allow",
                     DefaultButton = ContentDialogButton.Primary,
                     XamlRoot = App.MainWindow?.Content.XamlRoot
                 };
-                var result = await dialog.ShowAsync();
+                string title = string.Empty;
+                StackPanel contentPanel = new() { Spacing = 8 };
+                string primaryButtonText = string.Empty;
+                string closeButtonText = string.Empty;
+                ContentDialogButton defaultButton = ContentDialogButton.None;
+
+                switch (e.CogTypeName)
+                {
+                    case "ProcessLaunchCog":
+                        {
+                            title = "Process Launcher";
+                            contentPanel.Children.Add(new TextBlock
+                            {
+                                Text = $"Allow {mod?.Name} to launch a process in the background?",
+                                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                            });
+                            primaryButtonText = "Allow";
+                            closeButtonText = "Do not allow";
+                            defaultButton = ContentDialogButton.Primary;
+                            break;
+                        }
+                    case "ProcessKillCog":
+                        {
+                            title = "Process Kill";
+                            contentPanel.Children.Add(new TextBlock
+                            {
+                                Text = $"Allow {mod?.Name} to kill a currently running process?",
+                                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                            });
+                            primaryButtonText = "Allow";
+                            closeButtonText = "Do not allow";
+                            defaultButton = ContentDialogButton.Primary;
+                            break;
+                        }
+                    case "PackageCog":
+                        {
+                            title = "Store Package Management";
+                            contentPanel.Children.Add(new TextBlock
+                            {
+                                Text = $"Do you also want to remove the Microsoft Store app associated with {mod?.Name} from your system?",
+                                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                            });
+                            var checkBox = new CheckBox
+                            {
+                                Content = "Do not ask again"
+                            };
+                            checkBox.Checked += (s, args) => SettingsManager.SetValue("DoNotAskAgain_PackageCog", "rebound", true);
+                            checkBox.Unchecked += (s, args) => SettingsManager.SetValue("DoNotAskAgain_PackageCog", "rebound", false);
+                            contentPanel.Children.Add(checkBox);
+                            primaryButtonText = "Remove";
+                            closeButtonText = "Keep";
+                            defaultButton = ContentDialogButton.Primary;
+                            break;
+                        }
+                    default:
+                        {
+                            title = "Cog Operation";
+                            contentPanel.Children.Add(new TextBlock
+                            {
+                                Text = "This mod requires your consent to perform an operation.",
+                                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                            });
+                            primaryButtonText = "Allow";
+                            closeButtonText = "Do not allow";
+                            defaultButton = ContentDialogButton.Primary;
+                            break;
+                        }
+                }
+
+                contentDialog.Title = title;
+                contentDialog.Content = contentPanel;
+                contentDialog.PrimaryButtonText = primaryButtonText;
+                contentDialog.CloseButtonText = closeButtonText;
+                contentDialog.DefaultButton = defaultButton;
+
+                var result = await contentDialog.ShowAsync();
                 e.CogArgs.UserResponse.SetResult(result == ContentDialogResult.Primary);
             });
         }

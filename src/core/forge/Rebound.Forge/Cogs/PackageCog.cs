@@ -38,7 +38,7 @@ public enum PackageManagementTriggeredOn
     /// <summary>
     /// Defers to the user's configuration to determine whether Store package management should run.
     /// Local packages are always managed regardless of this setting.
-    /// The relevant setting is <c>ManageStoreApps</c> under the <c>rebound</c> section, which defaults to <see langword="true"/>.
+    /// The relevant setting is <c>ManageStoreApps</c> under the <c>rebound</c> section, which defaults to <see langword="false"/>.
     /// If disabled, Store packages will not be installed or removed by this cog.
     /// </summary>
     FollowConfiguration
@@ -85,7 +85,7 @@ public record PackageTarget(
 /// <summary>
 /// Handles installation, removal, and state tracking of local MSIX/Appx packages and Microsoft Store packages.
 /// </summary>
-public partial class PackageCog : ObservableObject, ICog
+public partial class PackageCog : ObservableObject, IConfirmationPromptCog
 {
     /// <inheritdoc/>
     public required string CogName { get; set; }
@@ -108,6 +108,16 @@ public partial class PackageCog : ObservableObject, ICog
     public required PackageTarget Target { get; set; }
 
     /// <summary>
+    /// Whether the user must confirm before the removal proceeds.
+    /// </summary>
+    public bool RequiresUserConfirmation { get; set; } = true;
+
+    /// <summary>
+    /// Raised when the cog needs user confirmation before removing a Store package.
+    /// </summary>
+    public event EventHandler<ConfirmationPromptEventArgs>? OnConfirmationRequested;
+
+    /// <summary>
     /// Controls when this cog is allowed to perform package operations.
     /// Defaults to <see cref="PackageManagementTriggeredOn.FollowConfiguration"/> so that
     /// package management respects the user's global preferences out of the box.
@@ -123,12 +133,7 @@ public partial class PackageCog : ObservableObject, ICog
             PackageManagementTriggeredOn.Apply => false,
             PackageManagementTriggeredOn.Remove => true,
             PackageManagementTriggeredOn.Both => false,
-            PackageManagementTriggeredOn.FollowConfiguration
-                // If the target is a store app, follow configuration; otherwise, always manage the package regardless of configuration since it's a local package.
-                // The reason: store apps can be installed and uninstalled by users at any moment, local packages are expected to be managed exclusively by this cog,
-                // so it doesn't make sense to give users the option to ignore local package management operations since that would lead to a lot of confusion and inconsistency in package states.
-                => Target.TargetType == PackageTargetType.Store
-                   && !SettingsManager.GetValue("ManageStoreApps", "rebound", true),
+            PackageManagementTriggeredOn.FollowConfiguration => false, // Store apps should always be installed, since they're considered dependencies of the current mod.
             _ => throw new InvalidOperationException($"Unexpected DoPackageManagementOn value: {DoPackageManagementOn}")
         };
 
@@ -151,10 +156,7 @@ public partial class PackageCog : ObservableObject, ICog
             PackageManagementTriggeredOn.Apply => true,
             PackageManagementTriggeredOn.Remove => false,
             PackageManagementTriggeredOn.Both => false,
-            PackageManagementTriggeredOn.FollowConfiguration
-                // Same logic as above
-                => Target.TargetType == PackageTargetType.Store
-                   && !SettingsManager.GetValue("ManageStoreApps", "rebound", true),
+            PackageManagementTriggeredOn.FollowConfiguration => false, // More logic must run to conclude
             _ => throw new InvalidOperationException($"Unexpected DoPackageManagementOn value: {DoPackageManagementOn}")
         };
 
@@ -171,28 +173,23 @@ public partial class PackageCog : ObservableObject, ICog
 
     /// <inheritdoc/>
     public async Task<CogStatus> GetStatusAsync()
+        => await GetStatusAsyncImpl().ConfigureAwait(true);
+
+    /// <inheritdoc/>
+    private async Task<CogStatus> GetStatusAsyncImpl(bool forceRead = false)
     {
         // FollowConfiguration only suppresses install/remove operations, not status checks.
         // We always want to know whether the package is actually present on the system.
         try
         {
-            if (SettingsManager.GetValue("ManageStoreApps", "rebound", true) == false
-                && Target.TargetType == PackageTargetType.Store)
-            {
-                ReboundLogger.WriteToLog(
-                    "PackageCog GetStatus",
-                    $"Store package management is disabled in configuration. Skipping status check for {Target.PackageFamilyName}.");
-                return new(CogState.Ignorable, "Store package management disabled.");
-            }
-
             var pm = new PackageManager();
             var sid = WindowsIdentity.GetCurrent().User?.Value;
 
             if (sid is null)
             {
                 ReboundLogger.WriteToLog(
-                    "PackageCog GetStatus", 
-                    "Could not resolve current user SID for status check.", 
+                    "PackageCog GetStatus",
+                    "Could not resolve current user SID for status check.",
                     LogMessageSeverity.Error);
                 return new(CogState.Unknown, "Missing SID.");
             }
@@ -204,14 +201,24 @@ public partial class PackageCog : ObservableObject, ICog
                 .Any();
 
             ReboundLogger.WriteToLog(
-                "PackageCog GetStatus", 
+                "PackageCog GetStatus",
                 $"Status check for {Target.PackageFamilyName}: {(installed ? "Installed" : "Not installed")}.");
+
+            if (SettingsManager.GetValue("ManageStoreApps", "rebound", false) == false
+                && Target.TargetType == PackageTargetType.Store && !forceRead)
+            {
+                ReboundLogger.WriteToLog(
+                    "PackageCog GetStatus",
+                    $"Store package management is disabled in configuration. Skipping status check for {Target.PackageFamilyName}.");
+                return new(CogState.Ignorable, "Store package management disabled.");
+            }
+
             return new(installed ? CogState.Installed : CogState.NotInstalled);
         }
         catch (Exception ex)
         {
             ReboundLogger.WriteToLog(
-                "PackageCog GetStatus", 
+                "PackageCog GetStatus",
                 $"Status check failed for {Target.PackageFamilyName}.", LogMessageSeverity.Error, ex);
             return new(CogState.Unknown, "An error occurred.");
         }
@@ -363,6 +370,16 @@ public partial class PackageCog : ObservableObject, ICog
     {
         try
         {
+            var status = await GetStatusAsyncImpl(true).ConfigureAwait(true);
+
+            if (status.State == CogState.Installed)
+            {
+                ReboundLogger.WriteToLog(
+                    "PackageCog ApplyStore",
+                    $"Store package {Target.StoreProductId} is installed. Skipping install.");
+                return new(true, null, true, true);
+            }
+
             ReboundLogger.WriteToLog(
                 "PackageCog ApplyStore", 
                 $"Starting Store install for product ID: {Target.StoreProductId}.");
@@ -456,12 +473,51 @@ public partial class PackageCog : ObservableObject, ICog
     {
         try
         {
-            if (SettingsManager.GetValue("ManageStoreApps", "rebound", true) == false)
+            var status = await GetStatusAsyncImpl(true).ConfigureAwait(true);
+
+            if (status.State == CogState.NotInstalled)
             {
                 ReboundLogger.WriteToLog(
                     "PackageCog RemoveStore",
-                    $"Store package management is disabled in configuration. Skipping uninstall for {Target.StoreProductId}.");
+                    $"Store package {Target.StoreProductId} is not installed. Skipping uninstall.");
                 return new(true, null, true, true);
+            }
+
+            if (!SettingsManager.GetValue("ManageStoreApps", "rebound", false))
+            {
+                if (SettingsManager.GetValue("DoNotAskAgain_PackageCog", "rebound", false))
+                {
+                    ReboundLogger.WriteToLog(
+                        "PackageCog RemoveStore",
+                        $"Store package management is disabled. Skipping uninstall for {Target.StoreProductId}.");
+
+                    return new(true, null, true, true);
+                }
+
+                var args = new ConfirmationPromptEventArgs();
+                OnConfirmationRequested?.Invoke(this, args);
+
+                bool confirmed;
+
+                try
+                {
+                    confirmed = await args.UserResponse.Task
+                        .WaitAsync(cancellationToken)
+                        .ConfigureAwait(true);
+                }
+                catch (OperationCanceledException)
+                {
+                    return new(false, "OPERATION_CANCELLED", false, true);
+                }
+
+                bool changeSetting = SettingsManager.GetValue(
+                    "DoNotAskAgain_PackageCog", "rebound", false);
+
+                if (changeSetting)
+                    SettingsManager.SetValue("ManageStoreApps", "rebound", confirmed);
+
+                if (!confirmed)
+                    return new(false, "USER_DECLINED", true, true);
             }
 
             ReboundLogger.WriteToLog(

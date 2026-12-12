@@ -22,7 +22,7 @@ internal partial class SettingsViewModel : ObservableObject
         DispatcherQueue.GetForCurrentThread().TryEnqueue(() =>
         {
             ShowBlurAndGlow = SettingsManager.GetValue("ShowBlurAndGlow", "rebound", true);
-            ManageStoreApps = SettingsManager.GetValue("ManageStoreApps", "rebound", true);
+            ManageStoreApps = SettingsManager.GetValue("ManageStoreApps", "rebound", false);
             EnableLegacyLaunch = SettingsManager.GetValue("EnableLegacyLaunch", "rebound", true);
             Verbose = SettingsManager.GetValue("Verbose", "rebound", false);
         });

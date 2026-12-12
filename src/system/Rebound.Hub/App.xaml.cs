@@ -61,7 +61,7 @@ public partial class App : Application
         // Default window size
         if (WindowManager.PersistenceStorage?.TryGetValue("Rebound.Hub.MainWindow", out _) != true)
         {
-            MainWindow.Width = 1000;
+            MainWindow.Width = 1400;
             MainWindow.Height = 800;
         }
 
