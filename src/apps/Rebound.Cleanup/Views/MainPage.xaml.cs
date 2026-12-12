@@ -40,12 +40,19 @@ internal sealed partial class MainPage : Page
 
         await Task.Yield(); // Ensure the UI is fully loaded before proceeding
 
+        ViewModel._listener.SettingChanged += _listener_SettingChanged;
+        ViewModel.UpdateSettings();
         ViewModel.CleanItems.CollectionChanged += CleanItems_CollectionChanged;
 
         await CleanupReloadItems().ConfigureAwait(false);
 
         RefreshSelectedFilesCountAndSize();
         _init = false;
+    }
+
+    private void _listener_SettingChanged(object? sender, Core.Settings.SettingChangedEventArgs e)
+    {
+        ViewModel.UpdateSettings();
     }
 
     private void CleanItems_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)

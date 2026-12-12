@@ -64,6 +64,10 @@ internal sealed partial class RootPage : Page
             // Let the app know that the window is ready
             App.WindowReady = true;
 
+            // Load settings
+            ViewModel._listener.SettingChanged += (s, e) => ViewModel.UpdateSettings();
+            ViewModel.UpdateSettings();
+
             // Load profile picture and username
             UserPicturePath = UserInformation.GetUserPicturePath();
             ViewModel.Username = $"Hello, {UserInformation.GetDisplayName()}!";

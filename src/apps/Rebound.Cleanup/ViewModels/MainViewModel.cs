@@ -72,6 +72,8 @@ internal partial class MainViewModel : ObservableObject
 
     [ObservableProperty] public partial bool CompactLayout { get; set; }
 
+    [ObservableProperty] public partial bool EnableLegacyLaunch { get; set; } = true;
+
     partial void OnIsEverythingSelectedChanged(bool? oldValue, bool? newValue)
     {
         switch (newValue)
@@ -97,9 +99,17 @@ internal partial class MainViewModel : ObservableObject
         await RefreshCleanupListAsync(DriveItems[SelectedDriveIndex]);
     }
 
+    public readonly SettingsListener _listener;
+
     public MainViewModel()
     {
         SelectedDriveIndex = SettingsManager.GetValue("SelectedDriveIndex", "cleanmgr", 0);
+        _listener = new SettingsListener();
+    }
+
+    public void UpdateSettings()
+    {
+        EnableLegacyLaunch = SettingsManager.GetValue("EnableLegacyLaunch", "rebound", true);
     }
 
     [RelayCommand]

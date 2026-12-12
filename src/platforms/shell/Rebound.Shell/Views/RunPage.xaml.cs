@@ -52,6 +52,9 @@ internal sealed partial class RunWindow : Page
             if (ViewModel.RunHistory.Count > 0)
                 ViewModel.Path = ViewModel.RunHistory[^1];
             InputBox.IsSuggestionListOpen = false;
+
+            ViewModel._listener.SettingChanged += (s, e) => ViewModel.UpdateSettings();
+            ViewModel.UpdateSettings();
         };
     }
 

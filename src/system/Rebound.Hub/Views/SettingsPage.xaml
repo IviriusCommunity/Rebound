@@ -48,6 +48,12 @@
                         </toolkitControls:SettingsCard.HeaderIcon>
                         <ToggleSwitch IsOn="{x:Bind ViewModel.ManageStoreApps, Mode=TwoWay}" />
                     </toolkitControls:SettingsCard>
+                    <toolkitControls:SettingsCard Description="Show the legacy launch button in Rebound apps to allow launching the legacy counterpart of the active app." Header="Legacy launch">
+                        <toolkitControls:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xED56;" />
+                        </toolkitControls:SettingsCard.HeaderIcon>
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.EnableLegacyLaunch, Mode=TwoWay}" />
+                    </toolkitControls:SettingsCard>
                     <toolkitControls:SettingsExpander Description="Log every action inside Rebound rather than only warnings and errors." Header="Verbose logging">
                         <toolkitControls:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE90A;" />

@@ -106,7 +106,8 @@
             Padding="8"
             Command="{x:Bind LaunchLegacyCommand}"
             Style="{StaticResource SubtleButtonStyle}"
-            ToolTipService.ToolTip="Legacy run box">
+            ToolTipService.ToolTip="Legacy run box"
+            Visibility="{x:Bind ViewModel.EnableLegacyLaunch, Mode=OneWay}">
             <FontIcon FontSize="16" Glyph="&#xED56;" />
         </Button>
         <Button

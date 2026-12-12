@@ -24,6 +24,8 @@ internal sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] public partial bool ShowCustomBranding { get; set; } = false;
 
+    [ObservableProperty] public partial bool EnableLegacyLaunch { get; set; } = true;
+
     public MainViewModel()
     {
         UpdateSettings();
@@ -94,6 +96,7 @@ internal sealed partial class MainViewModel : ObservableObject
         ShowHelloUser = SettingsManager.GetValue("ShowHelloUser", "winver", true);
         ShowTabs = SettingsManager.GetValue("ShowTabs", "winver", true);
         ShowActivationInfo = SettingsManager.GetValue("ShowActivationInfo", "winver", true);
+        EnableLegacyLaunch = SettingsManager.GetValue("EnableLegacyLaunch", "rebound", true);
     }
 
     // Init

@@ -3,10 +3,14 @@
 
 using CommunityToolkit.Mvvm.ComponentModel;
 
+using Rebound.Core.Settings;
+
 namespace Rebound.ControlPanel.ViewModels;
 
 internal partial class RootViewModel : ObservableObject
 {
+    public SettingsListener _listener;
+
     [ObservableProperty] public partial bool CanGoBack { get; set; }
 
     [ObservableProperty] public partial bool CanGoForward { get; set; }
@@ -20,4 +24,16 @@ internal partial class RootViewModel : ObservableObject
     [ObservableProperty] public partial string PageAddress { get; set; }
 
     [ObservableProperty] public partial bool IsMicrosoftAccount { get; set; }
+
+    [ObservableProperty] public partial bool EnableLegacyLaunch { get; set; } = true;
+
+    public RootViewModel()
+    {
+        _listener = new SettingsListener();
+    }
+
+    public void UpdateSettings()
+    {
+        EnableLegacyLaunch = SettingsManager.GetValue("EnableLegacyLaunch", "rebound", true);
+    }
 }
