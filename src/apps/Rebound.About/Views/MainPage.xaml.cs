@@ -179,21 +179,21 @@ internal sealed partial class MainPage : Page
         // Marshal all results back to UI thread in one shot
         ViewModel.WindowsActivationInfo = results.activationInfo;
         ViewModel.Locale = results.locale;
-        ViewModel.LocalIP = results.localIP;
-        ViewModel.CpuArchitecture = results.cpuArch;
+        ViewModel.LocalIP = MainViewModel.LocalizeSystemValue(results.localIP);
+        ViewModel.CpuArchitecture = MainViewModel.LocalizeSystemValue(results.cpuArch);
         ViewModel.PagefileSize = results.pagefileSize;
-        ViewModel.DisplayResolution = $"{results.res.cx}x{results.res.cy}";
-        ViewModel.DisplayRefreshRate = $"{results.refreshRate} Hz";
+        ViewModel.DisplayResolution = LocalizedResource.GetLocalizedStringFromTemplate("DisplayResolutionFormat", results.res.cx, results.res.cy);
+        ViewModel.DisplayRefreshRate = LocalizedResource.GetLocalizedStringFromTemplate("DisplayRefreshRateFormat", results.refreshRate);
         ViewModel.WindowsOccupiedSpace = results.winSpace;
         ViewModel.WindowsOccupiedSpaceString = ((int)results.winSpace).ToString((IFormatProvider?)null);
         ViewModel.TotalOccupiedSpace = results.totalSpace;
         ViewModel.TotalOccupiedSpaceString = ((int)results.totalSpace).ToString((IFormatProvider?)null);
-        ViewModel.DeviceManufacturer = results.manufacturer;
-        ViewModel.DeviceModel = results.model;
-        ViewModel.MotherboardModel = results.motherboard;
+        ViewModel.DeviceManufacturer = MainViewModel.LocalizeSystemValue(results.manufacturer);
+        ViewModel.DeviceModel = MainViewModel.LocalizeSystemValue(results.model);
+        ViewModel.MotherboardModel = MainViewModel.LocalizeSystemValue(results.motherboard);
         ViewModel.IsMicrosoftAccount = results.isMsAccount;
-        ViewModel.LicenseOwners = results.licenseOwners;
-        ViewModel.PasswordExpiryDate = results.passwordExpiry;
+        ViewModel.LicenseOwners = MainViewModel.LocalizeSystemValue(results.licenseOwners);
+        ViewModel.PasswordExpiryDate = MainViewModel.LocalizeSystemValue(results.passwordExpiry);
         WindowsActivationSeverity = results.severity;
         ViewModel.Scale = results.scale;
     }
@@ -205,7 +205,7 @@ internal sealed partial class MainPage : Page
             ViewModel.CpuUsage = e.CpuUsage;
             ViewModel.RamUsage = e.RamUsagePercent;
             ViewModel.GpuUsage = e.GpuUsage;
-            ViewModel.Uptime = $"{(int)e.Uptime.TotalDays}d {e.Uptime.Hours}h {e.Uptime.Minutes}m";
+            ViewModel.Uptime = LocalizedResource.GetLocalizedStringFromTemplate("UptimeFormat", (int)e.Uptime.TotalDays, e.Uptime.Hours, e.Uptime.Minutes);
         });
     }
 
@@ -215,7 +215,7 @@ internal sealed partial class MainPage : Page
         => CopyToClipboard(ViewModel.DetailedWindowsVersion);
 
     [RelayCommand] private void CopyFirstFour()
-        => CopyToClipboard($"{WindowsInformation.GetDetailedWindowsVersion()}\n{ViewModel.OSName}\n{ViewModel.InstalledOnDate}\n{ViewModel.ComputerName}");
+        => CopyToClipboard($"{ViewModel.DetailedWindowsVersion}\n{ViewModel.OSName}\n{ViewModel.InstalledOnDate}\n{ViewModel.ComputerName}");
 
     [RelayCommand] private void CopyLicenseOwners()
         => CopyToClipboard(ViewModel.LicenseOwners);
@@ -240,8 +240,8 @@ internal sealed partial class MainPage : Page
         if (!await Launcher.LaunchUriAsync(uri))
         {
             await App.MainWindow!.ShowMessageDialogAsync(
-                "Couldn't open Activation settings.",
-                "Something went wrong and we couldn't open the Activation settings page."
+                LocalizedResource.GetLocalizedString("ActivationSettingsErrorTitle"),
+                LocalizedResource.GetLocalizedString("ActivationSettingsErrorMessage")
                 ).ConfigureAwait(false);
         }
     }
@@ -256,8 +256,8 @@ internal sealed partial class MainPage : Page
         catch (Exception ex)
         {
             await App.MainWindow!.ShowMessageDialogAsync(
-                "Couldn't launch System Information.",
-                $"Something went wrong and we couldn't launch System Information. ({ex.Message})"
+                LocalizedResource.GetLocalizedString("SystemInformationErrorTitle"),
+                LocalizedResource.GetLocalizedStringFromTemplate("SystemInformationErrorMessage", ex.Message)
                 ).ConfigureAwait(false);
         }
     }

@@ -73,6 +73,8 @@
 
 		<AppxBundle>Always</AppxBundle>
 		<AppxBundlePlatforms>x64|arm64</AppxBundlePlatforms>
+		<!-- Keep translations in the application package when sideloading the bundle. -->
+		<AppxBundleAutoResourcePackageQualifiers>Scale|DXFeatureLevel</AppxBundleAutoResourcePackageQualifiers>
 
 		<GenerateTestArtifacts>true</GenerateTestArtifacts>
 		<GenerateAppInstallerFile>false</GenerateAppInstallerFile>
