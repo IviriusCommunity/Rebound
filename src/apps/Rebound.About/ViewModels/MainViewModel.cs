@@ -14,13 +14,15 @@ namespace Rebound.About.ViewModels;
 internal sealed partial class MainViewModel : ObservableObject
 #pragma warning restore CA1001 // Types that own disposable fields should be disposable
 {
+    private static readonly string LoadingText = LocalizedResource.GetLocalizedString("Loading");
+
     public readonly SettingsListener _listener;
 
     public readonly LiveHardwareFeed _liveHardwareFeed;
 
     [ObservableProperty] public partial bool IsReboundInstalled { get; set; }
 
-    [ObservableProperty] public partial string ReboundText { get; set; } = "Loading...";
+    [ObservableProperty] public partial string ReboundText { get; set; } = LoadingText;
 
     [ObservableProperty] public partial bool ShowCustomBranding { get; set; } = false;
 
@@ -33,10 +35,10 @@ internal sealed partial class MainViewModel : ObservableObject
 
     // Hardware information
     [ObservableProperty] public partial int CpuUsage { get; set; } = 0;
-    [ObservableProperty] public partial string CpuName { get; set; } = "Loading...";
-    [ObservableProperty] public partial string CpuArchitecture { get; set; } = "Loading...";
+    [ObservableProperty] public partial string CpuName { get; set; } = LoadingText;
+    [ObservableProperty] public partial string CpuArchitecture { get; set; } = LoadingText;
 
-    [ObservableProperty] public partial string GpuName { get; set; } = "Loading...";
+    [ObservableProperty] public partial string GpuName { get; set; } = LoadingText;
     [ObservableProperty] public partial int GpuUsage { get; set; } = 0;
 
     [ObservableProperty] public partial long InstalledRam { get; set; } = 0;
@@ -45,37 +47,37 @@ internal sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] public partial long PagefileSize { get; set; } = 0;
 
-    [ObservableProperty] public partial string DisplayResolution { get; set; } = "Loading...";
-    [ObservableProperty] public partial string DisplayRefreshRate { get; set; } = "Loading...";
+    [ObservableProperty] public partial string DisplayResolution { get; set; } = LoadingText;
+    [ObservableProperty] public partial string DisplayRefreshRate { get; set; } = LoadingText;
 
     [ObservableProperty] public partial double WindowsOccupiedSpace { get; set; } = 0;
     [ObservableProperty] public partial double TotalOccupiedSpace { get; set; } = 0;
-    [ObservableProperty] public partial string WindowsOccupiedSpaceString { get; set; } = "Loading...";
-    [ObservableProperty] public partial string TotalOccupiedSpaceString { get; set; } = "Loading...";
+    [ObservableProperty] public partial string WindowsOccupiedSpaceString { get; set; } = LoadingText;
+    [ObservableProperty] public partial string TotalOccupiedSpaceString { get; set; } = LoadingText;
 
-    [ObservableProperty] public partial string DeviceManufacturer { get; set; } = "Loading...";
-    [ObservableProperty] public partial string DeviceModel { get; set; } = "Loading...";
-    [ObservableProperty] public partial string MotherboardModel { get; set; } = "Loading...";
-    [ObservableProperty] public partial string Uptime { get; set; } = "Loading...";
+    [ObservableProperty] public partial string DeviceManufacturer { get; set; } = LoadingText;
+    [ObservableProperty] public partial string DeviceModel { get; set; } = LoadingText;
+    [ObservableProperty] public partial string MotherboardModel { get; set; } = LoadingText;
+    [ObservableProperty] public partial string Uptime { get; set; } = LoadingText;
 
     // Software information
-    [ObservableProperty] public partial string WindowsActivationInfo { get; set; } = "Loading...";
-    [ObservableProperty] public partial string OSDisplayName { get; set; } = "Loading...";
-    [ObservableProperty] public partial string DetailedWindowsVersion { get; set; } = "Loading...";
-    [ObservableProperty] public partial string OSName { get; set; } = "Loading...";
-    [ObservableProperty] public partial string InstalledOnDate { get; set; } = "Loading...";
-    [ObservableProperty] public partial string ComputerName { get; set; } = "Loading...";
-    [ObservableProperty] public partial string Locale { get; set; } = "Loading...";
-    [ObservableProperty] public partial string LocalIP { get; set; } = "Loading...";
-    [ObservableProperty] public partial string Scale { get; set; } = "Loading...";
+    [ObservableProperty] public partial string WindowsActivationInfo { get; set; } = LoadingText;
+    [ObservableProperty] public partial string OSDisplayName { get; set; } = LoadingText;
+    [ObservableProperty] public partial string DetailedWindowsVersion { get; set; } = LoadingText;
+    [ObservableProperty] public partial string OSName { get; set; } = LoadingText;
+    [ObservableProperty] public partial string InstalledOnDate { get; set; } = LoadingText;
+    [ObservableProperty] public partial string ComputerName { get; set; } = LoadingText;
+    [ObservableProperty] public partial string Locale { get; set; } = LoadingText;
+    [ObservableProperty] public partial string LocalIP { get; set; } = LoadingText;
+    [ObservableProperty] public partial string Scale { get; set; } = LoadingText;
 
     // User information
-    [ObservableProperty] public partial string GreetingsMessage { get; set; } = "Loading...";
+    [ObservableProperty] public partial string GreetingsMessage { get; set; } = LoadingText;
     [ObservableProperty] public partial bool IsAdmin { get; set; } = false;
     [ObservableProperty] public partial bool IsMicrosoftAccount { get; set; } = false;
-    [ObservableProperty] public partial string LegalInfo { get; set; } = "Loading...";
-    [ObservableProperty] public partial string LicenseOwners { get; set; } = "Loading...";
-    [ObservableProperty] public partial string PasswordExpiryDate { get; set; } = "Loading...";
+    [ObservableProperty] public partial string LegalInfo { get; set; } = LoadingText;
+    [ObservableProperty] public partial string LicenseOwners { get; set; } = LoadingText;
+    [ObservableProperty] public partial string PasswordExpiryDate { get; set; } = LoadingText;
 
     // App settings
     [ObservableProperty] public partial bool IsSidebarOn { get; set; }
@@ -100,9 +102,12 @@ internal sealed partial class MainViewModel : ObservableObject
 
     public void InitializePrimarySoftware()
     {
-        OSDisplayName = WindowsInformation.GetOSDisplayName();
-        DetailedWindowsVersion = WindowsInformation.GetDetailedWindowsVersion();
-        OSName = WindowsInformation.GetOSName();
+        OSDisplayName = LocalizeSystemValue(WindowsInformation.GetOSDisplayName());
+        DetailedWindowsVersion = LocalizedResource.GetLocalizedStringFromTemplate("DetailedWindowsVersionFormat",
+            LocalizeSystemValue(WindowsInformation.GetDisplayVersion()),
+            LocalizeSystemValue(WindowsInformation.GetCurrentBuildNumber()),
+            LocalizeSystemValue(WindowsInformation.GetUBR()));
+        OSName = LocalizeSystemValue(WindowsInformation.GetOSName());
         ComputerName = WindowsInformation.GetComputerName();
         ReboundText = IsReboundInstalled
             ? LocalizedResource.GetLocalizedString("ReboundInstalledText")
@@ -114,14 +119,24 @@ internal sealed partial class MainViewModel : ObservableObject
     {
         InstalledRam = RAM.GetInstalledRam();
         UsableRam = RAM.GetUsableRam();
-        CpuName = CPU.GetName();
-        GpuName = GPU.GetName();
+        CpuName = LocalizeSystemValue(CPU.GetName());
+        GpuName = LocalizeSystemValue(GPU.GetName());
     }
 
     public void InitializePrimaryUser()
     {
         GreetingsMessage = LocalizedResource.GetLocalizedStringFromTemplate("HelloUser", UserInformation.GetDisplayName());
         IsAdmin = UserInformation.IsAdmin();
-        LegalInfo = LocalizedResource.GetLocalizedStringFromTemplate("LegalInfo", WindowsInformation.GetOSName());
+        LegalInfo = LocalizedResource.GetLocalizedStringFromTemplate("LegalInfo", OSName);
     }
+
+    // The system-information APIs return these sentinel values in English.
+    internal static string LocalizeSystemValue(string value) => value switch
+    {
+        "Unknown" => LocalizedResource.GetLocalizedString("Unknown"),
+        "UnknownLicenseHolders" => LocalizedResource.GetLocalizedString("UnknownLicenseHolders"),
+        "Never" => LocalizedResource.GetLocalizedString("Never"),
+        "Something went wrong." => LocalizedResource.GetLocalizedString("InformationUnavailable"),
+        _ => value
+    };
 }

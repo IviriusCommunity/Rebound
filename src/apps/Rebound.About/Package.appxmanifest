@@ -13,7 +13,7 @@
 	<Identity Name="Rebound.About" Publisher="CN=Ivirius Community" Version="0.0.11.0" />
 	<mp:PhoneIdentity PhoneProductId="039b9731-7b33-49de-bb09-5b81d5978d1c" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
 	<Properties>
-		<DisplayName>Rebound About</DisplayName>
+		<DisplayName>ms-resource:AppDisplayName</DisplayName>
 		<PublisherDisplayName>Ivirius Community</PublisherDisplayName>
 		<Logo>Assets\Package\StoreLogo.png</Logo>
 		<virtualization:FileSystemWriteVirtualization>
@@ -31,7 +31,7 @@
 	</Resources>
 	<Applications>
 		<Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="windows.fullTrustApplication">
-			<uap:VisualElements DisplayName="Rebound About" Description="Modern Windows version reporting application." BackgroundColor="transparent" Square150x150Logo="Assets\Package\Square150x150Logo.png" Square44x44Logo="Assets\Package\Square44x44Logo.png">
+			<uap:VisualElements DisplayName="ms-resource:AppDisplayName" Description="ms-resource:AppDescription" BackgroundColor="transparent" Square150x150Logo="Assets\Package\Square150x150Logo.png" Square44x44Logo="Assets\Package\Square44x44Logo.png">
 				<uap:DefaultTile Wide310x150Logo="Assets\Package\Wide310x150Logo.png" Square71x71Logo="Assets\Package\SmallTile.png" Square310x310Logo="Assets\Package\LargeTile.png" />
 				<uap:SplashScreen Image="Assets\Package\SplashScreen.png" />
 			</uap:VisualElements>

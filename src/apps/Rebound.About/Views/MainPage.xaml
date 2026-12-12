@@ -268,7 +268,7 @@
                                         <TextBlock
                                             Margin="0,-3,0,8"
                                             FontWeight="SemiBold"
-                                            Text="Microsoft Windows"
+                                            x:Uid="MicrosoftWindowsHeading"
                                             TextWrapping="WrapWholeWords" />
                                         <Grid ColumnSpacing="16" RowSpacing="4">
 
@@ -328,6 +328,7 @@
                                         </Grid>
                                     </StackPanel>
                                     <SplitButton
+                                        x:Uid="CopyWindowsVersionButton"
                                         Grid.Column="2"
                                         Margin="-8"
                                         Padding="8"
@@ -503,7 +504,7 @@
                                         <TextBlock
                                             Margin="0,-3,0,8"
                                             FontWeight="SemiBold"
-                                            Text="Rebound"
+                                            x:Uid="ReboundHeading"
                                             TextWrapping="WrapWholeWords" />
                                         <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind core:Variables.ReboundVersion}" />
                                         <TextBlock Text="{x:Bind ViewModel.ReboundText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
@@ -516,6 +517,7 @@
                                             NavigateUri="https://ivirius.com/rebound/" />
                                     </StackPanel>
                                     <Button
+                                        x:Uid="CopyReboundVersionButton"
                                         Grid.Column="2"
                                         Margin="-8"
                                         Padding="8"
@@ -576,6 +578,7 @@
                                         <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.LicenseOwners, Mode=OneWay}" />
                                     </StackPanel>
                                     <Button
+                                        x:Uid="CopyLicenseOwnersButton"
                                         Grid.Column="2"
                                         Margin="-8"
                                         Padding="8"
@@ -674,6 +677,7 @@
                     Orientation="Horizontal"
                     Spacing="8">
                     <Button
+                        x:Uid="LegacyLaunchButton"
                         Width="36"
                         Height="36"
                         Margin="0,-8"
@@ -807,7 +811,7 @@
                                 <TextBlock
                                     Margin="0,-3,0,8"
                                     FontWeight="SemiBold"
-                                    Text="Microsoft Windows"
+                                    x:Uid="MicrosoftWindowsHeading"
                                     TextWrapping="WrapWholeWords" />
                                 <ScrollViewer
                                     Margin="0,36,-8,16"
@@ -856,7 +860,7 @@
                                             TextWrapping="WrapWholeWords" />
                                         <TextBlock
                                             Grid.Row="5"
-                                            Text="Pagefile"
+                                            x:Uid="PagefileLabel"
                                             TextWrapping="WrapWholeWords" />
                                         <TextBlock
                                             x:Uid="DeviceManufacturerLabel"
@@ -1004,6 +1008,7 @@
                                 </ScrollViewer>
                             </Grid>
                             <SplitButton
+                                x:Uid="CopyWindowsVersionButton"
                                 Grid.Column="2"
                                 Margin="-8"
                                 Padding="8"
@@ -1081,7 +1086,7 @@
                                 Grid.Column="1"
                                 Margin="16,0,48,0"
                                 FontSize="12">
-                                <Run Text="{x:Bind ViewModel.CpuUsage, Mode=OneWay}" /><Run Text="%" /></TextBlock>
+                                <Run Text="{x:Bind ViewModel.CpuUsage, Mode=OneWay}" /><Run x:Uid="PercentageSymbol" /></TextBlock>
                         </Grid>
                         <Grid
                             Grid.Column="1"
@@ -1137,7 +1142,7 @@
                                 Grid.Column="1"
                                 Margin="16,0,48,0"
                                 FontSize="12">
-                                <Run Text="{x:Bind ViewModel.GpuUsage, Mode=OneWay}" /><Run Text="%" /></TextBlock>
+                                <Run Text="{x:Bind ViewModel.GpuUsage, Mode=OneWay}" /><Run x:Uid="PercentageSymbol" /></TextBlock>
                         </Grid>
                         <Grid
                             Grid.Row="1"
@@ -1210,7 +1215,7 @@
                                     Grid.Column="1"
                                     Margin="16,0,48,0"
                                     FontSize="12">
-                                    <Run Text="{x:Bind ViewModel.RamUsage, Mode=OneWay}" /><Run Text="%" /></TextBlock>
+                                    <Run Text="{x:Bind ViewModel.RamUsage, Mode=OneWay}" /><Run x:Uid="PercentageSymbol" /></TextBlock>
                             </Grid>
                         </Grid>
                         <Grid
@@ -1266,7 +1271,7 @@
                                         FontSize="12"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}">
-                                        <Run Text="{x:Bind ViewModel.WindowsOccupiedSpaceString, Mode=OneWay}" /><Run Text="%" /></TextBlock>
+                                        <Run Text="{x:Bind ViewModel.WindowsOccupiedSpaceString, Mode=OneWay}" /><Run x:Uid="PercentageSymbol" /></TextBlock>
                                 </Grid>
                             </StackPanel>
                             <StackPanel
@@ -1292,7 +1297,7 @@
                                         FontSize="12"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}">
-                                        <Run Text="{x:Bind ViewModel.TotalOccupiedSpaceString, Mode=OneWay}" /><Run Text="%" /></TextBlock>
+                                        <Run Text="{x:Bind ViewModel.TotalOccupiedSpaceString, Mode=OneWay}" /><Run x:Uid="PercentageSymbol" /></TextBlock>
                                 </Grid>
                             </StackPanel>
                         </Grid>
@@ -1319,7 +1324,7 @@
                                 <TextBlock
                                     Margin="0,-3,0,8"
                                     FontWeight="SemiBold"
-                                    Text="Rebound"
+                                    x:Uid="ReboundHeading"
                                     TextWrapping="WrapWholeWords" />
                                 <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind core:Variables.ReboundVersion}" />
                                 <TextBlock Text="{x:Bind ViewModel.ReboundText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
@@ -1332,6 +1337,7 @@
                                     NavigateUri="https://ivirius.com/rebound/" />
                             </StackPanel>
                             <Button
+                                x:Uid="CopyReboundVersionButton"
                                 Grid.Column="2"
                                 Margin="-8"
                                 Padding="8"
@@ -1387,6 +1393,7 @@
                                 <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.LicenseOwners, Mode=OneWay}" />
                             </StackPanel>
                             <Button
+                                x:Uid="CopyLicenseOwnersButton"
                                 Grid.Column="2"
                                 Margin="-8"
                                 Padding="8"
@@ -1712,6 +1719,7 @@
                     Orientation="Horizontal"
                     Spacing="8">
                     <Button
+                        x:Uid="LegacyLaunchButton"
                         Height="36"
                         Margin="0,-8"
                         Padding="8,0"
@@ -1739,6 +1747,6 @@
         </Grid>
 
         <!--  Title bar  -->
-        <TitleBar Grid.RowSpan="2" Title="About Windows" VerticalAlignment="Top" />
+        <TitleBar Grid.RowSpan="2" x:Uid="AboutTitleBar" VerticalAlignment="Top" />
     </Grid>
 </Page>
