@@ -20,6 +20,7 @@ using Rebound.Shell.Run;
 using Rebound.Shell.Views;
 
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -63,11 +64,20 @@ public partial class App : Application
         SingleInstanceAppService.Launch();
     }
 
+    public static SystemTrayIcon? TrayIcon { get; set; }
+
     private async void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
     {
         if (e.IsFirstLaunch)
         {
             _dispatcher = DispatcherQueue.GetForCurrentThread();
+
+            TrayIcon = new SystemTrayIcon(
+                iconPath: Path.Combine(AppContext.BaseDirectory, "Assets", "ReboundShell.ico"),
+                tooltip: "Rebound Shell - Running",
+                id: new Guid("edf9cd6e-7600-4c19-a246-a630ff773bda"));
+            TrayIcon.Show();
+
             RunFlyout = new()
             {
                 ActivationMode = DesktopFlyoutActivationMode.Activate,
