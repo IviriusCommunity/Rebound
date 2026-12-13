@@ -8,7 +8,9 @@
 #include <stdio.h>
 #include <shlobj.h>
 #include <string>
+#include <string_view>
 #include <atomic>
+#include <cstdint>
 #include <shellapi.h>
 #include <shobjidl.h>
 #include <objbase.h>
@@ -17,6 +19,7 @@
 #include <vector>
 #include "MinHook.h"
 #include "../../common/InjectionLifetime.h"
+#include "../../common/LazyDllNotifier.h"
 
 static const wchar_t* REBOUND_DLL_INJECTION_PIPE = L"\\\\.\\pipe\\REBOUND_DLL_INJECTION";
 
@@ -58,6 +61,10 @@ static std::atomic<unsigned long> g_activeCallbacks{ 0 };
 // whole lifetime of the hooks. Touched only by the init thread and, after it
 // has been joined, by the shutdown coordinator.
 static std::vector<HMODULE> g_loadedModules;
+
+// Pinned shell32.dll handle owned by InstallShell32Hooks and freed on shutdown.
+static HMODULE g_shell32Module = nullptr;
+static Rebound::LazyDllNotifier g_shell32Notifier;
 
 // ---------------------------------------------------------------------------
 // Hooked function signatures
@@ -327,11 +334,11 @@ static bool IsAsciiDigit(wchar_t c)
 /// True for "scheme:..." strings with a scheme of at least two characters
 /// (a single letter is a drive letter, not a scheme).
 /// </summary>
-static bool LooksLikeUri(const std::wstring& value)
+static bool LooksLikeUriView(std::wstring_view value)
 {
     const size_t colon = value.find(L':');
 
-    if (colon == std::wstring::npos || colon < 2)
+    if (colon == std::wstring_view::npos || colon < 2)
         return false;
 
     if (!IsAsciiAlpha(value[0]))
@@ -349,6 +356,11 @@ static bool LooksLikeUri(const std::wstring& value)
     }
 
     return true;
+}
+
+static bool LooksLikeUri(const std::wstring& value)
+{
+    return LooksLikeUriView(value);
 }
 
 static bool IsReservedDeviceName(const std::wstring& name)
@@ -392,6 +404,252 @@ struct Target
     std::wstring value;
 };
 
+// ---------------------------------------------------------------------------
+// Read-only memory-mapped .prassoc seqlock negative cache
+// ---------------------------------------------------------------------------
+
+static constexpr uint32_t kPrassocIndexMagic = 0x52425041u;
+static constexpr uint32_t kPrassocIndexVersion = 1u;
+static constexpr size_t kPrassocIndexMappingSize = 65536u;
+static constexpr uint32_t kPrassocIndexMinCapacity = 16u;
+static constexpr uint32_t kPrassocIndexMaxCapacity = 4096u;
+
+struct PrassocIndexHeader
+{
+    uint32_t magic;
+    uint32_t version;
+    uint32_t seq;
+    uint32_t capacity;
+    uint32_t count;
+    uint32_t flags;
+    uint64_t reserved;
+};
+
+static_assert(sizeof(PrassocIndexHeader) == 32, "PrassocIndexHeader must be 32 bytes");
+
+static SRWLOCK g_prassocIndexLock = SRWLOCK_INIT;
+static HANDLE g_prassocIndexMapping = nullptr;
+static const void* g_prassocIndexView = nullptr;
+static std::atomic<int> g_prassocIndexState{ 0 }; // 0 = unmapped, 1 = mapped, 2 = closed
+static std::atomic<ULONGLONG> g_prassocNextRetryTick{ 0 };
+static constexpr ULONGLONG kPrassocRetryBackoffMs = 5000;
+
+static const void* TryOpenPrassocIndex()
+{
+    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG nextRetry = g_prassocNextRetryTick.load(std::memory_order_relaxed);
+    if (nextRetry != 0 && now < nextRetry)
+        return nullptr;
+
+    AcquireSRWLockExclusive(&g_prassocIndexLock);
+    const int current = g_prassocIndexState.load(std::memory_order_relaxed);
+    if (current != 0)
+    {
+        const void* existing = (current == 1) ? g_prassocIndexView : nullptr;
+        ReleaseSRWLockExclusive(&g_prassocIndexLock);
+        return existing;
+    }
+
+    const ULONGLONG lockedNow = GetTickCount64();
+    const ULONGLONG lockedNextRetry = g_prassocNextRetryTick.load(std::memory_order_relaxed);
+    if (lockedNextRetry != 0 && lockedNow < lockedNextRetry)
+    {
+        ReleaseSRWLockExclusive(&g_prassocIndexLock);
+        return nullptr;
+    }
+
+    DWORD sessionId = 0;
+    if (ProcessIdToSessionId(GetCurrentProcessId(), &sessionId))
+    {
+        wchar_t mappingName[64]{};
+        if (swprintf_s(mappingName, L"Global\\Rebound_PrassocIndex_%lu", sessionId) > 0)
+        {
+            HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, mappingName);
+            if (mapping)
+            {
+                void* mapped = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, kPrassocIndexMappingSize);
+                if (mapped)
+                {
+                    g_prassocIndexMapping = mapping;
+                    g_prassocIndexView = mapped;
+                    g_prassocNextRetryTick.store(0, std::memory_order_relaxed);
+                    g_prassocIndexState.store(1, std::memory_order_release);
+                    ReleaseSRWLockExclusive(&g_prassocIndexLock);
+                    return mapped;
+                }
+                CloseHandle(mapping);
+            }
+        }
+    }
+
+    g_prassocNextRetryTick.store(lockedNow + kPrassocRetryBackoffMs, std::memory_order_relaxed);
+    ReleaseSRWLockExclusive(&g_prassocIndexLock);
+    return nullptr;
+}
+
+static void ClosePrassocIndex()
+{
+    AcquireSRWLockExclusive(&g_prassocIndexLock);
+    g_prassocIndexState.store(2, std::memory_order_release);
+    if (g_prassocIndexView)
+    {
+        UnmapViewOfFile(g_prassocIndexView);
+        g_prassocIndexView = nullptr;
+    }
+    if (g_prassocIndexMapping)
+    {
+        CloseHandle(g_prassocIndexMapping);
+        g_prassocIndexMapping = nullptr;
+    }
+    ReleaseSRWLockExclusive(&g_prassocIndexLock);
+}
+
+static std::wstring_view TrimView(std::wstring_view value)
+{
+    const size_t first = value.find_first_not_of(L" \t\r\n");
+    if (first == std::wstring_view::npos)
+        return {};
+    const size_t last = value.find_last_not_of(L" \t\r\n");
+    return value.substr(first, last - first + 1);
+}
+
+static bool TryComputeAsciiPrassocHash(std::wstring_view name, uint64_t& hashOut)
+{
+    constexpr uint64_t kOffsetBasis = 14695981039346656037ULL;
+    constexpr uint64_t kPrime = 1099511628211ULL;
+
+    uint64_t h = kOffsetBasis;
+    bool hasDot = false;
+
+    for (const wchar_t c : name)
+    {
+        if (c >= 0x80)
+            return false;
+
+        if (c == L'.')
+            hasDot = true;
+
+        const unsigned char b = (c >= L'A' && c <= L'Z')
+            ? static_cast<unsigned char>(c + 32)
+            : static_cast<unsigned char>(c);
+        h ^= b;
+        h *= kPrime;
+    }
+
+    if (!hasDot)
+    {
+        static constexpr unsigned char kExeSuffix[4] = { '.', 'e', 'x', 'e' };
+        for (const unsigned char b : kExeSuffix)
+        {
+            h ^= b;
+            h *= kPrime;
+        }
+    }
+
+    hashOut = (h == 0ULL) ? 1ULL : h;
+    return true;
+}
+
+// Fast negative filter backed by ServiceHost's read-only seqlock MMF index.
+// Returns false only when the target definitely has no .prassoc file; returns true
+// on any match, non-ASCII name, missing/invalid mapping, or seqlock contention.
+static bool MayHaveAssociation(std::wstring_view requested)
+{
+    if (requested.empty() || LooksLikeUriView(requested))
+        return false;
+
+    const size_t separator = requested.find_last_of(L"\\/");
+    const std::wstring_view name = TrimView(
+        separator == std::wstring_view::npos
+        ? requested
+        : requested.substr(separator + 1));
+
+    if (name.empty() || name.size() > 200 ||
+        name == L"." || name == L".." || name.back() == L'.')
+    {
+        return false;
+    }
+
+    for (const wchar_t c : name)
+    {
+        if (c < 0x20 || wcschr(L"<>:\"|?*", c))
+            return false;
+    }
+
+    uint64_t hash = 0;
+    if (!TryComputeAsciiPrassocHash(name, hash))
+        return true;
+
+    const int state = g_prassocIndexState.load(std::memory_order_acquire);
+    const void* view = nullptr;
+    if (state == 1)
+        view = g_prassocIndexView;
+    else if (state == 0)
+        view = TryOpenPrassocIndex();
+
+    if (!view)
+        return true;
+
+    const auto* base = static_cast<const volatile unsigned char*>(view);
+    const auto* header = reinterpret_cast<const volatile PrassocIndexHeader*>(base);
+    const auto* slots = reinterpret_cast<const volatile uint64_t*>(base + sizeof(PrassocIndexHeader));
+
+    for (int attempt = 0; attempt < 3; ++attempt)
+    {
+        const uint32_t seq1 = header->seq;
+        std::atomic_thread_fence(std::memory_order_acquire);
+
+        if (seq1 & 1u)
+            continue;
+
+        const uint32_t magic = header->magic;
+        const uint32_t version = header->version;
+        const uint32_t capacity = header->capacity;
+        const uint32_t count = header->count;
+        const uint32_t flags = header->flags;
+
+        if (magic != kPrassocIndexMagic ||
+            version != kPrassocIndexVersion ||
+            flags != 0u ||
+            capacity < kPrassocIndexMinCapacity ||
+            capacity > kPrassocIndexMaxCapacity ||
+            (capacity & (capacity - 1u)) != 0u)
+        {
+            std::atomic_thread_fence(std::memory_order_acquire);
+            if (header->seq != seq1)
+                continue;
+            return true;
+        }
+
+        bool found = false;
+        if (count > 0u)
+        {
+            const uint32_t mask = capacity - 1u;
+            uint32_t idx = static_cast<uint32_t>(hash) & mask;
+            for (uint32_t probe = 0; probe < capacity; ++probe)
+            {
+                const uint64_t slot = slots[idx];
+                if (slot == 0u)
+                    break;
+                if (slot == hash)
+                {
+                    found = true;
+                    break;
+                }
+                idx = (idx + 1u) & mask;
+            }
+        }
+
+        std::atomic_thread_fence(std::memory_order_acquire);
+        const uint32_t seq2 = header->seq;
+
+        if (seq1 == seq2)
+            return found;
+    }
+
+    return true;
+}
+
 /// <summary>
 /// Maps a requested program (path or bare name) to its .prassoc file.
 /// Only the final path component is used, a missing extension gets ".exe"
@@ -402,38 +660,60 @@ struct Target
 static INIT_ONCE g_associationsDirInit = INIT_ONCE_STATIC_INIT;
 static std::wstring g_associationsDir;
 
+using SHGetKnownFolderPath_t = HRESULT(WINAPI*)(REFKNOWNFOLDERID, DWORD, HANDLE, PWSTR*);
+
 static BOOL CALLBACK InitAssociationsDirectory(PINIT_ONCE, PVOID, PVOID*)
 {
-    PWSTR programData = nullptr;
-    PWSTR userProfile = nullptr;
+    std::wstring programDataPath;
+    std::wstring profilePath;
 
-    if (FAILED(SHGetKnownFolderPath(
-        FOLDERID_ProgramData, KF_FLAG_DEFAULT, nullptr, &programData)))
+    // Resolve dynamically so this DLL has no static PE import on shell32.dll;
+    // MayHaveAssociation() gates this path so unredirected headless launches never reach it.
+    HMODULE shell32 = nullptr;
+    if (!GetModuleHandleExW(0, L"shell32.dll", &shell32) || !shell32)
+        shell32 = LoadLibraryW(L"shell32.dll");
+
+    if (shell32)
     {
-        return TRUE;
+        auto getKnownFolderPath = reinterpret_cast<SHGetKnownFolderPath_t>(
+            GetProcAddress(shell32, "SHGetKnownFolderPath"));
+        if (getKnownFolderPath)
+        {
+            PWSTR programData = nullptr;
+            PWSTR userProfile = nullptr;
+            if (SUCCEEDED(getKnownFolderPath(
+                FOLDERID_ProgramData, KF_FLAG_DEFAULT, nullptr, &programData)))
+            {
+                if (SUCCEEDED(getKnownFolderPath(
+                    FOLDERID_Profile, KF_FLAG_DEFAULT, nullptr, &userProfile)))
+                {
+                    programDataPath.assign(programData);
+                    profilePath.assign(userProfile);
+                    CoTaskMemFree(userProfile);
+                }
+                CoTaskMemFree(programData);
+            }
+        }
+        FreeLibrary(shell32);
     }
 
-    if (FAILED(SHGetKnownFolderPath(
-        FOLDERID_Profile, KF_FLAG_DEFAULT, nullptr, &userProfile)))
-    {
-        CoTaskMemFree(programData);
-        return TRUE;
-    }
+    while (!programDataPath.empty() && (programDataPath.back() == L'\\' || programDataPath.back() == L'/'))
+        programDataPath.pop_back();
+    while (!profilePath.empty() && (profilePath.back() == L'\\' || profilePath.back() == L'/'))
+        profilePath.pop_back();
 
-    std::wstring profile(userProfile);
-    const size_t profileSeparator = profile.find_last_of(L"\\/");
+    const size_t profileSeparator = profilePath.find_last_of(L"\\/");
 
-    if (profileSeparator != std::wstring::npos &&
-        profileSeparator != profile.size() - 1)
+    if (!programDataPath.empty() &&
+        profileSeparator != std::wstring::npos &&
+        profileSeparator != profilePath.size() - 1)
     {
-        g_associationsDir.assign(programData);
+        g_associationsDir = programDataPath;
         g_associationsDir += L"\\Rebound\\";
-        g_associationsDir += profile.substr(profileSeparator + 1);
+        g_associationsDir += profilePath.substr(profileSeparator + 1);
         g_associationsDir += L"\\ProgramAssociations\\";
     }
 
-    CoTaskMemFree(programData);
-    CoTaskMemFree(userProfile);
     return TRUE;
 }
 
@@ -625,6 +905,9 @@ static bool ParseAssociation(const std::wstring& text, Target& target)
 
 static bool LookupAssociation(const std::wstring& requested, Target& target)
 {
+    if (!MayHaveAssociation(requested))
+        return false;
+
     std::wstring associationPath;
 
     if (!BuildAssociationFilePath(requested, associationPath))
@@ -818,12 +1101,30 @@ static bool ActivateUri(
     info.lpFile = uri;
     info.nShow = SW_SHOWNORMAL;
 
+    HMODULE shell32 = nullptr;
+    if (!GetModuleHandleExW(0, L"shell32.dll", &shell32) || !shell32)
+        shell32 = LoadLibraryW(L"shell32.dll");
+
+    if (!shell32)
+        return false;
+
+    auto shellExecuteExW = reinterpret_cast<ShellExecuteExW_t>(
+        GetProcAddress(shell32, "ShellExecuteExW"));
+
+    if (!shellExecuteExW)
+    {
+        FreeLibrary(shell32);
+        return false;
+    }
+
     BOOL ok;
 
     {
         RedirectGuard redirectGuard;
-        ok = ShellExecuteExW(&info);
+        ok = shellExecuteExW(&info);
     }
+
+    FreeLibrary(shell32);
 
     if (!ok)
         return false;
@@ -1027,6 +1328,51 @@ static bool ParseFirstToken(const wchar_t* commandLine, FirstToken& token)
 /// URI:   cannot satisfy CreateProcess's contract (no process comes back),
 ///        so it is left to the shell-level hooks.
 /// </summary>
+// Extracts the program token as a zero-allocation view when no unquoted-space
+// path probing is required; returns false to fall back to ParseFirstToken.
+static bool TryExtractFastFirstTokenView(const wchar_t* commandLine, std::wstring_view& tokenOut)
+{
+    if (!commandLine)
+        return false;
+
+    size_t i = 0;
+    while (commandLine[i] == L' ' || commandLine[i] == L'\t')
+        ++i;
+
+    if (!commandLine[i])
+        return false;
+
+    if (commandLine[i] == L'"')
+    {
+        const size_t start = i + 1;
+        size_t end = start;
+        while (commandLine[end] && commandLine[end] != L'"')
+            ++end;
+        if (!commandLine[end] || end == start)
+            return false;
+        tokenOut = std::wstring_view(commandLine + start, end - start);
+        return true;
+    }
+
+    size_t end = i;
+    while (commandLine[end] && commandLine[end] != L' ' && commandLine[end] != L'\t')
+        ++end;
+
+    const std::wstring_view candidate(commandLine + i, end - i);
+    if (commandLine[end] == L' ' || commandLine[end] == L'\t')
+    {
+        const size_t sep = candidate.find_last_of(L"\\/");
+        if (sep != std::wstring_view::npos && candidate.find(L'.', sep + 1) == std::wstring_view::npos)
+            return false;
+    }
+
+    if (candidate.empty())
+        return false;
+
+    tokenOut = candidate;
+    return true;
+}
+
 template<typename Launch>
 static RedirectResult TryRedirectCreateW(
     LPCWSTR applicationName,
@@ -1046,6 +1392,21 @@ static RedirectResult TryRedirectCreateW(
         return RedirectResult::NotHandled;
 
     const bool haveApplication = applicationName && *applicationName;
+
+    if (haveApplication)
+    {
+        if (!MayHaveAssociation(applicationName))
+            return RedirectResult::NotHandled;
+    }
+    else
+    {
+        std::wstring_view fastToken;
+        if (TryExtractFastFirstTokenView(commandLine, fastToken) &&
+            !MayHaveAssociation(fastToken))
+        {
+            return RedirectResult::NotHandled;
+        }
+    }
 
     FirstToken token;
     const bool haveToken = ParseFirstToken(commandLine, token);
@@ -2295,14 +2656,38 @@ static HookEntry g_hooks[] =
     { L"advapi32.dll",  "CreateProcessWithTokenW", reinterpret_cast<void*>(&CreateProcessWithTokenW_Hook), reinterpret_cast<void**>(&g_originalCreateProcessWithTokenW), false, nullptr, false },
 };
 
-static bool InstallLauncherHooks()
+static bool IsShell32Hook(const HookEntry& hook)
+{
+    return _wcsicmp(hook.module, L"shell32.dll") == 0;
+}
+
+static bool IsDuplicateHookTarget(const HookEntry& hook, FARPROC target)
+{
+    for (const HookEntry& other : g_hooks)
+    {
+        if (&other == &hook)
+            continue;
+
+        if (other.created && other.target == target)
+            return true;
+    }
+
+    return false;
+}
+
+static bool InstallCoreHooks()
 {
     // Mark early: if installation fails half-way, the shutdown coordinator
     // must still disable and remove whatever was already created.
     g_hooksInstalled.store(true, std::memory_order_release);
 
+    const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
+
     for (HookEntry& hook : g_hooks)
     {
+        if (IsShell32Hook(hook))
+            continue;
+
         HMODULE module = LoadLibraryW(hook.module);
 
         if (!module)
@@ -2325,27 +2710,11 @@ static bool InstallLauncherHooks()
 
         // Forwarded exports can resolve to a target another entry already
         // owns. Hook each address once.
-        bool duplicate = false;
-
-        for (const HookEntry& other : g_hooks)
-        {
-            if (&other == &hook)
-                break;
-
-            if (other.created && other.target == hook.target)
-            {
-                duplicate = true;
-                break;
-            }
-        }
-
-        if (duplicate)
+        if (IsDuplicateHookTarget(hook, hook.target))
         {
             hook.target = nullptr;
             continue;
         }
-
-        const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
 
         if (MH_CreateHookEx(hookIdent, TargetOf(hook), hook.detour, hook.original) != MH_OK)
         {
@@ -2359,13 +2728,10 @@ static bool InstallLauncherHooks()
         hook.created = true;
     }
 
-    const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
-
-    // Enable everything in one batch: threads are frozen once, and either
-    // all hooks go live or none does.
+    // Enable core hooks in one batch.
     for (const HookEntry& hook : g_hooks)
     {
-        if (hook.created &&
+        if (!IsShell32Hook(hook) && hook.created &&
             MH_QueueEnableHookEx(hookIdent, TargetOf(hook)) != MH_OK)
         {
             return false;
@@ -2373,6 +2739,69 @@ static bool InstallLauncherHooks()
     }
 
     return MH_ApplyQueuedEx(hookIdent) == MH_OK;
+}
+
+static bool InstallShell32Hooks(HMODULE shell32)
+{
+    g_shell32Module = shell32;
+
+    const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
+
+    for (HookEntry& hook : g_hooks)
+    {
+        if (!IsShell32Hook(hook))
+            continue;
+
+        hook.target = GetProcAddress(shell32, hook.name);
+
+        if (!hook.target)
+        {
+            if (hook.required)
+                return false;
+            continue;
+        }
+
+        if (IsDuplicateHookTarget(hook, hook.target))
+        {
+            hook.target = nullptr;
+            continue;
+        }
+
+        if (MH_CreateHookEx(hookIdent, TargetOf(hook), hook.detour, hook.original) != MH_OK)
+        {
+            hook.target = nullptr;
+
+            if (hook.required)
+                return false;
+            continue;
+        }
+
+        hook.created = true;
+    }
+
+    for (const HookEntry& hook : g_hooks)
+    {
+        if (IsShell32Hook(hook) && hook.created &&
+            MH_QueueEnableHookEx(hookIdent, TargetOf(hook)) != MH_OK)
+        {
+            return false;
+        }
+    }
+
+    return MH_ApplyQueuedEx(hookIdent) == MH_OK;
+}
+
+static void OnShell32Loaded(HMODULE shell32, void*)
+{
+    const LifecycleState state = g_state.load(std::memory_order_acquire);
+    if (state != LifecycleState::Starting && state != LifecycleState::Running)
+    {
+        FreeLibrary(shell32);
+        return;
+    }
+
+    if (!InstallShell32Hooks(shell32))
+        RequestShutdown();
 }
 
 /// <summary>
@@ -2395,10 +2824,29 @@ static DWORD WINAPI DeferredInitThread(LPVOID)
     if (g_state.load(std::memory_order_acquire) != LifecycleState::Starting)
         return 0;
 
-    if (!InstallLauncherHooks())
+    if (!InstallCoreHooks())
     {
         RequestShutdown();
         return 1;
+    }
+
+    HMODULE shell32 = nullptr;
+    if (GetModuleHandleExW(0, L"shell32.dll", &shell32) && shell32)
+    {
+        if (!InstallShell32Hooks(shell32))
+        {
+            RequestShutdown();
+            return 1;
+        }
+    }
+    else if (!g_shell32Notifier.Register(L"shell32.dll", 11, &OnShell32Loaded, nullptr))
+    {
+        shell32 = LoadLibraryW(L"shell32.dll");
+        if (!shell32 || !InstallShell32Hooks(shell32))
+        {
+            RequestShutdown();
+            return 1;
+        }
     }
 
     LifecycleState expected = LifecycleState::Starting;
@@ -2600,6 +3048,9 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
     WaitAndCloseThread(g_initThread);
     WaitAndCloseThread(g_pipeThread);
 
+    // Unregister the DLL load notification and drain any deferred install callback first.
+    g_shell32Notifier.UnregisterAndDrain();
+
     if (g_hooksInstalled.load(std::memory_order_acquire))
     {
         const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
@@ -2650,7 +3101,16 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
         Sleep(100);
     }
 
-    // Release the references InstallLauncherHooks took on the hooked modules.
+    // Unmap the shared .prassoc cache after all detours have quiesced and been removed.
+    ClosePrassocIndex();
+
+    if (g_shell32Module)
+    {
+        FreeLibrary(g_shell32Module);
+        g_shell32Module = nullptr;
+    }
+
+    // Release the references InstallCoreHooks took on the hooked modules.
     for (HMODULE module : g_loadedModules)
         FreeLibrary(module);
 

@@ -19,6 +19,7 @@
 #include <cstdarg>
 #include "MinHook.h"
 #include "../../common/InjectionLifetime.h"
+#include "../../common/LazyDllNotifier.h"
 
 static const wchar_t* REBOUND_DLL_INJECTION_PIPE = L"\\\\.\\pipe\\REBOUND_DLL_INJECTION";
 
@@ -56,10 +57,10 @@ static SRWLOCK g_drainLock = SRWLOCK_INIT;
 static HANDLE g_callbacksDrainedEvent = nullptr;
 static std::atomic<unsigned long> g_activeCallbacks{ 0 };
 
-// Modules we pinned with LoadLibraryW so hook targets stay mapped for the
-// whole lifetime of the hooks. Touched only by the init thread and, after it
-// has been joined, by the shutdown coordinator.
-static std::vector<HMODULE> g_loadedModules;
+// Pinned shell32.dll module handle kept mapped while ShellAbout hooks are active.
+// Owned by InstallShell32Hooks and released by the shutdown coordinator after draining callbacks.
+static HMODULE g_shell32Module = nullptr;
+static Rebound::LazyDllNotifier g_shell32Notifier;
 
 // ---------------------------------------------------------------------------
 // Hooked function signatures
@@ -482,26 +483,17 @@ static HookEntry g_hooks[] =
     { L"shell32.dll",   "ShellAboutA",   reinterpret_cast<void*>(&ShellAboutA_Hook),   reinterpret_cast<void**>(&g_originalShellAboutA),   true,  nullptr, false },
 };
 
-static bool InstallAboutHooks()
+static bool InstallShell32Hooks(HMODULE shell32)
 {
+    g_shell32Module = shell32;
+
     // Mark early: if installation fails half-way, the shutdown coordinator
     // must still disable and remove whatever was already created.
     g_hooksInstalled.store(true, std::memory_order_release);
 
     for (HookEntry& hook : g_hooks)
     {
-        HMODULE module = LoadLibraryW(hook.module);
-
-        if (!module)
-        {
-            if (hook.required)
-                return false;
-            continue;
-        }
-
-        g_loadedModules.push_back(module);
-
-        hook.target = GetProcAddress(module, hook.name);
+        hook.target = GetProcAddress(shell32, hook.name);
 
         if (!hook.target)
         {
@@ -562,6 +554,19 @@ static bool InstallAboutHooks()
     return MH_ApplyQueuedEx(hookIdent) == MH_OK;
 }
 
+static void OnShell32Loaded(HMODULE shell32, void*)
+{
+    const LifecycleState state = g_state.load(std::memory_order_acquire);
+    if (state != LifecycleState::Starting && state != LifecycleState::Running)
+    {
+        FreeLibrary(shell32);
+        return;
+    }
+
+    if (!InstallShell32Hooks(shell32))
+        RequestShutdown();
+}
+
 /// <summary>
 /// Initialize API hooking in a separate thread.
 /// </summary>
@@ -585,10 +590,23 @@ static DWORD WINAPI DeferredInitThread(LPVOID)
     if (g_state.load(std::memory_order_acquire) != LifecycleState::Starting)
         return 0;
 
-    if (!InstallAboutHooks())
+    HMODULE shell32 = nullptr;
+    if (GetModuleHandleExW(0, L"shell32.dll", &shell32) && shell32)
     {
-        RequestShutdown();
-        return 1;
+        if (!InstallShell32Hooks(shell32))
+        {
+            RequestShutdown();
+            return 1;
+        }
+    }
+    else if (!g_shell32Notifier.Register(L"shell32.dll", 11, &OnShell32Loaded, nullptr))
+    {
+        shell32 = LoadLibraryW(L"shell32.dll");
+        if (!shell32 || !InstallShell32Hooks(shell32))
+        {
+            RequestShutdown();
+            return 1;
+        }
     }
 
     LifecycleState expected = LifecycleState::Starting;
@@ -795,6 +813,9 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
     WaitAndCloseThread(g_initThread);
     WaitAndCloseThread(g_pipeThread);
 
+    // Unregister the DLL load notification and drain any deferred install callback first.
+    g_shell32Notifier.UnregisterAndDrain();
+
     if (g_hooksInstalled.load(std::memory_order_acquire))
     {
         const ULONG_PTR hookIdent = reinterpret_cast<ULONG_PTR>(g_moduleHandle);
@@ -850,10 +871,11 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
         Sleep(100);
     }
 
-    for (HMODULE module : g_loadedModules)
-        FreeLibrary(module);
-
-    g_loadedModules.clear();
+    if (g_shell32Module)
+    {
+        FreeLibrary(g_shell32Module);
+        g_shell32Module = nullptr;
+    }
 
     g_state.store(LifecycleState::Stopped, std::memory_order_release);
 

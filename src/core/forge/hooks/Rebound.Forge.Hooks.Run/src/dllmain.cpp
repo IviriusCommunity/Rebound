@@ -11,6 +11,7 @@
 #include <atomic>
 #include "MinHook.h"
 #include "../../common/InjectionLifetime.h"
+#include "../../common/LazyDllNotifier.h"
 
 typedef void (WINAPI* RunFileDlg_t)(HWND, HICON, LPCWSTR, LPCWSTR, LPCWSTR, UINT);
 
@@ -28,6 +29,7 @@ enum class LifecycleState
 static HMODULE g_moduleHandle = nullptr;
 static HMODULE g_shell32 = nullptr;
 static FARPROC g_hookTarget = nullptr;
+static Rebound::LazyDllNotifier g_shell32Notifier;
 
 static HANDLE g_shutdownEvent = nullptr;
 static HANDLE g_initThread = nullptr;
@@ -207,8 +209,8 @@ static void WINAPI RunFileDlg_Hook(
 /// <summary>
 /// Install the RunFileDlg function hook.
 /// </summary>
-static bool InstallRunFileDlgHook() {
-    g_shell32 = LoadLibraryW(L"shell32.dll");
+static bool InstallRunFileDlgHook(HMODULE shell32) {
+    g_shell32 = shell32;
     if (!g_shell32)
         return false;
 
@@ -238,6 +240,19 @@ static bool InstallRunFileDlgHook() {
     return true;
 }
 
+static void OnShell32Loaded(HMODULE shell32, void*)
+{
+    const LifecycleState state = g_state.load(std::memory_order_acquire);
+    if (state != LifecycleState::Starting && state != LifecycleState::Running)
+    {
+        FreeLibrary(shell32);
+        return;
+    }
+
+    if (!InstallRunFileDlgHook(shell32))
+        RequestShutdown();
+}
+
 /// <summary>
 /// Initialize API hooking in a separate thread.
 /// </summary>
@@ -261,10 +276,23 @@ static DWORD WINAPI DeferredInitThread(LPVOID)
     if (g_state.load(std::memory_order_acquire) != LifecycleState::Starting)
         return 0;
 
-    if (!InstallRunFileDlgHook())
+    HMODULE shell32 = nullptr;
+    if (GetModuleHandleExW(0, L"shell32.dll", &shell32) && shell32)
     {
-        RequestShutdown();
-        return 1;
+        if (!InstallRunFileDlgHook(shell32))
+        {
+            RequestShutdown();
+            return 1;
+        }
+    }
+    else if (!g_shell32Notifier.Register(L"shell32.dll", 11, &OnShell32Loaded, nullptr))
+    {
+        shell32 = LoadLibraryW(L"shell32.dll");
+        if (!shell32 || !InstallRunFileDlgHook(shell32))
+        {
+            RequestShutdown();
+            return 1;
+        }
     }
 
     LifecycleState expected = LifecycleState::Starting;
@@ -468,6 +496,9 @@ static DWORD WINAPI ShutdownCoordinatorThread(LPVOID)
     // Stop and join every worker before removing the hook.
     WaitAndCloseThread(g_initThread);
     WaitAndCloseThread(g_pipeThread);
+
+    // Unregister the DLL load notification and drain any deferred install callback first.
+    g_shell32Notifier.UnregisterAndDrain();
 
     if (g_hooksInstalled.load(std::memory_order_acquire))
     {
