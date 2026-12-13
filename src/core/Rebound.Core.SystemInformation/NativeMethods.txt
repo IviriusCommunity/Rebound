@@ -1,0 +1,7 @@
+PdhOpenQueryW
+PdhAddEnglishCounterW
+PdhCollectQueryData
+PdhGetFormattedCounterArrayW
+PdhCloseQuery
+PDH_FMT_COUNTERVALUE_ITEM_W
+PDH_FMT

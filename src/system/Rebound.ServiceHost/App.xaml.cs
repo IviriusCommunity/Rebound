@@ -1,8 +1,6 @@
 ﻿// Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
-using CommunityToolkit.WinUI.Helpers;
-
 using DesktopFlyouts;
 
 using Microsoft.UI.Dispatching;
@@ -112,9 +110,20 @@ public partial class App : Application
 
         var dispatcher = instance?._dispatcherQueue;
         if (dispatcher is not null && !dispatcher.HasThreadAccess)
-            dispatcher.TryEnqueue(() => Current.Exit());
+        {
+            dispatcher.TryEnqueue(() =>
+            {
+                try { TrayMenuFlyout?.Dispose(); } catch { }
+                TrayMenuFlyout = null;
+                Current.Exit();
+            });
+        }
         else
+        {
+            try { TrayMenuFlyout?.Dispose(); } catch { }
+            TrayMenuFlyout = null;
             Current.Exit();
+        }
     }
 
     private void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
@@ -181,11 +190,16 @@ public partial class App : Application
 
     private void TrayIcon_LeftClicked(object? sender, MouseEventReceivedEventArgs e)
     {
+        if (Volatile.Read(ref _shuttingDown) != 0)
+            return;
+
         if (sender is SystemTrayIcon trayIcon && trayIcon.TryGetBounds(out var bounds))
+        {
             TrayMenuFlyout?.Show(DesktopFlyoutPosition.ForTaskbarAnchor(new()
             {
                 X = bounds.X + bounds.Width / 2,
                 Y = bounds.Y
             }));
+        }
     }
 }

@@ -1,5 +1,3 @@
-GetNamedPipeClientProcessId
-SetForegroundWindow
 DuplicateTokenEx
 CreateProcessWithToken
 CloseHandle
