@@ -17,7 +17,6 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:media="using:CommunityToolkit.WinUI.Media"
     xmlns:mods="using:Rebound.Forge.Mods"
-    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:ui="using:CommunityToolkit.WinUI"
     xmlns:userControls="using:Rebound.Core.UI.UserControls"
     x:Name="ReboundView"
@@ -423,12 +422,13 @@
             <!--  Unified data template  -->
             <DataTemplate x:Key="ModCardTemplate" x:DataType="forge:Mod">
                 <Button
-                    Width="320"
                     Padding="12"
+                    HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch"
                     VerticalContentAlignment="Stretch"
-                    Click="Button_Click">
+                    Click="Button_Click"
+                    Tag="{x:Bind}">
                     <Grid HorizontalAlignment="Stretch">
 
                         <Grid.RowDefinitions>
@@ -497,7 +497,9 @@
                                 HorizontalAlignment="Stretch"
                                 Header="Mod variant"
                                 ItemsSource="{x:Bind Variants, Mode=OneWay}"
-                                SelectedIndex="{x:Bind SelectedVariantIndex, Mode=TwoWay}">
+                                SelectedIndex="{x:Bind SelectedVariantIndex, Mode=OneWay}"
+                                SelectionChanged="VariantComboBox_SelectionChanged"
+                                Tag="{x:Bind}">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="forge:ModVariant">
                                         <TextBlock Text="{x:Bind Name, Mode=OneWay}" />
@@ -506,7 +508,7 @@
                             </ComboBox>
                         </Grid>
 
-                        <muxc:ProgressBar
+                        <ProgressBar
                             Grid.ColumnSpan="8"
                             Margin="-12,-12"
                             VerticalAlignment="Top"
@@ -617,7 +619,7 @@
                                     Visibility="{x:Bind Category, Converter={StaticResource NonMandatoryCorruptedVisibilityConverter}}" />
                             </Grid>
 
-                            <muxc:ProgressRing
+                            <ProgressRing
                                 Grid.Column="4"
                                 Width="16"
                                 Height="16"
@@ -1004,14 +1006,23 @@
                     Grid.Row="6"
                     Margin="48,16"
                     HorizontalAlignment="Stretch">
-                    <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}">
-                        <ItemsControl ItemTemplate="{StaticResource ModCardTemplate}" ItemsSource="{x:Bind mods:Catalog.MandatoryMods}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
+                    <ContentControl
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}">
+                        <ItemsRepeater
+                            HorizontalAlignment="Stretch"
+                            ItemTemplate="{StaticResource ModCardTemplate}"
+                            ItemsSource="{x:Bind mods:Catalog.MandatoryMods}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout
+                                    ItemsStretch="Fill"
+                                    MinColumnSpacing="8"
+                                    MinItemHeight="156"
+                                    MinItemWidth="320"
+                                    MinRowSpacing="8" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
                     </ContentControl>
                 </Grid>
 
@@ -1028,14 +1039,23 @@
                     Grid.Row="8"
                     Margin="48,16,48,48"
                     HorizontalAlignment="Stretch">
-                    <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}">
-                        <ItemsControl ItemTemplate="{StaticResource ModCardTemplate}" ItemsSource="{x:Bind mods:Catalog.Mods, Mode=OneWay}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
+                    <ContentControl
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}">
+                        <ItemsRepeater
+                            HorizontalAlignment="Stretch"
+                            ItemTemplate="{StaticResource ModCardTemplate}"
+                            ItemsSource="{x:Bind mods:Catalog.Mods, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout
+                                    ItemsStretch="Fill"
+                                    MinColumnSpacing="8"
+                                    MinItemHeight="240"
+                                    MinItemWidth="320"
+                                    MinRowSpacing="8" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
                     </ContentControl>
                 </Grid>
 
@@ -1054,14 +1074,23 @@
                     Margin="48,16,48,48"
                     HorizontalAlignment="Stretch"
                     Visibility="{x:Bind app:App.ReboundService.HasSideloadedMods, Mode=OneWay}">
-                    <ContentControl HorizontalContentAlignment="Stretch" IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}">
-                        <ItemsControl ItemTemplate="{StaticResource ModCardTemplate}" ItemsSource="{x:Bind mods:Catalog.SideloadedMods, Mode=OneWay}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                        </ItemsControl>
+                    <ContentControl
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch"
+                        IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}">
+                        <ItemsRepeater
+                            HorizontalAlignment="Stretch"
+                            ItemTemplate="{StaticResource ModCardTemplate}"
+                            ItemsSource="{x:Bind mods:Catalog.SideloadedMods, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout
+                                    ItemsStretch="Fill"
+                                    MinColumnSpacing="8"
+                                    MinItemHeight="240"
+                                    MinItemWidth="320"
+                                    MinRowSpacing="8" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
                     </ContentControl>
                 </Grid>
             </Grid>

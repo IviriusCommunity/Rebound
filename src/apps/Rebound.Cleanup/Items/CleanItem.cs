@@ -4,11 +4,16 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Rebound.Core.Settings;
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Storage.FileSystem;
 
 #pragma warning disable CA1031 // Do not catch general exception types
 
@@ -78,8 +83,169 @@ internal enum SearchDepth
     AllDirectories
 }
 
+internal delegate bool FileNamePredicate(ReadOnlySpan<char> fileName);
+
+internal enum DesktopIniSkipMode
+{
+    All,
+    RootOnly
+}
+
+internal static class NativeFileEnumerator
+{
+    private static readonly long ProgressIntervalTicks = (long)(Stopwatch.Frequency * 0.15);
+
+    private static string BuildSearchPattern(string directoryPath)
+    {
+        string trimmed = directoryPath.TrimEnd('\\', '/');
+        if (trimmed.StartsWith(@"\\?\", StringComparison.Ordinal))
+            return trimmed + @"\*";
+        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal))
+            return @"\\?\UNC\" + trimmed[2..] + @"\*";
+        return @"\\?\" + trimmed + @"\*";
+    }
+
+    public static unsafe (long size, int count) EnumerateDirectory(
+        string rootPath,
+        bool recursive,
+        DesktopIniSkipMode desktopIniSkipMode,
+        FileNamePredicate? fileNameFilter,
+        Func<FileInfo, bool>? fallbackFileFilter,
+        IProgress<(long size, int count, string itemPath)>? progressReporter,
+        CancellationToken cancellationToken)
+    {
+        string normalizedRoot = Path.GetFullPath(rootPath);
+        long totalSize = 0;
+        int totalFileCount = 0;
+        long batchSize = 0;
+        int batchCount = 0;
+        string lastReportedPath = string.Empty;
+        long lastReportTimestamp = Stopwatch.GetTimestamp();
+
+        var stack = new Stack<(string Directory, bool IsRoot)>();
+        stack.Push((normalizedRoot, true));
+
+        WIN32_FIND_DATAW findData = default;
+        WIN32_FIND_DATAW* pFindData = &findData;
+
+        while (stack.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var (currentDir, isRoot) = stack.Pop();
+            string searchPattern = BuildSearchPattern(currentDir);
+
+            HANDLE handle;
+            fixed (char* pszPattern = searchPattern)
+            {
+                handle = PInvoke.FindFirstFileEx(
+                    new PCWSTR(pszPattern),
+                    FINDEX_INFO_LEVELS.FindExInfoBasic,
+                    pFindData,
+                    FINDEX_SEARCH_OPS.FindExSearchNameMatch,
+                    null,
+                    FIND_FIRST_EX_FLAGS.FIND_FIRST_EX_LARGE_FETCH);
+            }
+
+            if ((nint)handle is 0 or -1)
+                continue;
+
+            bool skipDesktopIniHere = desktopIniSkipMode == DesktopIniSkipMode.All || isRoot;
+
+            try
+            {
+                do
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    ReadOnlySpan<char> rawName = new((char*)&pFindData->cFileName, 260);
+                    int nullIndex = rawName.IndexOf('\0');
+                    ReadOnlySpan<char> fileName = nullIndex >= 0 ? rawName[..nullIndex] : rawName;
+
+                    if (fileName.Length == 0 ||
+                        (fileName.Length == 1 && fileName[0] == '.') ||
+                        (fileName.Length == 2 && fileName[0] == '.' && fileName[1] == '.'))
+                    {
+                        continue;
+                    }
+
+                    var attributes = (FILE_FLAGS_AND_ATTRIBUTES)pFindData->dwFileAttributes;
+                    if ((attributes & FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+                        continue;
+
+                    if ((attributes & FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_DIRECTORY) != 0)
+                    {
+                        if (recursive)
+                            stack.Push((Path.Join(currentDir.AsSpan(), fileName), false));
+
+                        continue;
+                    }
+
+                    if (skipDesktopIniHere &&
+                        fileName.Equals("desktop.ini".AsSpan(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (fileNameFilter is not null)
+                    {
+                        if (!fileNameFilter(fileName))
+                            continue;
+                    }
+                    else if (fallbackFileFilter is not null)
+                    {
+                        try
+                        {
+                            var fileInfo = new FileInfo(Path.Join(currentDir.AsSpan(), fileName));
+                            if (!fallbackFileFilter(fileInfo))
+                                continue;
+                        }
+                        catch
+                        {
+                            continue;
+                        }
+                    }
+
+                    long fileSize = ((long)pFindData->nFileSizeHigh << 32) | pFindData->nFileSizeLow;
+                    totalSize += fileSize;
+                    totalFileCount++;
+                    batchSize += fileSize;
+                    batchCount++;
+
+                    long now = Stopwatch.GetTimestamp();
+                    if (now - lastReportTimestamp >= ProgressIntervalTicks)
+                    {
+                        lastReportedPath = Path.Join(currentDir.AsSpan(), fileName);
+                        progressReporter?.Report((batchSize, batchCount, lastReportedPath));
+                        batchSize = 0;
+                        batchCount = 0;
+                        lastReportTimestamp = now;
+                    }
+                }
+                while (PInvoke.FindNextFile(handle, pFindData));
+            }
+            finally
+            {
+                _ = PInvoke.FindClose(handle);
+            }
+        }
+
+        if (batchCount > 0)
+        {
+            progressReporter?.Report((
+                batchSize,
+                batchCount,
+                string.IsNullOrEmpty(lastReportedPath) ? normalizedRoot : lastReportedPath));
+        }
+
+        return (totalSize, totalFileCount);
+    }
+}
+
 internal class CleanTarget
 {
+    private static readonly Func<FileInfo, bool> DefaultFileFilter = static _ => true;
+
     /// <summary>
     /// The target path for the clean target to search.
     /// </summary>
@@ -90,7 +256,12 @@ internal class CleanTarget
     /// <summary>
     /// A predicate filter gives you 100% control over file matching (Regex, extensions, names, etc.)
     /// </summary>
-    public Func<FileInfo, bool> FileFilter { get; set; } = (file) => true;
+    public Func<FileInfo, bool> FileFilter { get; set; } = DefaultFileFilter;
+
+    /// <summary>
+    /// Optional allocation-free filename filter used during fast native enumeration.
+    /// </summary>
+    public FileNamePredicate? FileNameFilter { get; set; }
 
     /// <summary>
     /// If this is set, the execution engine skips default deletion 
@@ -278,88 +449,50 @@ internal class CleanTarget
                 var fileInfo = new FileInfo(Path);
                 if (fileInfo.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
                     || (fileInfo.Attributes & FileAttributes.ReparsePoint) != 0)
-                    return (0, 0);
+                    return (0L, 0);
 
-                if (FileFilter(fileInfo))
+                bool matches = FileNameFilter is not null
+                    ? FileNameFilter(fileInfo.Name.AsSpan())
+                    : FileFilter(fileInfo);
+
+                if (matches)
                 {
-                    progressReporter?.Report((fileInfo.Length, 1, fileInfo.FullName));
-                    return (fileInfo.Length, 1);
+                    long length = fileInfo.Length;
+                    progressReporter?.Report((length, 1, fileInfo.FullName));
+                    return (length, 1);
                 }
-                return (0, 0);
+                return (0L, 0);
             }
 
             if (!Directory.Exists(Path))
-                return (0, 0);
-
-            var rootDirInfo = new DirectoryInfo(Path);
-            if ((rootDirInfo.Attributes & FileAttributes.ReparsePoint) != 0)
-                return (0, 0);
-
-            long totalSize = 0;
-            int totalFileCount = 0;
-
-            var options = new EnumerationOptions
-            {
-                IgnoreInaccessible = true,
-                RecurseSubdirectories = Depth == SearchDepth.AllDirectories,
-                AttributesToSkip = FileAttributes.ReparsePoint
-            };
-
-            long batchSize = 0;
-            int batchCount = 0;
-            string lastReportedFilePath = string.Empty;
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                return (0L, 0);
 
             try
             {
-                var dirInfo = new DirectoryInfo(Path);
+                if ((File.GetAttributes(Path) & FileAttributes.ReparsePoint) != 0)
+                    return (0L, 0);
 
-                foreach (var fsInfo in dirInfo.EnumerateFileSystemInfos("*", options))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
+                var fallbackFilter = FileNameFilter is null && !ReferenceEquals(FileFilter, DefaultFileFilter)
+                    ? FileFilter
+                    : null;
 
-                    if (fsInfo is FileInfo fileInfo)
-                    {
-                        try
-                        {
-                            if (fileInfo.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
-                                continue;
-
-                            if (FileFilter(fileInfo))
-                            {
-                                totalSize += fileInfo.Length;
-                                totalFileCount++;
-
-                                batchSize += fileInfo.Length;
-                                batchCount++;
-                                lastReportedFilePath = fileInfo.FullName;
-
-                                if (stopwatch.ElapsedMilliseconds > 100)
-                                {
-                                    progressReporter?.Report((batchSize, batchCount, lastReportedFilePath));
-
-                                    batchSize = 0;
-                                    batchCount = 0;
-                                    stopwatch.Restart();
-                                }
-                            }
-                        }
-                        catch (Exception) { continue; }
-                    }
-                }
-
-                // Flush any remaining items using the exact last file path processed
-                if (batchCount > 0)
-                {
-                    progressReporter?.Report((batchSize, batchCount, lastReportedFilePath));
-                }
+                return NativeFileEnumerator.EnumerateDirectory(
+                    Path,
+                    recursive: Depth == SearchDepth.AllDirectories,
+                    desktopIniSkipMode: DesktopIniSkipMode.All,
+                    fileNameFilter: FileNameFilter,
+                    fallbackFileFilter: fallbackFilter,
+                    progressReporter: progressReporter,
+                    cancellationToken: cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch
             {
-                // Fail gracefully
+                return (0L, 0);
             }
-
-            return (totalSize, totalFileCount);
         }, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -246,9 +246,24 @@ internal partial class ReboundPage : Page
         InitializeComponent();
     }
 
+    private void VariantComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox comboBox
+            && (comboBox.Tag as Mod ?? comboBox.DataContext as Mod) is { } mod
+            && ReferenceEquals(comboBox.ItemsSource, mod.Variants)
+            && comboBox.SelectedIndex >= 0
+            && comboBox.SelectedIndex < mod.Variants.Count
+            && mod.SelectedVariantIndex != comboBox.SelectedIndex)
+        {
+            mod.SelectedVariantIndex = comboBox.SelectedIndex;
+        }
+    }
+
     private void Button_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button button && button.DataContext is Mod mod && mod.PreferredInstallationTemplate != InstallationTemplate.Mandatory)
+        if (sender is Button button
+            && (button.Tag as Mod ?? button.DataContext as Mod) is { } mod
+            && mod.PreferredInstallationTemplate != InstallationTemplate.Mandatory)
         {
             var shellPage = (App.MainWindow as MainWindow)?.RootFrame.Content as ShellPage
                 ?? (App.MainWindow?.Content as Frame)?.Content as ShellPage;

@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.WinUI;
 
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -494,18 +495,6 @@ internal partial class MainViewModel : ObservableObject
                                 long totalSizeBytes = 0;
                                 int totalFiles = 0;
 
-                                long batchSize = 0;
-                                int batchCount = 0;
-
-                                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-
-                                var options = new EnumerationOptions
-                                {
-                                    RecurseSubdirectories = false,
-                                    IgnoreInaccessible = true,
-                                    AttributesToSkip = 0
-                                };
-
                                 foreach (string sidPath in
                                     Directory.EnumerateDirectories(recycleBinRootPath))
                                 {
@@ -518,86 +507,17 @@ internal partial class MainViewModel : ObservableObject
                                     }
                                     catch { continue; }
 
-                                    var stack = new Stack<string>();
-                                    stack.Push(sidPath);
+                                    var (sidSize, sidCount) = NativeFileEnumerator.EnumerateDirectory(
+                                        sidPath,
+                                        recursive: true,
+                                        desktopIniSkipMode: DesktopIniSkipMode.RootOnly,
+                                        fileNameFilter: null,
+                                        fallbackFileFilter: null,
+                                        progressReporter: progressReporter,
+                                        cancellationToken: cancellationToken);
 
-                                    while (stack.Count > 0)
-                                    {
-                                        cancellationToken.ThrowIfCancellationRequested();
-
-                                        string path = stack.Pop();
-                                        bool isSidRoot = string.Equals(path, sidPath, StringComparison.OrdinalIgnoreCase);
-
-                                        IEnumerable<string> entries;
-
-                                        try
-                                        {
-                                            entries = Directory.EnumerateFileSystemEntries(
-                                                path, "*", options);
-                                        }
-                                        catch (IOException) { continue; }
-                                        catch (UnauthorizedAccessException) { continue; }
-
-                                        foreach (string entry in entries)
-                                        {
-                                            cancellationToken.ThrowIfCancellationRequested();
-
-                                            if (isSidRoot && Path.GetFileName(entry).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
-                                                continue;
-
-                                            try
-                                            {
-                                                var attributes = File.GetAttributes(entry);
-
-                                                bool isDirectory =
-                                                    (attributes & FileAttributes.Directory) != 0;
-
-                                                bool isReparsePoint =
-                                                    (attributes & FileAttributes.ReparsePoint) != 0;
-
-                                                // Never traverse junctions or symbolic links.
-                                                if (isDirectory)
-                                                {
-                                                    if (!isReparsePoint)
-                                                        stack.Push(entry);
-
-                                                    continue;
-                                                }
-
-                                                long fileSize = new FileInfo(entry).Length;
-
-                                                totalSizeBytes += fileSize;
-                                                totalFiles++;
-
-                                                batchSize += fileSize;
-                                                batchCount++;
-
-                                                if (stopwatch.ElapsedMilliseconds >= 100)
-                                                {
-                                                    progressReporter?.Report((
-                                                        batchSize,
-                                                        batchCount,
-                                                        entry));
-
-                                                    batchSize = 0;
-                                                    batchCount = 0;
-                                                    stopwatch.Restart();
-                                                }
-                                            }
-                                            catch (FileNotFoundException) { }
-                                            catch (DirectoryNotFoundException) { }
-                                            catch (IOException) { }
-                                            catch (UnauthorizedAccessException) { }
-                                        }
-                                    }
-                                }
-
-                                if (batchCount > 0)
-                                {
-                                    progressReporter?.Report((
-                                        batchSize,
-                                        batchCount,
-                                        recycleBinRootPath));
+                                    totalSizeBytes += sidSize;
+                                    totalFiles += sidCount;
                                 }
 
                                 return (totalSizeBytes, totalFiles);
@@ -733,7 +653,9 @@ internal partial class MainViewModel : ObservableObject
                             FileFilter = file =>
                                 file.Extension.Equals(
                                     ".lnk",
-                                    StringComparison.OrdinalIgnoreCase)
+                                    StringComparison.OrdinalIgnoreCase),
+                            FileNameFilter = static name =>
+                                name.EndsWith(".lnk".AsSpan(), StringComparison.OrdinalIgnoreCase)
                         }
                     ],
                     "ms-appx:///Assets/CleanupItems/RecentFiles.ico",
@@ -777,6 +699,10 @@ internal partial class MainViewModel : ObservableObject
                             return (name.StartsWith("THUMBCACHE_", StringComparison.OrdinalIgnoreCase) || name.StartsWith("ICONCACHE_", StringComparison.OrdinalIgnoreCase))
                                 && name.EndsWith(".DB", StringComparison.OrdinalIgnoreCase);
                         },
+                        FileNameFilter = static name =>
+                            (name.StartsWith("THUMBCACHE_".AsSpan(), StringComparison.OrdinalIgnoreCase)
+                                || name.StartsWith("ICONCACHE_".AsSpan(), StringComparison.OrdinalIgnoreCase))
+                            && name.EndsWith(".DB".AsSpan(), StringComparison.OrdinalIgnoreCase),
 
                         // Custom Delete Action (Explorer locks these files so they need special handling not to throw)
                         CustomDeleteAction = async (target, progressReporter, cancellationToken) =>
@@ -1154,6 +1080,94 @@ internal partial class MainViewModel : ObservableObject
         await LoadPropertiesAsync(discoveredItems, token).ConfigureAwait(false);
     }
 
+    private static readonly long ProgressThrottleTicks = (long)(Stopwatch.Frequency * 0.15);
+
+    private sealed class ThrottledScanProgress : IProgress<(long size, int count, string itemPath)>
+    {
+        private readonly object _gate = new();
+        private readonly Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher;
+        private readonly CancellationToken _token;
+        private readonly Action<long, int, string> _onApply;
+        private long _pendingSize;
+        private int _pendingCount;
+        private string _pendingPath = string.Empty;
+        private long _lastDispatchTimestamp = Stopwatch.GetTimestamp() - ProgressThrottleTicks;
+        private bool _dispatchScheduled;
+
+        public ThrottledScanProgress(
+            Microsoft.UI.Dispatching.DispatcherQueue? dispatcher,
+            CancellationToken token,
+            Action<long, int, string> onApply)
+        {
+            _dispatcher = dispatcher;
+            _token = token;
+            _onApply = onApply;
+        }
+
+        public void Report((long size, int count, string itemPath) value)
+        {
+            if (_token.IsCancellationRequested)
+                return;
+
+            bool shouldDispatch = false;
+            lock (_gate)
+            {
+                _pendingSize += value.size;
+                _pendingCount += value.count;
+                if (!string.IsNullOrEmpty(value.itemPath))
+                    _pendingPath = value.itemPath;
+
+                long now = Stopwatch.GetTimestamp();
+                if (!_dispatchScheduled && now - _lastDispatchTimestamp >= ProgressThrottleTicks)
+                {
+                    _lastDispatchTimestamp = now;
+                    _dispatchScheduled = true;
+                    shouldDispatch = true;
+                }
+            }
+
+            if (shouldDispatch)
+            {
+                if (_dispatcher != null && !_dispatcher.HasThreadAccess)
+                {
+                    if (!_dispatcher.TryEnqueue(FlushOnUiThread))
+                    {
+                        lock (_gate)
+                        {
+                            _dispatchScheduled = false;
+                        }
+                    }
+                }
+                else
+                {
+                    FlushOnUiThread();
+                }
+            }
+        }
+
+        public void FlushOnUiThread()
+        {
+            long size;
+            int count;
+            string path;
+            lock (_gate)
+            {
+                size = _pendingSize;
+                count = _pendingCount;
+                path = _pendingPath;
+                _pendingSize = 0;
+                _pendingCount = 0;
+                _dispatchScheduled = false;
+            }
+
+            if (_token.IsCancellationRequested)
+                return;
+
+            if (count > 0 || size > 0)
+                _onApply(size, count, path);
+        }
+    }
+
     private async Task LoadPropertiesAsync(List<CleanItem> discoveredItems, CancellationToken token)
     {
         var dispatcher = App.MainWindow?.DispatcherQueue ?? App.UIDispatcher;
@@ -1163,6 +1177,7 @@ internal partial class MainViewModel : ObservableObject
         CurrentOperation = "Indexing items...";
 
         var indexingTasks = new List<Task>();
+        long lastCurrentTaskTimestamp = 0;
 
         foreach (var item in discoveredItems)
         {
@@ -1171,48 +1186,41 @@ internal partial class MainViewModel : ObservableObject
 
             CleanItems.Add(item);
 
-            // Define the progress handler on the UI thread so all bound property mutations stay on the UI thread
-            var progress = new Progress<(long size, int count, string itemPath)>(delta =>
+            var progress = new ThrottledScanProgress(dispatcher, token, (size, count, path) =>
             {
-                if (token.IsCancellationRequested)
-                    return;
-
-                void ApplyProgress()
+                long now = Stopwatch.GetTimestamp();
+                if (!string.IsNullOrEmpty(path) &&
+                    (lastCurrentTaskTimestamp == 0 || now - lastCurrentTaskTimestamp >= ProgressThrottleTicks))
                 {
-                    if (token.IsCancellationRequested)
-                        return;
-
-                    CurrentTask = delta.itemPath;
-                    item.Size += delta.size;
-                    item.FileCount += delta.count;
-                    FilesSize += delta.size;
-                    FilesCount += delta.count;
+                    CurrentTask = path;
+                    lastCurrentTaskTimestamp = now;
                 }
 
-                if (dispatcher != null && !dispatcher.HasThreadAccess)
-                    dispatcher.TryEnqueue(ApplyProgress);
-                else
-                    ApplyProgress();
+                item.Size += size;
+                item.FileCount += count;
+                FilesSize += size;
+                FilesCount += count;
             });
 
             var task = Task.Run(async () =>
             {
                 foreach (var target in item.CleanTargets)
                 {
-                    // Pass our UI-bound progress reporter down to the scanner
+                    // Pass our throttled UI-bound progress reporter down to the scanner
                     var (finalSize, finalCount) = await target.EnumerateAsync(progress, token).ConfigureAwait(false);
                 }
 
                 if (token.IsCancellationRequested)
                     return;
 
-                // Final flip of the flag once this specific item finishes entirely
+                // Flush remaining coalesced totals and flip the flag once this item finishes
                 if (dispatcher != null)
                 {
                     await dispatcher.EnqueueAsync(() =>
                     {
                         if (!token.IsCancellationRequested)
                         {
+                            progress.FlushOnUiThread();
                             item.IsEnumerated = true;
                             CurrentProgress++;
                         }
@@ -1341,6 +1349,7 @@ internal partial class MainViewModel : ObservableObject
                 }
             }
 
+            long lastDeleteUiUpdateTimestamp = 0;
             var progressReporter = new Progress<(long size, int count, string itemPath)>(data =>
             {
                 if (cleaningCompleted)
@@ -1348,6 +1357,12 @@ internal partial class MainViewModel : ObservableObject
 
                 aggregatedBytesFreed += data.size;
                 aggregatedFilesFreed += data.count;
+
+                long now = Stopwatch.GetTimestamp();
+                if (lastDeleteUiUpdateTimestamp != 0 && now - lastDeleteUiUpdateTimestamp < ProgressThrottleTicks)
+                    return;
+
+                lastDeleteUiUpdateTimestamp = now;
 
                 // Keep progress bar bounded in case file discrepancies happen mid-run
                 progressBar.Value = Math.Min(aggregatedFilesFreed, progressBar.Maximum);

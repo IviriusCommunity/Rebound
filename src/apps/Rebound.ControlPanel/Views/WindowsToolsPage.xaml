@@ -202,7 +202,10 @@
         <Grid Grid.Row="1">
             <ScrollViewer>
                 <Grid>
-                    <StackPanel Spacing="8" Visibility="{x:Bind ListItem.IsChecked, Mode=OneWay}">
+                    <StackPanel
+                        x:Name="ListViewPanel"
+                        x:Load="{x:Bind ListItem.IsChecked, Mode=OneWay}"
+                        Spacing="8">
                         <TextBlock
                             Margin="16,16,0,0"
                             FontSize="20"
@@ -279,7 +282,10 @@
                             </ItemsControl.ItemsPanel>
                         </ItemsControl>
                     </StackPanel>
-                    <StackPanel Spacing="8" Visibility="{x:Bind DetailsItem.IsChecked, Mode=OneWay}">
+                    <StackPanel
+                        x:Name="DetailsViewPanel"
+                        x:Load="{x:Bind DetailsItem.IsChecked, Mode=OneWay}"
+                        Spacing="8">
                         <TextBlock
                             Margin="16,16,0,0"
                             FontSize="20"
@@ -356,7 +362,10 @@
                             </ItemsControl.ItemsPanel>
                         </ItemsControl>
                     </StackPanel>
-                    <StackPanel Spacing="8" Visibility="{x:Bind TilesItem.IsChecked, Mode=OneWay}">
+                    <StackPanel
+                        x:Name="TilesViewPanel"
+                        x:Load="{x:Bind TilesItem.IsChecked, Mode=OneWay}"
+                        Spacing="8">
                         <TextBlock
                             Margin="16,16,0,0"
                             FontSize="20"
