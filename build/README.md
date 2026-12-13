@@ -20,8 +20,9 @@ all six bundles must install successfully. Test packages and trust are removed
 afterwards. This smoke test requires an administrator and a clean account.
 
 Download `Rebound-Installer-x64` or `Rebound-Installer-ARM64` from the workflow run;
-each contains one native executable. `Rebound-Hub` contains its bundle and public
-certificate, and `Rebound-Forge-assets` contains the component bundles and hooks.
+each contains one native executable with its architecture-matched Hub bundle.
+`Rebound-Hub` contains the per-architecture Hub bundles and public certificate, and
+`Rebound-Forge-assets` contains the per-architecture component bundles and hooks.
 Artifacts are retained for 14 days. The smoke test invokes the certificate helper
 without opening the interactive installer.
 

@@ -11,6 +11,21 @@ foreach ($asset in 'Rebound.Hub.msixbundle','Rebound.Hub.cer') {
         throw "Missing installer asset: $asset. Build and stage the signed Hub first."
     }
 }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$hubBundlePath = Join-Path $installer 'Rebound.Hub.msixbundle'
+$expectedArch = $Platform.ToLowerInvariant()
+$archive = [IO.Compression.ZipFile]::OpenRead($hubBundlePath)
+try {
+    $entry = $archive.GetEntry('AppxMetadata/AppxBundleManifest.xml')
+    if (!$entry) { throw 'Staged Rebound.Hub bundle manifest is missing.' }
+    $reader = [IO.StreamReader]::new($entry.Open())
+    try { [xml]$bundleManifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    $architectures = @($bundleManifest.Bundle.Packages.Package | Where-Object Type -eq 'application' | ForEach-Object { $_.Architecture.ToLowerInvariant() })
+    if ($expectedArch -notin $architectures) {
+        throw "Staged Rebound.Hub.msixbundle does not contain $expectedArch (found: $($architectures -join ', '))."
+    }
+}
+finally { $archive.Dispose() }
 & dotnet publish (Join-Path $installer 'Rebound.Installer.csproj') -c Release -r $rid `
     "-p:Platform=$Platform" -p:DebugType=None -p:DebugSymbols=false -o $output
 if ($LASTEXITCODE -ne 0) { throw "Installer publication failed for $Platform." }

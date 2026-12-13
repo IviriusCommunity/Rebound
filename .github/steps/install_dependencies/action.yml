@@ -16,12 +16,14 @@ runs:
   steps:
     # Install .NET
     - name: Setup .NET ${{ inputs.dotnet-version }}
-      uses: actions/setup-dotnet@v3
+      uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
       with:
         dotnet-version: '${{ inputs.dotnet-version }}'
 
     # Install Windows SDK
-    - name: Install Windows SDK ${{ inputs.sdkVersion }}
+    - name: Install Windows SDK
       shell: pwsh
       if: ${{ runner.os == 'Windows' }}
-      run: .\.github\Install-WindowsSdkISO.ps1 ${{ inputs.sdkVersion }}
+      env:
+        SDK_VERSION: ${{ inputs.sdkVersion }}
+      run: .\.github\Install-WindowsSdkISO.ps1 $env:SDK_VERSION
