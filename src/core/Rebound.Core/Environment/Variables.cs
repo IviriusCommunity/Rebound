@@ -71,4 +71,9 @@ public static partial class Variables
     /// Argument used to launch the legacy versions of Rebound apps.
     /// </summary>
     public static readonly string LegacyLaunchArgument = "legacy ";
+
+    /// <summary>
+    /// Package Family Name for Rebound Hub (shared across Store and sideload distributions).
+    /// </summary>
+    public const string ReboundHubPackageFamilyName = "464IviriusCompany.45256B36D156E_cv97sgq4v3516";
 }

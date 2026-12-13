@@ -81,10 +81,6 @@
       <Link>Assets\ReboundApps\UACSettings.ico</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\Rebound.ControlPanel.msixbundle">
-      <Link>Modding\Packages\Rebound.ControlPanel.msixbundle</Link>
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
   <ItemGroup>
     <Content Include="$(MSBuildThisFileDirectory)Libs\minhook-detours.ARM64.Release.dll">
@@ -95,44 +91,113 @@
       <Link>Libs\minhook-detours.x64.Release.dll</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.About.ARM64.dll">
-      <Link>Modding\DLLs\Rebound.Forge.Hooks.About.ARM64.dll</Link>
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.About.x64.dll">
+  </ItemGroup>
+  <!-- Explicit architecture-scoped native hooks, component bundles, and signing certificates. -->
+  <ItemGroup Condition="'$(PlatformTarget)' == 'x64' or ('$(PlatformTarget)' == '' and '$(Platform)' == 'x64')">
+    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.About.x64.dll" Condition="Exists('$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.About.x64.dll')">
       <Link>Modding\DLLs\Rebound.Forge.Hooks.About.x64.dll</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Launcher.ARM64.dll">
-      <Link>Modding\DLLs\Rebound.Forge.Hooks.Launcher.ARM64.dll</Link>
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Launcher.x64.dll">
+    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Launcher.x64.dll" Condition="Exists('$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Launcher.x64.dll')">
       <Link>Modding\DLLs\Rebound.Forge.Hooks.Launcher.x64.dll</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Run.ARM64.dll">
-      <Link>Modding\DLLs\Rebound.Forge.Hooks.Run.ARM64.dll</Link>
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Run.x64.dll">
+    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Run.x64.dll" Condition="Exists('$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Run.x64.dll')">
       <Link>Modding\DLLs\Rebound.Forge.Hooks.Run.x64.dll</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\Rebound.Cleanup.msixbundle">
-      <Link>Modding\Packages\Rebound.Cleanup.msixbundle</Link>
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\Rebound.About.msixbundle">
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.About.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.About.msixbundle')">
       <Link>Modding\Packages\Rebound.About.msixbundle</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\Rebound.ServiceHost.msixbundle">
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.About.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.About.cer')">
+      <Link>Modding\Packages\Rebound.About.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.Cleanup.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.Cleanup.msixbundle')">
+      <Link>Modding\Packages\Rebound.Cleanup.msixbundle</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.Cleanup.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.Cleanup.cer')">
+      <Link>Modding\Packages\Rebound.Cleanup.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.ControlPanel.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.ControlPanel.msixbundle')">
+      <Link>Modding\Packages\Rebound.ControlPanel.msixbundle</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.ControlPanel.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.ControlPanel.cer')">
+      <Link>Modding\Packages\Rebound.ControlPanel.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.ServiceHost.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.ServiceHost.msixbundle')">
       <Link>Modding\Packages\Rebound.ServiceHost.msixbundle</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\Rebound.Shell.msixbundle">
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.ServiceHost.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.ServiceHost.cer')">
+      <Link>Modding\Packages\Rebound.ServiceHost.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.Shell.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.Shell.msixbundle')">
       <Link>Modding\Packages\Rebound.Shell.msixbundle</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.Shell.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\x64\Rebound.Shell.cer')">
+      <Link>Modding\Packages\Rebound.Shell.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(PlatformTarget)' == 'arm64' or ('$(PlatformTarget)' == '' and '$(Platform)' == 'ARM64')">
+    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.About.ARM64.dll" Condition="Exists('$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.About.ARM64.dll')">
+      <Link>Modding\DLLs\Rebound.Forge.Hooks.About.ARM64.dll</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Launcher.ARM64.dll" Condition="Exists('$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Launcher.ARM64.dll')">
+      <Link>Modding\DLLs\Rebound.Forge.Hooks.Launcher.ARM64.dll</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Run.ARM64.dll" Condition="Exists('$(MSBuildThisFileDirectory)Modding\DLLs\Rebound.Forge.Hooks.Run.ARM64.dll')">
+      <Link>Modding\DLLs\Rebound.Forge.Hooks.Run.ARM64.dll</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.About.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.About.msixbundle')">
+      <Link>Modding\Packages\Rebound.About.msixbundle</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.About.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.About.cer')">
+      <Link>Modding\Packages\Rebound.About.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.Cleanup.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.Cleanup.msixbundle')">
+      <Link>Modding\Packages\Rebound.Cleanup.msixbundle</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.Cleanup.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.Cleanup.cer')">
+      <Link>Modding\Packages\Rebound.Cleanup.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.ControlPanel.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.ControlPanel.msixbundle')">
+      <Link>Modding\Packages\Rebound.ControlPanel.msixbundle</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.ControlPanel.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.ControlPanel.cer')">
+      <Link>Modding\Packages\Rebound.ControlPanel.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.ServiceHost.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.ServiceHost.msixbundle')">
+      <Link>Modding\Packages\Rebound.ServiceHost.msixbundle</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.ServiceHost.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.ServiceHost.cer')">
+      <Link>Modding\Packages\Rebound.ServiceHost.cer</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.Shell.msixbundle" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.Shell.msixbundle')">
+      <Link>Modding\Packages\Rebound.Shell.msixbundle</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.Shell.cer" Condition="Exists('$(MSBuildThisFileDirectory)Modding\Packages\ARM64\Rebound.Shell.cer')">
+      <Link>Modding\Packages\Rebound.Shell.cer</Link>
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

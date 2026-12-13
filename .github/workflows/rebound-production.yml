@@ -22,10 +22,14 @@ jobs:
       - name: Check DLL registration and shutdown lifecycle
         shell: pwsh
         run: dotnet run --project tests/Rebound.Injection.Tests -c Release -p:Platform=x64 -- . --filesystem-only
-      - name: Build hooks, sign packages and publish installers
+      - name: Build hooks, sign packages, publish installers and Store upload
         shell: pwsh
-        run: ./build/Build.ps1
-      - name: Verify certificate trust and install all six bundles
+        env:
+          REBOUND_STORE_IDENTITY_NAME: ${{ vars.REBOUND_STORE_IDENTITY_NAME }}
+          REBOUND_STORE_PUBLISHER: ${{ vars.REBOUND_STORE_PUBLISHER }}
+          REBOUND_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.REBOUND_STORE_PUBLISHER_DISPLAY_NAME }}
+        run: ./build/Build.ps1 -Target All -Platform All
+      - name: Verify certificate trust, bundle installs and Store upload
         shell: pwsh
         run: ./build/Test-DistributionInstallation.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -38,6 +42,12 @@ jobs:
         with:
           name: Rebound-Hub
           path: artifacts/ci/hub/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Rebound-Hub-Store
+          path: artifacts/ci/store/Rebound.Hub.msixupload
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

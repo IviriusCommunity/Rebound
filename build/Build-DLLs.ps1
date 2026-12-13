@@ -1,5 +1,7 @@
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet('x64','ARM64')][string[]]$Platforms = @('x64','ARM64')
+)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/..").Path
@@ -13,8 +15,8 @@ foreach ($hook in @(
     'Rebound.Forge.Hooks.Run'
 )) {
     $source = Join-Path $root "src/core/forge/hooks/$hook"
-    & "$source/build.ps1"
-    foreach ($architecture in 'x64','ARM64') {
+    & "$PSScriptRoot/Build-NativeHook.ps1" -SourceDirectory $source -Platforms $Platforms
+    foreach ($architecture in $Platforms) {
         $dll = Join-Path $source "bin/$hook.$architecture.dll"
         if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw "Missing native output: $dll" }
         Copy-Item -LiteralPath $dll -Destination $destination -Force

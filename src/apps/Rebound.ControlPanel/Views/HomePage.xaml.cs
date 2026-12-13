@@ -198,7 +198,7 @@ internal sealed partial class HomePage : Page
     {
         try
         {
-            ApplicationLaunchEngine.LaunchApp("Rebound.Hub_rcz2tbwv5qzb8");
+            ApplicationLaunchEngine.LaunchApp(Variables.ReboundHubPackageFamilyName);
         }
         catch (Exception ex)
         {
