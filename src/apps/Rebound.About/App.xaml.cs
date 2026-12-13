@@ -89,19 +89,19 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                 goto DirectStartup;
             }
 
+            UIDispatcher ??= DispatcherQueue.GetForCurrentThread()
+                ?? throw new InvalidOperationException(
+                    "The WinUI UI DispatcherQueue is unavailable.");
+
             // If this is the application's initial launch, handle the required environment
             if (e.IsFirstLaunch)
             {
-                UIDispatcher = DispatcherQueue.GetForCurrentThread()
-                    ?? throw new InvalidOperationException(
-                        "The WinUI UI DispatcherQueue is unavailable.");
-
                 ReboundLogger.WriteToLog(
                     "Rebound Environment Initialization",
                     "Initializing the Rebound environment for the current app...",
                     LogMessageSeverity.Message);
 
-                var ipcThread = new Thread(async () =>
+                _ = Task.Run(async () =>
                 {
                     try
                     {
@@ -116,26 +116,21 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                                 "Rebound Environment Initialization",
                                 "Could not initialize Rebound Service Host.",
                                 LogMessageSeverity.Error);
-                            throw new InvalidOperationException("Rebound Service Host couldn't be started.");
+                            return;
                         }
 
                         // Connect to it
-                        await ReboundPipeClient.ConnectAsync().ConfigureAwait(true);
+                        await ReboundPipeClient.ConnectAsync().ConfigureAwait(false);
                     }
-                    catch
+                    catch (Exception ex)
                     {
                         ReboundLogger.WriteToLog(
                             "Rebound Environment Initialization",
-                            "Notifying the user of Rebound Service Host failure.",
-                            LogMessageSeverity.Message);
+                            "Failed to initialize Rebound Service Host IPC connection.",
+                            LogMessageSeverity.Error,
+                            ex);
                     }
-                })
-                {
-                    Name = "IPC Thread",
-                    IsBackground = true
-                };
-                ipcThread.SetApartmentState(ApartmentState.STA);
-                ipcThread.Start();
+                });
 
                 ReboundLogger.WriteToLog(
                     "Rebound Environment Initialization",
@@ -145,23 +140,18 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
 
         DirectStartup:
 
+            UIDispatcher ??= DispatcherQueue.GetForCurrentThread();
+
             ReboundLogger.WriteToLog(
                 "Application Launch",
                 "Displaying the UI...",
                 LogMessageSeverity.Message);
 
-            // If this is the application's initial launch and not a legacy launch, handle the UI
-            if (e.IsFirstLaunch)
-            {
-                // Spawn or activate the main window immediately
-                if (MainWindow != null)
-                    MainWindow.BringToFront();
-                else
-                    CreateMainWindow();
-            }
-
-            // The application has been launched again, simply bring the main window forward
-            else MainWindow!.BringToFront();
+            // Spawn or activate the main window regardless of whether a prior launch created it
+            if (MainWindow != null)
+                MainWindow.BringToFront();
+            else
+                CreateMainWindow();
         }
         catch (Exception ex)
         {

@@ -609,7 +609,7 @@
                                             <FontIcon
                                                 VerticalAlignment="Top"
                                                 FontSize="16"
-                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                                 Glyph="&#xEB90;" />
                                         </controls:Case>
                                         <controls:Case Value="Success">
@@ -630,7 +630,7 @@
                                             <FontIcon
                                                 VerticalAlignment="Top"
                                                 FontSize="16"
-                                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                                 Glyph="&#xF167;" />
                                         </controls:Case>
                                     </controls:SwitchPresenter>
@@ -665,7 +665,6 @@
             <!--  Bottom bar  -->
             <Grid
                 Grid.Row="1"
-                Grid.ColumnSpan="2"
                 Height="80"
                 Padding="24"
                 Background="{ThemeResource SystemControlBackgroundAltMediumLowBrush}"
@@ -737,12 +736,12 @@
                 Opacity="0.3" />
             <header:HomePageHeaderImage
                 Grid.Row="0"
-                Grid.Column="2"
+                Grid.Column="1"
                 Height="320"
                 Margin="600,100,0,0"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
-                Image="{x:Bind WallpaperPath, Mode=OneWay}"
+                Image="{x:Bind WallpaperPath, Mode=OneWay, TargetNullValue=''}"
                 ImageHorizontalAlignment="Right"
                 Opacity="0.3" />
             <Grid
@@ -1599,10 +1598,9 @@
                                                 Margin="8,0"
                                                 CornerRadius="4">
                                                 <Border.Background>
-                                                    <LinearGradientBrush>
-                                                        <GradientStop Color="{ThemeResource SystemAccentColorLight3}" />
-                                                        <GradientStop Offset="0.5" Color="{ThemeResource SystemAccentColor}" />
-                                                        <GradientStop Offset="1" Color="{ThemeResource SystemAccentColorDark3}" />
+                                                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                        <GradientStop Color="#FF808080" />
+                                                        <GradientStop Offset="1" Color="{ThemeResource SystemAccentColor}" />
                                                     </LinearGradientBrush>
                                                 </Border.Background>
                                             </Border>
@@ -1615,7 +1613,7 @@
                                                 Margin="8,0"
                                                 CornerRadius="4">
                                                 <Border.Background>
-                                                    <LinearGradientBrush>
+                                                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
                                                         <GradientStop Color="{ThemeResource SystemAccentColorLight3}" />
                                                         <GradientStop Offset="1" Color="{ThemeResource SystemAccentColorDark3}" />
                                                     </LinearGradientBrush>
@@ -1641,7 +1639,7 @@
                                     <FontIcon
                                         VerticalAlignment="Top"
                                         FontSize="16"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                         Glyph="&#xEB90;" />
                                 </controls:Case>
                                 <controls:Case Value="Success">
@@ -1662,7 +1660,7 @@
                                     <FontIcon
                                         VerticalAlignment="Top"
                                         FontSize="16"
-                                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                         Glyph="&#xF167;" />
                                 </controls:Case>
                             </controls:SwitchPresenter>

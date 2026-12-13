@@ -11,6 +11,8 @@ using Rebound.Cleanup.ViewModels;
 using Rebound.Core;
 using Rebound.Core.UI;
 using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -30,9 +32,11 @@ internal sealed partial class MainPage : Page
     {
         InitializeComponent();
         Loaded += MainPage_Loaded;
+        Unloaded += MainPage_Unloaded;
     }
 
     private bool _init = true;
+    private readonly HashSet<CleanItem> _subscribedCleanItems = [];
 
     private async void MainPage_Loaded(object sender, RoutedEventArgs e)
     {
@@ -44,7 +48,7 @@ internal sealed partial class MainPage : Page
         ViewModel.UpdateSettings();
         ViewModel.CleanItems.CollectionChanged += CleanItems_CollectionChanged;
 
-        await CleanupReloadItems().ConfigureAwait(false);
+        await CleanupReloadItems().ConfigureAwait(true);
 
         RefreshSelectedFilesCountAndSize();
         _init = false;
@@ -55,22 +59,55 @@ internal sealed partial class MainPage : Page
         DispatcherQueue.TryEnqueue(ViewModel.UpdateSettings);
     }
 
-    private void CleanItems_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    private void MainPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        Unloaded -= MainPage_Unloaded;
+        ViewModel._listener.SettingChanged -= _listener_SettingChanged;
+        ViewModel.CleanItems.CollectionChanged -= CleanItems_CollectionChanged;
+        UnsubscribeAllCleanItems();
+    }
+
+    private void UnsubscribeAllCleanItems()
+    {
+        foreach (var item in _subscribedCleanItems)
+        {
+            item.PropertyChanged -= CleanItem_PropertyChanged;
+        }
+        _subscribedCleanItems.Clear();
+    }
+
+    private void CleanItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (e.OldItems != null)
-                foreach (var item in e.OldItems)
+            if (e.Action == NotifyCollectionChangedAction.Reset)
+            {
+                UnsubscribeAllCleanItems();
+                foreach (var item in ViewModel.CleanItems)
                 {
-                    if (item is CleanItem cleanItem)
-                        cleanItem.PropertyChanged -= CleanItem_PropertyChanged;
+                    if (_subscribedCleanItems.Add(item))
+                        item.PropertyChanged += CleanItem_PropertyChanged;
                 }
-            if (e.NewItems != null)
-                foreach (var item in e.NewItems)
+            }
+            else
+            {
+                if (e.OldItems != null)
                 {
-                    if (item is CleanItem cleanItem)
-                        cleanItem.PropertyChanged += CleanItem_PropertyChanged;
+                    foreach (var item in e.OldItems)
+                    {
+                        if (item is CleanItem cleanItem && _subscribedCleanItems.Remove(cleanItem))
+                            cleanItem.PropertyChanged -= CleanItem_PropertyChanged;
+                    }
                 }
+                if (e.NewItems != null)
+                {
+                    foreach (var item in e.NewItems)
+                    {
+                        if (item is CleanItem cleanItem && _subscribedCleanItems.Add(cleanItem))
+                            cleanItem.PropertyChanged += CleanItem_PropertyChanged;
+                    }
+                }
+            }
             if (!_init)
                 RefreshSelectedFilesCountAndSize();
         });
@@ -95,6 +132,9 @@ internal sealed partial class MainPage : Page
 
     private async Task CleanupReloadItems()
     {
+        if (ViewModel.SelectedDriveIndex < 0 || ViewModel.SelectedDriveIndex >= ViewModel.DriveItems.Count)
+            return;
+
         await ViewModel.RefreshCleanupListAsync(ViewModel.DriveItems[ViewModel.SelectedDriveIndex]).ConfigureAwait(true);
     }
 
@@ -345,7 +385,7 @@ internal sealed partial class MainPage : Page
 
     private async void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        switch (args.InvokedItemContainer.Tag)
+        switch (args.InvokedItemContainer?.Tag)
         {
             case "DeleteShadowCopies":
                 {
@@ -361,13 +401,20 @@ internal sealed partial class MainPage : Page
                     var result = await dialog.ShowAsync();
                     if (result == ContentDialogResult.Primary)
                     {
-                        Process.Start(new ProcessStartInfo
+                        try
                         {
-                            FileName = "vssadmin.exe",
-                            Arguments = "delete shadows /all /quiet",
-                            UseShellExecute = true,
-                            Verb = "runas"
-                        });
+                            using var proc = Process.Start(new ProcessStartInfo
+                            {
+                                FileName = "vssadmin.exe",
+                                Arguments = "delete shadows /all /quiet",
+                                UseShellExecute = true,
+                                Verb = "runas"
+                            });
+                        }
+                        catch (Win32Exception)
+                        {
+                            // User canceled UAC or elevation failed
+                        }
                     }
                     break;
                 }
@@ -385,7 +432,7 @@ internal sealed partial class MainPage : Page
                 {
                     try
                     {
-                        Process.Start(new ProcessStartInfo()
+                        using var proc = Process.Start(new ProcessStartInfo()
                         {
                             FileName = "diskmgmt.msc",
                             UseShellExecute = true
@@ -398,7 +445,7 @@ internal sealed partial class MainPage : Page
                 {
                     try
                     {
-                        Process.Start(new ProcessStartInfo()
+                        using var proc = Process.Start(new ProcessStartInfo()
                         {
                             FileName = "dfrgui.exe",
                             UseShellExecute = true

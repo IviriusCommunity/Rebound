@@ -20,21 +20,16 @@ internal partial class RunViewModel : ObservableObject
     [ObservableProperty]
     public partial bool RunAsAdmin { get; set; }
 
-    public bool IsRunButtonEnabled => !string.IsNullOrEmpty(Path) && !string.IsNullOrWhiteSpace(Path); 
+    public bool IsRunButtonEnabled => !string.IsNullOrEmpty(Path) && !string.IsNullOrWhiteSpace(Path);
 
     public RunViewModel()
     {
-        RunAsAdmin = SettingsManager.GetValue("RunAsAdmin", "rshell.run", false);
         _listener = new SettingsListener();
     }
-
-    partial void OnRunAsAdminChanged(bool value) 
-        => SettingsManager.SetValue("RunAsAdmin", "rshell.run", value);
 
     public void UpdateSettings()
     {
         EnableLegacyLaunch = SettingsManager.GetValue("EnableLegacyLaunch", "rebound", true);
-        RunAsAdmin = SettingsManager.GetValue("RunAsAdmin", "rshell.run", false);
     }
 
     public ObservableCollection<string> RunHistory { get; } = [];
