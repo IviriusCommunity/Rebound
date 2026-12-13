@@ -5,7 +5,6 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.WinUI;
 using CommunityToolkit.WinUI.Controls;
 using LiveChartsCore.SkiaSharpView;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,6 +15,7 @@ using Rebound.ControlPanel.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -36,10 +36,11 @@ internal sealed partial class ReliabilityMonitorPage : Page
         IReadOnlyList<(string Name, string Value)> Data);
 
     internal ReliabilityMonitorViewModel ViewModel { get; }
+    private bool _isLoaded;
 
     public ReliabilityMonitorPage()
     {
-        ViewModel = new ReliabilityMonitorViewModel(DispatcherQueue.GetForCurrentThread());
+        ViewModel = new ReliabilityMonitorViewModel();
         InitializeComponent();
         Loaded += OnLoaded;
     }
@@ -52,11 +53,10 @@ internal sealed partial class ReliabilityMonitorPage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        // Wire the X axis so label updates (page changes) are reflected.
-        // We do this here rather than in XAML because Axis.Labels is string[],
-        // which x:Bind can handle OneWay but requires the property to fire
-        // PropertyChanged - our [ObservableProperty] XAxisLabels does that.
-        // The chart itself is named ReliabilityChart in the XAML.
+        if (_isLoaded)
+            return;
+        _isLoaded = true;
+
         UpdateXAxisLabels();
         ViewModel.PropertyChanged += (_, args) =>
         {
@@ -270,7 +270,9 @@ internal sealed partial class ReliabilityMonitorPage : Page
                     foreach (var ev in day.Events)
                     {
                         await writer.WriteLineAsync(
-                            $"{day.Date:dd.MM.yyyy},{day.StabilityIndex},{ev.Kind},{CsvEscape(ev.SourceName)},{CsvEscape(ev.Summary)}").ConfigureAwait(false);
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"{day.Date:yyyy-MM-dd},{day.StabilityIndex:0.0},{ev.Kind},{CsvEscape(ev.SourceName)},{CsvEscape(ev.Summary)}")).ConfigureAwait(false);
                     }
                 }
             }
@@ -310,8 +312,11 @@ internal sealed partial class ReliabilityMonitorPage : Page
     }
 
     private static string CsvEscape(string value)
-        => value.Contains(',', StringComparison.InvariantCultureIgnoreCase) || value.Contains('"', StringComparison.InvariantCultureIgnoreCase)
-            ? $"\"{value.Replace("\"", "\"\"", StringComparison.InvariantCultureIgnoreCase)}\""
+        => value.Contains(',', StringComparison.Ordinal) ||
+           value.Contains('"', StringComparison.Ordinal) ||
+           value.Contains('\n', StringComparison.Ordinal) ||
+           value.Contains('\r', StringComparison.Ordinal)
+            ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
             : value;
 
     private void OnViewEventDetailsClicked(object sender, RoutedEventArgs e)

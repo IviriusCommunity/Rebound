@@ -38,12 +38,18 @@ internal sealed partial class EnvironmentVariablesPage : Page
 
     private async Task DeleteEnvVarAsync(EnvironmentScope scope)
     {
+        var targetList = scope == EnvironmentScope.User ? ViewModel.UserVariables : ViewModel.SystemVariables;
+        int selectedIndex = scope == EnvironmentScope.User ? ViewModel.SelectedUserVariable : ViewModel.SelectedSystemVariable;
+
+        if ((uint)selectedIndex >= (uint)targetList.Count)
+            return;
+
+        var selected = targetList[selectedIndex];
+
         ContentDialog dialog = new()
         {
             Title = $"Delete {(scope == EnvironmentScope.User ? "user" : "system")} environment variable",
-            Content = $"Are you sure you want to delete {
-                (scope == EnvironmentScope.User ? ViewModel.UserVariables : ViewModel.SystemVariables)
-                    [(scope == EnvironmentScope.User ? ViewModel.SelectedUserVariable : ViewModel.SelectedSystemVariable)].Variable}?",
+            Content = $"Are you sure you want to delete {selected.Variable}?",
             PrimaryButtonText = "Yes",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
@@ -54,25 +60,29 @@ internal sealed partial class EnvironmentVariablesPage : Page
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
             return;
 
-        // Find the variable and erase it
-        EnvironmentVariablesHelper.SetVariable(
-            (scope == EnvironmentScope.User ? ViewModel.UserVariables : ViewModel.SystemVariables)
-                [(scope == EnvironmentScope.User ? ViewModel.SelectedUserVariable : ViewModel.SelectedSystemVariable)].Variable,
-            null,
-            scope);
-
-        // Remove it from the list as well
-        (scope == EnvironmentScope.User ? ViewModel.UserVariables : ViewModel.SystemVariables)
-            .Remove((scope == EnvironmentScope.User ? ViewModel.UserVariables : ViewModel.SystemVariables)
-                [(scope == EnvironmentScope.User ? ViewModel.SelectedUserVariable : ViewModel.SelectedSystemVariable)]);
-        switch (scope)
+        try
         {
-            case EnvironmentScope.User:
-                ViewModel.SelectedUserVariable = 0;
-                break;
-            case EnvironmentScope.System:
-                ViewModel.SelectedSystemVariable = 0;
-                break;
+            if (!EnvironmentVariablesViewModel.DeleteRegistryVariable(selected.Variable, scope))
+                throw new UnauthorizedAccessException("Unable to open the environment registry key for writing.");
+
+            _ = EnvironmentVariablesViewModel.NotifyEnvironmentChangedAsync();
+
+            targetList.Remove(selected);
+            int nextIndex = targetList.Count == 0 ? -1 : Math.Min(selectedIndex, targetList.Count - 1);
+            if (scope == EnvironmentScope.User)
+                ViewModel.SelectedUserVariable = nextIndex;
+            else
+                ViewModel.SelectedSystemVariable = nextIndex;
+        }
+        catch (Exception ex)
+        {
+            await new ContentDialog()
+            {
+                Title = "Error",
+                Content = $"Failed to delete environment variable: {ex.Message}",
+                CloseButtonText = "OK",
+                XamlRoot = XamlRoot
+            }.ShowAsync();
         }
     }
 
@@ -103,54 +113,49 @@ internal sealed partial class EnvironmentVariablesPage : Page
         string newName = dialogVm.Name.Trim();
         string newValue = dialogVm.GetFinalValue();
 
-        if (selected.Variable.Equals(newName, StringComparison.OrdinalIgnoreCase) &&
+        if (string.Equals(selected.Variable, newName, StringComparison.Ordinal) &&
             string.Equals(selected.Value ?? string.Empty, newValue, StringComparison.Ordinal))
             return;
 
-        // Trimmed string
         string oldName = selected.Variable;
-        string? oldValue = selected.Value;
+        string oldValue = selected.Value ?? string.Empty;
+        var preservedKind = selected.ValueKind;
 
         try
         {
-            if (oldName != newName)
+            bool isDifferentKey = !string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase);
+            if (isDifferentKey && targetList.Any(i => i.Variable.Equals(newName, StringComparison.OrdinalIgnoreCase)))
             {
-                if (targetList.Any(i => i.Variable == newName))
+                ContentDialog overwriteDialog = new()
                 {
-                    ContentDialog overwriteDialog = new()
-                    {
-                        Title = "Variable Already Exists",
-                        Content = $"A {(scope == EnvironmentScope.User ? "user" : "system")} variable named '{newName}' already exists. Do you want to overwrite it?",
-                        PrimaryButtonText = "Overwrite",
-                        CloseButtonText = "Cancel",
-                        DefaultButton = ContentDialogButton.Close,
-                        XamlRoot = XamlRoot
-                    };
+                    Title = "Variable Already Exists",
+                    Content = $"A {(scope == EnvironmentScope.User ? "user" : "system")} variable named '{newName}' already exists. Do you want to overwrite it?",
+                    PrimaryButtonText = "Overwrite",
+                    CloseButtonText = "Cancel",
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = XamlRoot
+                };
 
-                    // User cancelled the overwrite
-                    if (await overwriteDialog.ShowAsync() != ContentDialogResult.Primary)
-                        return;
-                }
-
-                // Remove the old variable from the environment
-                EnvironmentVariablesHelper.SetVariable(oldName, null, scope);
+                if (await overwriteDialog.ShowAsync() != ContentDialogResult.Primary)
+                    return;
             }
 
-            // Set the variable itself
-            EnvironmentVariablesHelper.SetVariable(newName, newValue, scope);
+            if (!EnvironmentVariablesViewModel.RenameOrUpdateRegistryVariable(oldName, newName, newValue, oldValue, preservedKind, scope))
+                throw new UnauthorizedAccessException("Unable to open the environment registry key for writing.");
 
-            // Remove both the old entry and any overwritten entry
-            var oldItem = targetList.FirstOrDefault(i => i.Variable == oldName);
+            _ = EnvironmentVariablesViewModel.NotifyEnvironmentChangedAsync();
+
+            var oldItem = targetList.FirstOrDefault(i => i.Variable.Equals(oldName, StringComparison.OrdinalIgnoreCase));
             if (oldItem != null) targetList.Remove(oldItem);
 
-            var overwrittenItem = targetList.FirstOrDefault(i => i.Variable == newName);
+            var overwrittenItem = targetList.FirstOrDefault(i => i.Variable.Equals(newName, StringComparison.OrdinalIgnoreCase));
             if (overwrittenItem != null) targetList.Remove(overwrittenItem);
 
-            // Add the fresh variable entry
             targetList.Add(new EnvironmentVariable()
             {
                 Variable = newName,
-                Value = newValue
+                Value = newValue,
+                ValueKind = preservedKind
             });
         }
         catch (Exception ex)
@@ -213,10 +218,9 @@ internal sealed partial class EnvironmentVariablesPage : Page
 
         try
         {
-            // Variable already exists (edge case)
-            var existing = scope == EnvironmentScope.User
-                ? ViewModel.UserVariables.FirstOrDefault(v => v.Variable.Equals(variableName, StringComparison.OrdinalIgnoreCase))
-                : ViewModel.SystemVariables.FirstOrDefault(v => v.Variable.Equals(variableName, StringComparison.OrdinalIgnoreCase));
+            var targetList = scope == EnvironmentScope.User ? ViewModel.UserVariables : ViewModel.SystemVariables;
+
+            var existing = targetList.FirstOrDefault(v => v.Variable.Equals(variableName, StringComparison.OrdinalIgnoreCase));
             if (existing is not null)
             {
                 ContentDialog overwriteDialog = new()
@@ -234,34 +238,22 @@ internal sealed partial class EnvironmentVariablesPage : Page
                     return;
             }
 
-            // Set the variable itself
-            EnvironmentVariablesHelper.SetVariable(variableName, variableValue, scope);
+            var valueKind = existing?.ValueKind ?? EnvironmentVariablesViewModel.DetermineNewValueKind(variableValue);
 
-            // Update the list
+            if (!EnvironmentVariablesViewModel.SetRegistryVariable(variableName, variableValue, valueKind, scope))
+                throw new UnauthorizedAccessException("Unable to open the environment registry key for writing.");
+
+            _ = EnvironmentVariablesViewModel.NotifyEnvironmentChangedAsync();
+
             if (existing is not null)
-            {
-                if (scope == EnvironmentScope.User)
-                    ViewModel.UserVariables.Remove(existing);
-                else
-                    ViewModel.SystemVariables.Remove(existing);
-            }
+                targetList.Remove(existing);
 
-            if (scope == EnvironmentScope.User)
+            targetList.Add(new EnvironmentVariable()
             {
-                ViewModel.UserVariables.Add(new EnvironmentVariable()
-                {
-                    Variable = variableName,
-                    Value = variableValue
-                });
-            }
-            else
-            {
-                ViewModel.SystemVariables.Add(new EnvironmentVariable()
-                {
-                    Variable = variableName,
-                    Value = variableValue
-                });
-            }
+                Variable = variableName,
+                Value = variableValue,
+                ValueKind = valueKind
+            });
         }
         catch (Exception ex)
         {

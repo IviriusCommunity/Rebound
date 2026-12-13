@@ -9,7 +9,7 @@ using System;
 
 namespace Rebound.ControlPanel.ViewModels;
 
-internal partial class AboutWindowsViewModel : ObservableObject
+internal partial class AboutWindowsViewModel : ObservableObject, IDisposable
 {
     public readonly SettingsListener _listener;
 
@@ -18,6 +18,11 @@ internal partial class AboutWindowsViewModel : ObservableObject
     public AboutWindowsViewModel()
     {
         _listener = new SettingsListener();
+    }
+
+    public void Dispose()
+    {
+        _listener.Dispose();
     }
 
     // Hardware information

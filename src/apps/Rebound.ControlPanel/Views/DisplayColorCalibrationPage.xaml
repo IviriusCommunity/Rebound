@@ -2045,13 +2045,13 @@
                                         </Border>
                                     </Grid>
                                 </Viewbox>
-                                <Grid Background="{x:Bind OriginalBrush, Mode=OneWay}" />
                             </Grid>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition />
                                     <ColumnDefinition />
                                 </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0" Background="{x:Bind OriginalBrush, Mode=OneWay}" />
                                 <Grid Grid.Column="1" Background="{x:Bind ModifiedBrush, Mode=OneWay}" />
                                 <Border
                                     Grid.Column="1"

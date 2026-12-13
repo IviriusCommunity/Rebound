@@ -20,6 +20,15 @@ namespace Rebound.ControlPanel.ViewModels;
 /// </summary>
 internal partial class DirectXViewModel : ObservableObject
 {
+    private const string D3D11Key = @"Software\Microsoft\Direct3D\Direct3D11";
+    private const string D3D12Key = @"Software\Microsoft\Direct3D\Direct3D12";
+    private const string DxgiKey = @"Software\Microsoft\Direct3D\DXGI";
+    private const string D2DKey = @"Software\Microsoft\Direct3D\Direct2D";
+    private const string D3DScopeKey = @"Software\Microsoft\Direct3D\Direct3D11\ScopeList";
+    private const string MuteListKey = @"Software\Microsoft\Direct3D\Direct3D11\MuteList";
+    private const string BreakListKey = @"Software\Microsoft\Direct3D\Direct3D11\BreakList";
+    private const string D2DScopeKey = @"Software\Microsoft\Direct3D\Direct2D\ScopeList";
+
     [ObservableProperty] public partial bool IsElevated { get; set; }
 
     #region D3D
@@ -307,104 +316,105 @@ internal partial class DirectXViewModel : ObservableObject
     {
         // --- D3D debug layer ---
         D3DDebugLayerMode = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.LoadDebugLayerDlls.KeyPath,
-            RegistrySettingsCatalog.LoadDebugLayerDlls.ValueName, 0);
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "LoadDebugLayerDlls", 0);
 
         ConservativeResourceStateTracking = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableConservativeResourceStateTracking.KeyPath,
-            RegistrySettingsCatalog.DisableConservativeResourceStateTracking.ValueName, 0) == 0;
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "DisableConservativeResourceStateTracking", 0) == 0;
 
         GpuSlowdownFactor = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.GPUSlowdownFactor.KeyPath,
-            RegistrySettingsCatalog.GPUSlowdownFactor.ValueName, 1);
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "GPUSlowdownFactor", 1);
 
         // --- GPU-based validation ---
         GpuBasedValidationMode = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.EnableGpuBasedValidation.KeyPath,
-            RegistrySettingsCatalog.EnableGpuBasedValidation.ValueName, 0);
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "EnableGpuBasedValidation", 0);
 
         PsoCreateFrontLoad = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.GpuBasedValidationPsoCreateFrontLoad.KeyPath,
-            RegistrySettingsCatalog.GpuBasedValidationPsoCreateFrontLoad.ValueName);
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "GpuBasedValidationPsoCreateFrontLoad");
 
         ShaderPatchMode = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.GpuBasedValidationShaderPatchMode.KeyPath,
-            RegistrySettingsCatalog.GpuBasedValidationShaderPatchMode.ValueName, 0);
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "GpuBasedValidationShaderPatchMode", 0);
 
-        // --- Synchronized command queues ---
-        var syncDisabled = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableSynchronizedCommandQueueValidation.KeyPath,
-            RegistrySettingsCatalog.DisableSynchronizedCommandQueueValidation.ValueName, 0);
-        SynchronizedCommandQueuesMode = syncDisabled == 0 ? 0 : 2;
+        // --- Synchronized command queues (0 = App Controlled, 1 = Force On, 2 = Force Off) ---
+        SynchronizedCommandQueuesMode = Math.Clamp(
+            RegistrySettingsEngine.GetValue<int>(
+                RegistryHive.CurrentUser,
+                D3D12Key,
+                "SynchronizedCommandQueueValidationMode", 0),
+            0, 2);
 
         // --- Mute ---
         MuteAllMessages = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.MuteDebugOutput.KeyPath,
-            RegistrySettingsCatalog.MuteDebugOutput.ValueName);
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "MuteDebugOutput");
 
         LoadMuteFlags();
         LoadMutedMessageIds();
 
         // --- Break ---
         BreakOnApiError = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.EnableBreakOnApiError.KeyPath,
-            RegistrySettingsCatalog.EnableBreakOnApiError.ValueName);
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "EnableBreakOnApiError");
 
         LoadBreakFlags();
         LoadBreakMessageIds();
 
         // --- Feature level / WARP ---
         var dword = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.MaxFeatureLevel.KeyPath,
-            RegistrySettingsCatalog.MaxFeatureLevel.ValueName, 0);
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "MaxFeatureLevel", 0);
 
         var match = Array.FindIndex(FeatureLevels, x => x.Dword == dword);
         FeatureLevelLimitIndex = match < 0 ? 0 : match;
 
         DisableFeatureLevelUpgrade = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableFeatureLevelUpgrade.KeyPath,
-            RegistrySettingsCatalog.DisableFeatureLevelUpgrade.ValueName);
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "DisableFeatureLevelUpgrade");
 
         ForceWarp = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.ForceWARP.KeyPath,
-            RegistrySettingsCatalog.ForceWARP.ValueName);
+            RegistryHive.CurrentUser,
+            DxgiKey,
+            "ForceWARP");
 
         // --- D3D scope apps ---
-        LoadScopeApps(RegistrySettingsCatalog.D3DScopeDrivers.KeyPath, D3DScopeApps);
+        LoadScopeApps(D3DScopeKey, D3DScopeApps);
 
         // --- D2D debug layer ---
         D2DDebugLayerMode = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.D2DEnableDebugLayer.KeyPath,
-            RegistrySettingsCatalog.D2DEnableDebugLayer.ValueName, 0);
+            RegistryHive.CurrentUser,
+            D2DKey,
+            "EnableDebugLayer", 0);
 
         D2DDebugLevel = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.D2DDebugLevel.KeyPath,
-            RegistrySettingsCatalog.D2DDebugLevel.ValueName, 0);
+            RegistryHive.CurrentUser,
+            D2DKey,
+            "DebugLevel", 0);
 
         // --- D2D scope apps ---
-        LoadScopeApps(RegistrySettingsCatalog.D2DScopeDrivers.KeyPath, D2DScopeApps);
+        LoadScopeApps(D2DScopeKey, D2DScopeApps);
     }
 
     private void LoadMuteFlags()
     {
         var flags = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.MuteFlags.KeyPath,
-            RegistrySettingsCatalog.MuteFlags.ValueName, 0);
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "MuteFlags", 0);
 
         MuteCorruption = (flags & (1 << 0)) != 0;
         MuteError = (flags & (1 << 1)) != 0;
@@ -427,9 +437,9 @@ internal partial class DirectXViewModel : ObservableObject
     private void LoadBreakFlags()
     {
         var flags = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.BreakFlags.KeyPath,
-            RegistrySettingsCatalog.BreakFlags.ValueName, 0);
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "BreakFlags", 0);
 
         BreakOnCorruption = (flags & (1 << 0)) != 0;
         BreakOnError = (flags & (1 << 1)) != 0;
@@ -452,7 +462,7 @@ internal partial class DirectXViewModel : ObservableObject
     private static void LoadScopeApps(string keyPath, ObservableCollection<string> collection)
     {
         collection.Clear();
-        using var key = Registry.LocalMachine.OpenSubKey(keyPath);
+        using var key = Registry.CurrentUser.OpenSubKey(keyPath);
         if (key == null) return;
         foreach (var name in key.GetValueNames())
         {
@@ -464,7 +474,7 @@ internal partial class DirectXViewModel : ObservableObject
     private void LoadMutedMessageIds()
     {
         MutedMessageIds.Clear();
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.MuteList.KeyPath);
+        using var key = Registry.CurrentUser.OpenSubKey(MuteListKey);
         if (key == null) return;
         foreach (var name in key.GetValueNames())
             MutedMessageIds.Add(name);
@@ -473,7 +483,7 @@ internal partial class DirectXViewModel : ObservableObject
     private void LoadBreakMessageIds()
     {
         BreakMessageIds.Clear();
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.BreakList.KeyPath);
+        using var key = Registry.CurrentUser.OpenSubKey(BreakListKey);
         if (key == null) return;
         foreach (var name in key.GetValueNames())
             BreakMessageIds.Add(name);
@@ -485,77 +495,73 @@ internal partial class DirectXViewModel : ObservableObject
 
     private void ApplyD3DDebugLayerSettings()
     {
-        RegistrySettingsEngine.EnsureKeyExists(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.LoadDebugLayerDlls.KeyPath);
-
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.LoadDebugLayerDlls.KeyPath,
-            RegistrySettingsCatalog.LoadDebugLayerDlls.ValueName,
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "LoadDebugLayerDlls",
             D3DDebugLayerMode);
 
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableConservativeResourceStateTracking.KeyPath,
-            RegistrySettingsCatalog.DisableConservativeResourceStateTracking.ValueName,
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "LoadDebugLayerDlls",
+            D3DDebugLayerMode);
+
+        RegistrySettingsEngine.SetValue(
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "DisableConservativeResourceStateTracking",
             ConservativeResourceStateTracking ? 0 : 1);
 
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.GPUSlowdownFactor.KeyPath,
-            RegistrySettingsCatalog.GPUSlowdownFactor.ValueName,
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "GPUSlowdownFactor",
             GpuSlowdownFactor);
     }
 
     private void ApplyGpuBasedValidationSettings()
     {
-        RegistrySettingsEngine.EnsureKeyExists(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.EnableGpuBasedValidation.KeyPath);
-
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.EnableGpuBasedValidation.KeyPath,
-            RegistrySettingsCatalog.EnableGpuBasedValidation.ValueName,
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "EnableGpuBasedValidation",
             GpuBasedValidationMode);
 
         RegistrySettingsEngine.SetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.GpuBasedValidationPsoCreateFrontLoad.KeyPath,
-            RegistrySettingsCatalog.GpuBasedValidationPsoCreateFrontLoad.ValueName,
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "GpuBasedValidationPsoCreateFrontLoad",
             PsoCreateFrontLoad);
 
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.GpuBasedValidationShaderPatchMode.KeyPath,
-            RegistrySettingsCatalog.GpuBasedValidationShaderPatchMode.ValueName,
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "GpuBasedValidationShaderPatchMode",
             ShaderPatchMode);
     }
 
     private void ApplySynchronizedCommandQueuesSettings()
     {
-        RegistrySettingsEngine.EnsureKeyExists(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableSynchronizedCommandQueueValidation.KeyPath);
-
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableSynchronizedCommandQueueValidation.KeyPath,
-            RegistrySettingsCatalog.DisableSynchronizedCommandQueueValidation.ValueName,
-            SynchronizedCommandQueuesMode == 2 ? 1 : 0);
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "SynchronizedCommandQueueValidationMode",
+            Math.Clamp(SynchronizedCommandQueuesMode, 0, 2));
     }
 
     private void ApplyMuteSettings()
     {
-        RegistrySettingsEngine.EnsureKeyExists(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.MuteDebugOutput.KeyPath);
+        RegistrySettingsEngine.SetBool(
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "MuteDebugOutput",
+            MuteAllMessages);
 
         RegistrySettingsEngine.SetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.MuteDebugOutput.KeyPath,
-            RegistrySettingsCatalog.MuteDebugOutput.ValueName,
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "MuteDebugOutput",
             MuteAllMessages);
 
         var flags = 0;
@@ -577,22 +583,30 @@ internal partial class DirectXViewModel : ObservableObject
         if (MuteShader) flags |= (1 << 15);
 
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.MuteFlags.KeyPath,
-            RegistrySettingsCatalog.MuteFlags.ValueName,
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "MuteFlags",
+            flags);
+
+        RegistrySettingsEngine.SetValue(
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "MuteFlags",
             flags);
     }
 
     private void ApplyBreakSettings()
     {
-        RegistrySettingsEngine.EnsureKeyExists(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.EnableBreakOnApiError.KeyPath);
+        RegistrySettingsEngine.SetBool(
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "EnableBreakOnApiError",
+            BreakOnApiError);
 
         RegistrySettingsEngine.SetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.EnableBreakOnApiError.KeyPath,
-            RegistrySettingsCatalog.EnableBreakOnApiError.ValueName,
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "EnableBreakOnApiError",
             BreakOnApiError);
 
         var flags = 0;
@@ -614,57 +628,59 @@ internal partial class DirectXViewModel : ObservableObject
         if (BreakOnShader) flags |= (1 << 15);
 
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.BreakFlags.KeyPath,
-            RegistrySettingsCatalog.BreakFlags.ValueName,
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "BreakFlags",
+            flags);
+
+        RegistrySettingsEngine.SetValue(
+            RegistryHive.CurrentUser,
+            D3D12Key,
+            "BreakFlags",
             flags);
     }
 
     private void ApplyFeatureLevelSettings()
     {
-        RegistrySettingsEngine.EnsureKeyExists(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.MaxFeatureLevel.KeyPath);
+        int maxFeatureLevel = (uint)FeatureLevelLimitIndex < (uint)FeatureLevels.Length
+            ? FeatureLevels[FeatureLevelLimitIndex].Dword
+            : 0;
 
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.MaxFeatureLevel.KeyPath,
-            RegistrySettingsCatalog.MaxFeatureLevel.ValueName,
-            FeatureLevels[FeatureLevelLimitIndex].Dword);
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "MaxFeatureLevel",
+            maxFeatureLevel);
 
         RegistrySettingsEngine.SetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableFeatureLevelUpgrade.KeyPath,
-            RegistrySettingsCatalog.DisableFeatureLevelUpgrade.ValueName,
+            RegistryHive.CurrentUser,
+            D3D11Key,
+            "DisableFeatureLevelUpgrade",
             DisableFeatureLevelUpgrade);
 
         RegistrySettingsEngine.SetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.ForceWARP.KeyPath,
-            RegistrySettingsCatalog.ForceWARP.ValueName,
+            RegistryHive.CurrentUser,
+            DxgiKey,
+            "ForceWARP",
             ForceWarp);
     }
 
     private void ApplyD2DDebugLayerSettings()
     {
-        RegistrySettingsEngine.EnsureKeyExists(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.D2DEnableDebugLayer.KeyPath);
-
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.D2DEnableDebugLayer.KeyPath,
-            RegistrySettingsCatalog.D2DEnableDebugLayer.ValueName,
+            RegistryHive.CurrentUser,
+            D2DKey,
+            "EnableDebugLayer",
             D2DDebugLayerMode);
 
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.D2DDebugLevel.KeyPath,
-            RegistrySettingsCatalog.D2DDebugLevel.ValueName,
+            RegistryHive.CurrentUser,
+            D2DKey,
+            "DebugLevel",
             D2DDebugLevel);
     }
 
-    #endregion 
+    #endregion
 
     #region D3D scope commands
 
@@ -672,8 +688,7 @@ internal partial class DirectXViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(data) || D3DScopeApps.Contains(data)) return;
 
-        RegistrySettingsEngine.EnsureKeyExists(RegistryHive.LocalMachine, RegistrySettingsCatalog.D3DScopeDrivers.KeyPath);
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.D3DScopeDrivers.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.CreateSubKey(D3DScopeKey);
         key?.SetValue(Path.GetFileName(data), data, RegistryValueKind.String);
 
         D3DScopeApps.Add(data);
@@ -684,16 +699,16 @@ internal partial class DirectXViewModel : ObservableObject
     {
         if (SelectedD3DScopeAppIndex >= D3DScopeApps.Count || SelectedD3DScopeAppIndex < 0) return;
 
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.D3DScopeDrivers.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(D3DScopeKey, writable: true);
         key?.DeleteValue(Path.GetFileName(D3DScopeApps[SelectedD3DScopeAppIndex]), throwOnMissingValue: false);
 
-        D3DScopeApps.Remove(D3DScopeApps[SelectedD3DScopeAppIndex]);
+        D3DScopeApps.RemoveAt(SelectedD3DScopeAppIndex);
     }
 
     [RelayCommand]
     public void ClearAllD3DScopeApps()
     {
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.D3DScopeDrivers.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(D3DScopeKey, writable: true);
         if (key != null)
             foreach (var name in key.GetValueNames())
                 key.DeleteValue(name, throwOnMissingValue: false);
@@ -708,13 +723,13 @@ internal partial class DirectXViewModel : ObservableObject
     [RelayCommand]
     public void AddMutedMessageIdImpl(string data)
     {
-        if (string.IsNullOrWhiteSpace(data) || MutedMessageIds.Contains(data)) return;
+        var trimmed = data?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || MutedMessageIds.Contains(trimmed)) return;
 
-        RegistrySettingsEngine.EnsureKeyExists(RegistryHive.LocalMachine, RegistrySettingsCatalog.MuteList.KeyPath);
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.MuteList.KeyPath, writable: true);
-        key?.SetValue(Path.GetFileName(data), data, RegistryValueKind.String);
+        using var key = Registry.CurrentUser.CreateSubKey(MuteListKey);
+        key?.SetValue(trimmed, trimmed, RegistryValueKind.String);
 
-        MutedMessageIds.Add(data);
+        MutedMessageIds.Add(trimmed);
     }
 
     [RelayCommand]
@@ -722,16 +737,16 @@ internal partial class DirectXViewModel : ObservableObject
     {
         if (SelectedMutedMessageId >= MutedMessageIds.Count || SelectedMutedMessageId < 0) return;
 
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.MuteList.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(MuteListKey, writable: true);
         key?.DeleteValue(MutedMessageIds[SelectedMutedMessageId], throwOnMissingValue: false);
 
-        MutedMessageIds.Remove(MutedMessageIds[SelectedMutedMessageId]);
+        MutedMessageIds.RemoveAt(SelectedMutedMessageId);
     }
 
     [RelayCommand]
     public void ClearAllMutedMessageIds()
     {
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.MuteList.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(MuteListKey, writable: true);
         if (key != null)
             foreach (var name in key.GetValueNames())
                 key.DeleteValue(name, throwOnMissingValue: false);
@@ -746,13 +761,13 @@ internal partial class DirectXViewModel : ObservableObject
     [RelayCommand]
     public void AddBreakMessageIdImpl(string data)
     {
-        if (string.IsNullOrWhiteSpace(data) || BreakMessageIds.Contains(data)) return;
+        var trimmed = data?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || BreakMessageIds.Contains(trimmed)) return;
 
-        RegistrySettingsEngine.EnsureKeyExists(RegistryHive.LocalMachine, RegistrySettingsCatalog.BreakList.KeyPath);
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.BreakList.KeyPath, writable: true);
-        key?.SetValue(Path.GetFileName(data), data, RegistryValueKind.String);
+        using var key = Registry.CurrentUser.CreateSubKey(BreakListKey);
+        key?.SetValue(trimmed, trimmed, RegistryValueKind.String);
 
-        BreakMessageIds.Add(data);
+        BreakMessageIds.Add(trimmed);
     }
 
     [RelayCommand]
@@ -760,16 +775,16 @@ internal partial class DirectXViewModel : ObservableObject
     {
         if (SelectedBreakMessageId >= BreakMessageIds.Count || SelectedBreakMessageId < 0) return;
 
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.BreakList.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(BreakListKey, writable: true);
         key?.DeleteValue(BreakMessageIds[SelectedBreakMessageId], throwOnMissingValue: false);
 
-        BreakMessageIds.Remove(BreakMessageIds[SelectedBreakMessageId]);
+        BreakMessageIds.RemoveAt(SelectedBreakMessageId);
     }
 
     [RelayCommand]
     public void ClearAllBreakMessageIds()
     {
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.BreakList.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(BreakListKey, writable: true);
         if (key != null)
             foreach (var name in key.GetValueNames())
                 key.DeleteValue(name, throwOnMissingValue: false);
@@ -786,8 +801,7 @@ internal partial class DirectXViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(data) || D2DScopeApps.Contains(data)) return;
 
-        RegistrySettingsEngine.EnsureKeyExists(RegistryHive.LocalMachine, RegistrySettingsCatalog.D2DScopeDrivers.KeyPath);
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.D2DScopeDrivers.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.CreateSubKey(D2DScopeKey);
         key?.SetValue(Path.GetFileName(data), data, RegistryValueKind.String);
 
         D2DScopeApps.Add(data);
@@ -796,18 +810,18 @@ internal partial class DirectXViewModel : ObservableObject
     [RelayCommand]
     public void RemoveD2DScopeApp()
     {
-        if (SelectedD2DScopeAppIndex >= D2DScopeApps.Count || SelectedD2DScopeAppIndex >= 0) return;
+        if (SelectedD2DScopeAppIndex >= D2DScopeApps.Count || SelectedD2DScopeAppIndex < 0) return;
 
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.D2DScopeDrivers.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(D2DScopeKey, writable: true);
         key?.DeleteValue(Path.GetFileName(D2DScopeApps[SelectedD2DScopeAppIndex]), throwOnMissingValue: false);
 
-        D2DScopeApps.Remove(D2DScopeApps[SelectedD2DScopeAppIndex]);
+        D2DScopeApps.RemoveAt(SelectedD2DScopeAppIndex);
     }
 
     [RelayCommand]
     public void ClearAllD2DScopeApps()
     {
-        using var key = Registry.LocalMachine.OpenSubKey(RegistrySettingsCatalog.D2DScopeDrivers.KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(D2DScopeKey, writable: true);
         if (key != null)
             foreach (var name in key.GetValueNames())
                 key.DeleteValue(name, throwOnMissingValue: false);
