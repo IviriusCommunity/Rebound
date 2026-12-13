@@ -7,12 +7,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TerraFX.Interop.Windows;
-using static TerraFX.Interop.Windows.DOMAIN;
 using static TerraFX.Interop.Windows.SE;
-using static TerraFX.Interop.Windows.SECURITY;
 using static TerraFX.Interop.Windows.TOKEN;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -135,6 +136,75 @@ internal static unsafe class DMAService
             "Microsoft Store has specific options available in some regions")
     };
 
+    private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
+
+    private static string GetCurrentCountryCode()
+    {
+        try
+        {
+            var code = new global::Windows.Globalization.GeographicRegion().CodeTwoLetter;
+            if (!string.IsNullOrWhiteSpace(code))
+                return code;
+        }
+        catch { }
+
+        return RegionInfo.CurrentRegion.TwoLetterISORegionName;
+    }
+
+    /// <summary>
+    /// Reads all policy GUID states from the DMA policy JSON file in a single pass.
+    /// Absent GUIDs are omitted from the returned dictionary.
+    /// </summary>
+    public static Dictionary<string, bool> ReadAllDmaFeatureStates()
+    {
+        var results = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        if (!File.Exists(PolicyFilePath))
+            return results;
+
+        string currentUserCountryCode = GetCurrentCountryCode();
+
+        try
+        {
+            var json = JsonNode.Parse(File.ReadAllText(PolicyFilePath));
+            var policies = json?["policies"]?.AsArray();
+
+            if (policies == null)
+                return results;
+
+            foreach (var policyNode in policies)
+            {
+                if (policyNode is not JsonObject policy) continue;
+
+                var locatedGuid = policy["guid"]?.ToString();
+                if (string.IsNullOrEmpty(locatedGuid))
+                    continue;
+
+                results[locatedGuid] = EvaluatePolicyForRegion(policy, currentUserCountryCode);
+            }
+        }
+        catch { }
+
+        return results;
+    }
+
+    private static bool EvaluatePolicyForRegion(JsonObject policy, string currentUserCountryCode)
+    {
+        var regionNode = policy["conditions"]?["region"];
+        var enabledRegions = regionNode?["enabled"]?.AsArray();
+        var disabledRegions = regionNode?["disabled"]?.AsArray();
+
+        if (enabledRegions != null && enabledRegions.Count > 0)
+            return enabledRegions.Any(r => string.Equals(r?.ToString(), currentUserCountryCode, StringComparison.OrdinalIgnoreCase));
+
+        if (disabledRegions != null && disabledRegions.Count > 0)
+            return !disabledRegions.Any(r => string.Equals(r?.ToString(), currentUserCountryCode, StringComparison.OrdinalIgnoreCase));
+
+        var defaultState = policy["defaultState"]?.ToString();
+        return !string.IsNullOrEmpty(defaultState)
+            && string.Equals(defaultState, "enabled", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>
     /// Checks if a target DMA feature GUID is enabled for the current region.
     /// </summary>
@@ -143,89 +213,35 @@ internal static unsafe class DMAService
         if (string.IsNullOrEmpty(targetGuid))
             return false;
 
-        string policyPath = PolicyFilePath;
-
-        if (!File.Exists(policyPath))
-            return false;
-
-        string currentUserCountryCode = RegionInfo.CurrentRegion.TwoLetterISORegionName;
-
-        try
-        {
-            var json = JsonNode.Parse(File.ReadAllText(policyPath));
-            var policies = json?["policies"]?.AsArray();
-
-            if (policies == null)
-                return false;
-
-            foreach (var policyNode in policies)
-            {
-                if (policyNode is not JsonObject policy) continue;
-
-                var locatedGuid = policy["guid"]?.ToString();
-                if (!string.Equals(locatedGuid, targetGuid, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                var regionNode = policy["conditions"]?["region"];
-                var enabledRegions = regionNode?["enabled"]?.AsArray();
-                var disabledRegions = regionNode?["disabled"]?.AsArray();
-
-                // Whitelist check ('enabled' array)
-                if (enabledRegions != null && enabledRegions.Count > 0)
-                {
-                    bool isWhitelisted = enabledRegions.Any(r => string.Equals(r?.ToString(), currentUserCountryCode, StringComparison.OrdinalIgnoreCase));
-                    return isWhitelisted;
-                }
-
-                // Blacklist check ('disabled' array)
-                if (disabledRegions != null && disabledRegions.Count > 0)
-                {
-                    bool isBlacklisted = disabledRegions.Any(r => string.Equals(r?.ToString(), currentUserCountryCode, StringComparison.OrdinalIgnoreCase));
-                    bool isEnabled = !isBlacklisted;
-                    return isEnabled;
-                }
-
-                // Fallback to defaultState
-                var defaultState = policy["defaultState"]?.ToString();
-                if (!string.IsNullOrEmpty(defaultState))
-                {
-                    bool isEnabled = string.Equals(defaultState, "enabled", StringComparison.OrdinalIgnoreCase);
-                    return isEnabled;
-                }
-
-                return false;
-            }
-        }
-        catch { }
-
-        return false;
+        return ReadAllDmaFeatureStates().TryGetValue(targetGuid, out var isEnabled) && isEnabled;
     }
 
     /// <summary>
-    /// Grants access permissions and updates the JSON policy file for the specified feature.
+    /// Grants temporary write access while preserving existing ACLs and updates the JSON policy file for a single feature.
     /// </summary>
     public static void ToggleDmaFeature(string targetGuid, bool enable)
     {
         if (string.IsNullOrEmpty(targetGuid))
             return;
 
-        string policyPath = PolicyFilePath;
+        ToggleDmaFeatures(new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            [targetGuid] = enable
+        });
+    }
+
+    /// <summary>
+    /// Applies one or more DMA policy updates in a single read/write pass while preserving existing ACLs and restoring original ownership.
+    /// </summary>
+    public static void ToggleDmaFeatures(IReadOnlyDictionary<string, bool> updates)
+    {
+        if (updates == null || updates.Count == 0 || !File.Exists(PolicyFilePath))
+            return;
 
         try
         {
-            bool canWrite;
-            try
-            {
-                using FileStream fs = File.Open(policyPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                canWrite = true;
-            }
-            catch { canWrite = false; }
-
-            if (!canWrite)
-                TakeOwnershipAndGrantAccess(policyPath);
-
-            var currentUserCountryCode = RegionInfo.CurrentRegion.TwoLetterISORegionName;
-            var jsonStr = File.ReadAllText(policyPath);
+            var currentUserCountryCode = GetCurrentCountryCode();
+            var jsonStr = File.ReadAllText(PolicyFilePath);
             var json = JsonNode.Parse(jsonStr);
             var policies = json?["policies"]?.AsArray();
 
@@ -239,14 +255,12 @@ internal static unsafe class DMAService
                 if (policyNode is not JsonObject policy) continue;
 
                 var locatedGuid = policy["guid"]?.ToString();
-                if (!string.Equals(locatedGuid, targetGuid, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrEmpty(locatedGuid) || !updates.TryGetValue(locatedGuid, out bool enable))
                     continue;
 
-                // Determine baseline policy type (defaultState defaults to 'disabled' if unspecified)
                 string defaultState = policy["defaultState"]?.ToString() ?? "disabled";
                 bool isDefaultEnabled = string.Equals(defaultState, "enabled", StringComparison.OrdinalIgnoreCase);
 
-                // Ensure nested JSON structures exist down to conditions.region
                 if (policy["conditions"] is not JsonObject conditionsNode)
                 {
                     conditionsNode = [];
@@ -259,10 +273,8 @@ internal static unsafe class DMAService
                     conditionsNode["region"] = regionNode;
                 }
 
-                // Execute logic based on defaultState strategy
                 if (isDefaultEnabled)
                 {
-                    // Default enabled -> blacklist ('disabled' array)
                     var disabledArray = regionNode["disabled"]?.AsArray();
                     if (disabledArray == null)
                     {
@@ -270,25 +282,21 @@ internal static unsafe class DMAService
                         regionNode["disabled"] = disabledArray;
                     }
 
-                    // Locate existing entry matching region code
                     var existingItem = disabledArray.FirstOrDefault(r => string.Equals(r?.ToString(), currentUserCountryCode, StringComparison.OrdinalIgnoreCase));
 
                     if (enable && existingItem != null)
                     {
-                        // To enable, remove from blacklist
                         disabledArray.Remove(existingItem);
                         modified = true;
                     }
                     else if (!enable && existingItem == null)
                     {
-                        // To disable, add to blacklist
                         disabledArray.Add((JsonNode?)JsonValue.Create(currentUserCountryCode));
                         modified = true;
                     }
                 }
                 else
                 {
-                    // Default disabled -> use whitelist ('enabled' array)
                     var enabledArray = regionNode["enabled"]?.AsArray();
                     if (enabledArray == null)
                     {
@@ -296,124 +304,121 @@ internal static unsafe class DMAService
                         regionNode["enabled"] = enabledArray;
                     }
 
-                    // Locate existing entry matching region code
                     var existingItem = enabledArray.FirstOrDefault(r => string.Equals(r?.ToString(), currentUserCountryCode, StringComparison.OrdinalIgnoreCase));
 
                     if (enable && existingItem == null)
                     {
-                        // To enable, add to whitelist
                         enabledArray.Add((JsonNode?)JsonValue.Create(currentUserCountryCode));
                         modified = true;
                     }
                     else if (!enable && existingItem != null)
                     {
-                        // To disable, remove from whitelist
                         enabledArray.Remove(existingItem);
                         modified = true;
                     }
                 }
             }
 
-            if (modified)
-            {
-                var options = new JsonSerializerOptions { WriteIndented = true };
-                File.WriteAllText(policyPath, json?.ToJsonString(options));
-            }
+            if (!modified || json == null)
+                return;
+
+            byte[] utf8Bytes = Encoding.UTF8.GetBytes(json.ToJsonString(SerializerOptions));
+            WritePolicyFilePreservingAcl(PolicyFilePath, utf8Bytes);
         }
         catch { }
     }
 
-    /// <summary>
-    /// Uses TerraFX raw P/Invoke to adjust process token, take ownership, and set DACL.
-    /// </summary>
-    private static unsafe void TakeOwnershipAndGrantAccess(string path)
+    private static void WritePolicyFilePreservingAcl(string path, byte[] content)
     {
-        HANDLE hToken;
-        if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken))
+        bool canWrite;
+        try
         {
-            EnablePrivilege(hToken, "SeTakeOwnershipPrivilege");
-            EnablePrivilege(hToken, "SeRestorePrivilege");
-            CloseHandle(hToken);
+            using var probe = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            canWrite = true;
+        }
+        catch
+        {
+            canWrite = false;
         }
 
-        // Handle SID allocation natively using Win32 FreeSid
-        void* pAdminSid = null;
-        SID_IDENTIFIER_AUTHORITY ntAuthority = default;
-        ntAuthority.Value[5] = 5;
-
-        if (!AllocateAndInitializeSid(
-            &ntAuthority,
-            2,
-            SECURITY_BUILTIN_DOMAIN_RID,
-            DOMAIN_ALIAS_RID_ADMINS,
-            0, 0, 0, 0, 0, 0,
-            &pAdminSid))
+        if (canWrite)
         {
-            throw new InvalidOperationException("Failed to initialize Administrator SID.");
+            WriteBytesInPlace(path, content);
+            return;
         }
+
+        byte[]? originalDescriptor = null;
+        bool aclModified = false;
+        HANDLE hToken = HANDLE.NULL;
+        bool hasToken = OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &hToken);
 
         try
         {
-            using StringPtr pPath = path;
-
-            // Take ownership
-            uint resultOwner = SetNamedSecurityInfoW(
-                pPath.GetChars(),
-                SE_OBJECT_TYPE.SE_FILE_OBJECT,
-                OWNER_SECURITY_INFORMATION,
-                pAdminSid,
-                null, null, null);
-
-            if (resultOwner != 0)
+            if (hasToken)
             {
-                throw new UnauthorizedAccessException($"Failed to set owner. Win32 Error Code: {resultOwner}");
+                SetPrivilege(hToken, "SeTakeOwnershipPrivilege", true);
+                SetPrivilege(hToken, "SeRestorePrivilege", true);
             }
 
-            // Build DACL
-            EXPLICIT_ACCESS_W ea = default;
-            ea.grfAccessPermissions = GENERIC_ALL;
-            ea.grfAccessMode = ACCESS_MODE.SET_ACCESS;
-            ea.grfInheritance = NO_INHERITANCE;
-            ea.Trustee.TrusteeForm = TRUSTEE_FORM.TRUSTEE_IS_SID;
-            ea.Trustee.TrusteeType = TRUSTEE_TYPE.TRUSTEE_IS_GROUP;
-            ea.Trustee.ptstrName = (char*)pAdminSid;
+            var fileInfo = new FileInfo(path);
+            var adminSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
 
-            ACL* pNewDacl = null;
-            uint resultAcl = SetEntriesInAclW(1, &ea, null, &pNewDacl);
-            if (resultAcl != 0)
-            {
-                throw new UnauthorizedAccessException($"Failed to build ACL. Win32 Error Code: {resultAcl}");
-            }
+            originalDescriptor = fileInfo
+                .GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access)
+                .GetSecurityDescriptorBinaryForm();
 
-            try
-            {
-                // Apply new DACL
-                uint resultDacl = SetNamedSecurityInfoW(
-                    pPath.GetChars(),
-                    SE_OBJECT_TYPE.SE_FILE_OBJECT,
-                    DACL_SECURITY_INFORMATION,
-                    null,
-                    null,
-                    pNewDacl,
-                    null);
+            var ownerSecurity = new FileSecurity();
+            ownerSecurity.SetOwner(adminSid);
+            fileInfo.SetAccessControl(ownerSecurity);
+            aclModified = true;
 
-                if (resultDacl != 0)
-                {
-                    throw new UnauthorizedAccessException($"Failed to set DACL. Win32 Error Code: {resultDacl}");
-                }
-            }
-            finally
-            {
-                LocalFree((HLOCAL)pNewDacl);
-            }
+            // Merge Modify access for Administrators without stripping TrustedInstaller, SYSTEM, Users, or AppContainer ACEs.
+            var daclSecurity = fileInfo.GetAccessControl(AccessControlSections.Access);
+            daclSecurity.AddAccessRule(new FileSystemAccessRule(
+                adminSid,
+                FileSystemRights.Modify,
+                AccessControlType.Allow));
+            fileInfo.SetAccessControl(daclSecurity);
+
+            WriteBytesInPlace(path, content);
         }
         finally
         {
-            FreeSid(pAdminSid);
+            if (aclModified && originalDescriptor != null)
+            {
+                try
+                {
+                    var fileInfo = new FileInfo(path);
+
+                    var restoreDacl = new FileSecurity();
+                    restoreDacl.SetSecurityDescriptorBinaryForm(originalDescriptor, AccessControlSections.Access);
+                    fileInfo.SetAccessControl(restoreDacl);
+
+                    var restoreOwner = new FileSecurity();
+                    restoreOwner.SetSecurityDescriptorBinaryForm(originalDescriptor, AccessControlSections.Owner);
+                    fileInfo.SetAccessControl(restoreOwner);
+                }
+                catch { }
+            }
+
+            if (hasToken)
+            {
+                SetPrivilege(hToken, "SeTakeOwnershipPrivilege", false);
+                SetPrivilege(hToken, "SeRestorePrivilege", false);
+                CloseHandle(hToken);
+            }
         }
     }
 
-    private static void EnablePrivilege(HANDLE hToken, string privilegeName)
+    private static void WriteBytesInPlace(string path, byte[] content)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.Read);
+        fs.SetLength(content.Length);
+        fs.Write(content, 0, content.Length);
+        fs.Flush(flushToDisk: true);
+    }
+
+    private static void SetPrivilege(HANDLE hToken, string privilegeName, bool enable)
     {
         using StringPtr privName = privilegeName;
         using ObjectPtr<TOKEN_PRIVILEGES> tp = new();
@@ -425,7 +430,7 @@ internal static unsafe class DMAService
         if (LookupPrivilegeValueW(null, privName.GetChars(), &localLuid))
         {
             pTp->Privileges[0].Luid = localLuid;
-            pTp->Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            pTp->Privileges[0].Attributes = enable ? (uint)SE_PRIVILEGE_ENABLED : 0u;
 
             AdjustTokenPrivileges(hToken, FALSE, tp.Get(), (uint)sizeof(TOKEN_PRIVILEGES), null, null);
         }

@@ -44,28 +44,37 @@ public static class EnvironmentVariablesHelper
             uint type = 0;
             uint cbData = 0;
 
-            // Query first for buffer size requirements
             status = RegQueryValueExW(hKey, lpValueName.GetChars(), null, &type, null, &cbData);
-            
-            if (status == ERROR_FILE_NOT_FOUND) 
+            if (status == ERROR_FILE_NOT_FOUND)
                 return null;
             if (status is not ERROR_SUCCESS and not ERROR_MORE_DATA)
                 return null;
+            if (type != REG.REG_SZ && type != REG.REG_EXPAND_SZ)
+                return null;
+            if (cbData == 0)
+                return string.Empty;
 
-            // Allocate buffer on native heap (cbData is in bytes)
-            byte* pBuffer = (byte*)NativeMemory.Alloc(cbData);
-            try
+            for (var attempt = 0; attempt < 4; attempt++)
             {
-                status = RegQueryValueExW(hKey, lpValueName.GetChars(), null, &type, pBuffer, &cbData);
-                if (status != ERROR_SUCCESS) return null;
+                var allocatedBytes = cbData;
+                byte* pBuffer = (byte*)NativeMemory.Alloc(allocatedBytes);
+                try
+                {
+                    status = RegQueryValueExW(hKey, lpValueName.GetChars(), null, &type, pBuffer, &cbData);
+                    if (status == ERROR_MORE_DATA)
+                        continue;
+                    if (status != ERROR_SUCCESS || (type != REG.REG_SZ && type != REG.REG_EXPAND_SZ))
+                        return null;
 
-                // Marshal string depending on data type (REG_SZ or REG_EXPAND_SZ)
-                return new string((char*)pBuffer, 0, (int)(cbData / sizeof(char))).TrimEnd('\0');
+                    return new string((char*)pBuffer, 0, (int)(cbData / sizeof(char))).TrimEnd('\0');
+                }
+                finally
+                {
+                    NativeMemory.Free(pBuffer);
+                }
             }
-            finally
-            {
-                NativeMemory.Free(pBuffer);
-            }
+
+            return null;
         }
         finally
         {
@@ -99,18 +108,33 @@ public static class EnvironmentVariablesHelper
                 return results;
 
             maxNameLen++; // Null terminator
-            char* nameBuffer = (char*)NativeMemory.Alloc(maxNameLen * sizeof(char));
-            byte* dataBuffer = (byte*)NativeMemory.Alloc(maxValueLen);
+            uint dataCapacity = Math.Max(maxValueLen, (uint)sizeof(char));
+            char* nameBuffer = null;
+            byte* dataBuffer = null;
 
             try
             {
+                nameBuffer = (char*)NativeMemory.Alloc(maxNameLen * sizeof(char));
+                dataBuffer = (byte*)NativeMemory.Alloc(dataCapacity);
+
                 for (uint i = 0; i < cValues; i++)
                 {
                     uint nameLen = maxNameLen;
-                    uint dataLen = maxValueLen;
+                    uint dataLen = dataCapacity;
                     uint type = 0;
 
-                    if (RegEnumValueW(hKey, i, nameBuffer, &nameLen, null, &type, dataBuffer, &dataLen) == ERROR_SUCCESS)
+                    var enumStatus = RegEnumValueW(hKey, i, nameBuffer, &nameLen, null, &type, dataBuffer, &dataLen);
+                    if (enumStatus == ERROR_MORE_DATA && dataLen > dataCapacity)
+                    {
+                        NativeMemory.Free(dataBuffer);
+                        dataBuffer = null;
+                        dataCapacity = dataLen;
+                        dataBuffer = (byte*)NativeMemory.Alloc(dataCapacity);
+                        nameLen = maxNameLen;
+                        enumStatus = RegEnumValueW(hKey, i, nameBuffer, &nameLen, null, &type, dataBuffer, &dataLen);
+                    }
+
+                    if (enumStatus == ERROR_SUCCESS && (type == REG.REG_SZ || type == REG.REG_EXPAND_SZ))
                     {
                         string name = new string(nameBuffer, 0, (int)nameLen);
                         string value = new string((char*)dataBuffer, 0, (int)(dataLen / sizeof(char))).TrimEnd('\0');
@@ -162,13 +186,20 @@ public static class EnvironmentVariablesHelper
             }
             else
             {
-                // Setting the environment variable
+                // Preserve existing REG_EXPAND_SZ; for new/REG_SZ values only promote on paired %VAR% tokens.
+                uint existingType = 0;
+                uint existingSize = 0;
+                bool preserveExpandSz =
+                    RegQueryValueExW(hKey, lpValueName.GetChars(), null, &existingType, null, &existingSize) is ERROR_SUCCESS or ERROR_MORE_DATA &&
+                    existingType == REG.REG_EXPAND_SZ;
+
                 fixed (char* lpData = value)
                 {
                     uint cbData = (uint)((value.Length + 1) * sizeof(char));
 
-                    // Use REG_EXPAND_SZ if it contains variable references like %USERPROFILE%
-                    uint type = value.Contains('%', StringComparison.InvariantCultureIgnoreCase) ? REG.REG_EXPAND_SZ : REG.REG_SZ;
+                    uint type = (preserveExpandSz || HasEnvironmentVariableReference(value))
+                        ? REG.REG_EXPAND_SZ
+                        : REG.REG_SZ;
 
                     status = RegSetValueExW(hKey, lpValueName.GetChars(), 0, type, (byte*)lpData, cbData);
                     if (status != ERROR_SUCCESS) return false;
@@ -183,6 +214,37 @@ public static class EnvironmentVariablesHelper
         // Inform the system of the global environment block updates
         NotifySystemEnvironmentChanged();
         return true;
+    }
+
+    private static bool HasEnvironmentVariableReference(string value)
+    {
+        var first = value.IndexOf('%', StringComparison.Ordinal);
+        while (first >= 0 && first + 2 < value.Length)
+        {
+            var second = value.IndexOf('%', first + 1);
+            if (second < 0)
+                return false;
+
+            if (second > first + 1)
+            {
+                var token = value.AsSpan(first + 1, second - first - 1);
+                var valid = true;
+                foreach (var c in token)
+                {
+                    if (char.IsWhiteSpace(c) || c == '=' || c == ';' || c == '\\' || c == '/')
+                    {
+                        valid = false;
+                        break;
+                    }
+                }
+                if (valid)
+                    return true;
+            }
+
+            first = second;
+        }
+
+        return false;
     }
 
     /// <summary>

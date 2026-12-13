@@ -203,6 +203,7 @@
                     ItemsSource="{x:Bind Suggestions}"
                     PlaceholderText="Search..."
                     QueryIcon="Find"
+                    QuerySubmitted="AutoSuggestBox_QuerySubmitted"
                     Style="{StaticResource RoundedAutoSuggestBoxStyle}"
                     SuggestionChosen="AutoSuggestBox_SuggestionChosen"
                     TextChanged="AutoSuggestBox_TextChanged">

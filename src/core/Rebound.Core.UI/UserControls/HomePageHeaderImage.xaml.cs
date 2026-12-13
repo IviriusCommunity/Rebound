@@ -38,7 +38,7 @@ namespace WinUIGallery.Controls
             set => SetValue(ImageHorizontalAlignmentProperty, value);
         }
         public static readonly DependencyProperty ImageProperty =
-            DependencyProperty.Register("Image", typeof(ImageSource), typeof(HomePageHeaderImage), new PropertyMetadata(new BitmapImage()));
+            DependencyProperty.Register("Image", typeof(ImageSource), typeof(HomePageHeaderImage), new PropertyMetadata(null));
 
         public static readonly DependencyProperty HorizontalAlignmentRatioProperty =
             DependencyProperty.Register("HorizontalAlignmentRatio", typeof(double), typeof(HomePageHeaderImage), new PropertyMetadata((double)0));
@@ -48,6 +48,7 @@ namespace WinUIGallery.Controls
         private CompositionEffectBrush? _imageGridEffectBrush;
         private ExpressionAnimation? _imageGridSizeAnimation;
         private ExpressionAnimation? _bottomGradientStartPointAnimation;
+        private ExpressionAnimation? _bottomGradientEndPointAnimation;
         private SpriteVisual? _imageGridSpriteVisual;
         private CompositionSurfaceBrush? _imageGridSurfaceBrush;
         private Visual? _imageGridVisual;
@@ -60,6 +61,8 @@ namespace WinUIGallery.Controls
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            CleanupComposition();
+
             _imageGridVisual = ElementCompositionPreview.GetElementVisual(ImageGrid);
             _compositor = _imageGridVisual.Compositor;
 
@@ -76,11 +79,12 @@ namespace WinUIGallery.Controls
 
             _bottomGradientStartPointAnimation = CreateExpressionAnimation(nameof(CompositionLinearGradientBrush.StartPoint), $"Vector2(0.5, Visual.Size.Y - this.{GradientSizeKey})");
             SetBottomGradientStartPoint();
+            _bottomGradientEndPointAnimation = CreateExpressionAnimation(nameof(CompositionLinearGradientBrush.EndPoint), "Vector2(0.5, Visual.Size.Y)");
 
             _imageGridBottomGradientBrush = _compositor.CreateLinearGradientBrush();
             _imageGridBottomGradientBrush.MappingMode = CompositionMappingMode.Absolute;
             _imageGridBottomGradientBrush.StartAnimation(_bottomGradientStartPointAnimation!);
-            _imageGridBottomGradientBrush.StartAnimation(CreateExpressionAnimation(nameof(CompositionLinearGradientBrush.EndPoint), "Vector2(0.5, Visual.Size.Y)")!);
+            _imageGridBottomGradientBrush.StartAnimation(_bottomGradientEndPointAnimation!);
             _imageGridBottomGradientBrush.CreateColorStopsWithEasingFunction(EasingType.Sine, EasingMode.EaseInOut, 0f, 1f);
 
             using var alphaMask = new AlphaMaskEffect
@@ -89,7 +93,7 @@ namespace WinUIGallery.Controls
                 AlphaMask = new CompositionEffectSourceParameter("Gradient")
             };
 
-            var effectFactory = _compositor.CreateEffectFactory(alphaMask);
+            using var effectFactory = _compositor.CreateEffectFactory(alphaMask);
             _imageGridEffectBrush = effectFactory.CreateBrush();
             _imageGridEffectBrush.SetSourceParameter("ImageGrid", _imageGridSurfaceBrush);
             _imageGridEffectBrush.SetSourceParameter("Gradient", _imageGridBottomGradientBrush);
@@ -118,11 +122,11 @@ namespace WinUIGallery.Controls
             }
         }
 
-        public ImageSource Image
+        public ImageSource? Image
         {
             get
             {
-                return (ImageSource)GetValue(ImageProperty);
+                return (ImageSource?)GetValue(ImageProperty);
             }
             set
             {
@@ -134,14 +138,51 @@ namespace WinUIGallery.Controls
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            CleanupComposition();
+        }
+
+        private void CleanupComposition()
+        {
             ElementCompositionPreview.SetElementChildVisual(ImageGridSurfaceRec, null);
+            ElementCompositionPreview.GetElementVisual(ImageGridSurfaceRec).ParentForTransform = null;
+
             _imageGridSpriteVisual?.Dispose();
+            _imageGridSpriteVisual = null;
+
             _imageGridEffectBrush?.Dispose();
+            _imageGridEffectBrush = null;
+
+            if (_imageGridBottomGradientBrush is not null)
+            {
+                var stops = _imageGridBottomGradientBrush.ColorStops;
+                for (var i = stops.Count - 1; i >= 0; i--)
+                {
+                    var stop = stops[i];
+                    stops.RemoveAt(i);
+                    stop.Dispose();
+                }
+
+                _imageGridBottomGradientBrush.Dispose();
+                _imageGridBottomGradientBrush = null;
+            }
+
             _imageGridSurfaceBrush?.Dispose();
+            _imageGridSurfaceBrush = null;
+
             _imageGridVisualSurface?.Dispose();
+            _imageGridVisualSurface = null;
+
             _imageGridSizeAnimation?.Dispose();
+            _imageGridSizeAnimation = null;
+
             _bottomGradientStartPointAnimation?.Dispose();
             _bottomGradientStartPointAnimation = null;
+
+            _bottomGradientEndPointAnimation?.Dispose();
+            _bottomGradientEndPointAnimation = null;
+
+            _imageGridVisual = null;
+            _compositor = null;
         }
         private void OnLoading(FrameworkElement sender, object args)
         {

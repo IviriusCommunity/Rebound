@@ -2,34 +2,49 @@
 // Licensed under the MIT License.
 
 using Rebound.Core.Native.Windows;
-using Rebound.Core.Native.Wrappers;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
+using static TerraFX.Interop.Windows.Windows;
 
 namespace Rebound.Core.SystemInformation.Hardware;
 
 public static class GPU
 {
+    private static readonly Lock _usageLock = new();
+    private static long _lastQueryTick;
+    private static int _lastUsage;
+
     /// <returns>
     /// The current GPU usage, in percentage.
     /// </returns>
     public static unsafe int GetUsage()
     {
-        double maxUsage = 0;
+        lock (_usageLock)
+        {
+            var now = Environment.TickCount64;
+            if (_lastQueryTick != 0 && now - _lastQueryTick < 900)
+                return _lastUsage;
 
-        WmiConnection.Shared.ExecuteWmiQuery(
-            "SELECT UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE Name LIKE '%engtype_3D%'",
-            ptr =>
+            double maxUsage = 0;
+
+            if (WmiConnection.Shared.ExecuteWmiQuery(
+                "SELECT UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE Name LIKE '%engtype_3D%'",
+                ptr =>
+                {
+                    var usage = WmiConnection.GetDouble((IWbemClassObject*)ptr, "UtilizationPercentage");
+                    if (usage > maxUsage) maxUsage = usage;
+                }))
             {
-                var usage = WmiConnection.GetDouble((IWbemClassObject*)ptr, "UtilizationPercentage");
-                if (usage > maxUsage) maxUsage = usage;
-            });
+                _lastUsage = (int)Math.Clamp(maxUsage, 0, 100);
+            }
 
-        return (int)Math.Clamp(maxUsage, 0, 100);
+            _lastQueryTick = Environment.TickCount64;
+            return _lastUsage;
+        }
     }
 
     /// <summary>
-    /// Queries the current GPU name via registry.
+    /// Queries the current GPU name via DXGI.
     /// </summary>
     /// <returns>
     /// The current GPU name. If none, Unknown.
@@ -38,12 +53,22 @@ public static class GPU
     {
         using ComPtr<IDXGIFactory> factory = default;
         using ComPtr<IDXGIAdapter> adapter = default;
-        using ObjectPtr<Guid> iid = IID.IID_IDXGIFactory;
+        var iid = IID.IID_IDXGIFactory;
 
-        DirectX.CreateDXGIFactory(iid.Get(), (void**)&factory);
-        factory.Get()->EnumAdapters(0, adapter.GetAddressOf());
-        DXGI_ADAPTER_DESC desc;
-        adapter.Get()->GetDesc(&desc);
-        return Normalizer.NormalizeTrademarkSymbols(new string(&desc.Description.e0));
+        if (FAILED(DirectX.CreateDXGIFactory(&iid, (void**)factory.GetAddressOf())) || factory.Get() == null)
+            return "Unknown";
+
+        if (FAILED(factory.Get()->EnumAdapters(0, adapter.GetAddressOf())) || adapter.Get() == null)
+            return "Unknown";
+
+        DXGI_ADAPTER_DESC desc = default;
+        if (FAILED(adapter.Get()->GetDesc(&desc)))
+            return "Unknown";
+
+        var descSpan = new ReadOnlySpan<char>(&desc.Description.e0, 128);
+        var nullIndex = descSpan.IndexOf('\0');
+        var rawName = nullIndex >= 0 ? new string(descSpan[..nullIndex]) : new string(descSpan);
+        var normalized = Normalizer.NormalizeTrademarkSymbols(rawName);
+        return string.IsNullOrWhiteSpace(normalized) ? "Unknown" : normalized;
     }
 }

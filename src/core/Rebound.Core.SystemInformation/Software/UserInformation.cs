@@ -26,30 +26,40 @@ public static class UserInformation
     {
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();
 
-        // If not elevated, the current check is already accurate
-        if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
-        {
-            // Could still be admin but running unelevated — check via group membership
-            using WindowsIdentity? linked = GetLinkedToken(identity);
-            if (linked != null)
-                return new WindowsPrincipal(linked).IsInRole(WindowsBuiltInRole.Administrator);
-        }
+        if (new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
+            return true;
 
-        return true;
+        using WindowsIdentity? linked = GetLinkedToken(identity);
+        return linked != null && new WindowsPrincipal(linked).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
     private static unsafe WindowsIdentity? GetLinkedToken(WindowsIdentity identity)
     {
+        nint linkedToken = 0;
         try
         {
-            nint linkedToken;
-            if (!GetTokenInformation(new((void*)identity.Token), TOKEN_INFORMATION_CLASS.TokenLinkedToken,
-                    &linkedToken, (uint)sizeof(nint), null))
+            uint returnLength = 0;
+            if (!GetTokenInformation(
+                    new((void*)identity.Token),
+                    TOKEN_INFORMATION_CLASS.TokenLinkedToken,
+                    &linkedToken,
+                    (uint)sizeof(nint),
+                    &returnLength) ||
+                linkedToken == 0)
+            {
                 return null;
+            }
 
             return new WindowsIdentity(linkedToken);
         }
         catch { return null; }
+        finally
+        {
+            if (linkedToken != 0)
+            {
+                _ = CloseHandle(new((void*)linkedToken));
+            }
+        }
     }
 
     /// <summary>
@@ -58,20 +68,25 @@ public static class UserInformation
     public static unsafe string GetPasswordLastSet()
     {
         using var userName = new StringPtr(Environment.UserName);
-        USER_INFO_2* info;
-        HRESULT hr = NetApi.NetUserGetInfo(null, userName.GetChars(), 2, (byte**)&info);
+        USER_INFO_2* info = null;
+        try
+        {
+            HRESULT hr = NetApi.NetUserGetInfo(null, userName.GetChars(), 2, (byte**)&info);
+            if (FAILED(hr) || info == null) return "Never";
 
-        if (hr != S.S_OK) return "Never";
-
-        long ticks = info->usri2_password_age;
-        hr = NetApi.NetApiBufferFree(info);
-
-        if (FAILED(hr)) return "Something went wrong.";
-
-        return DateTimeOffset.UtcNow
-            .AddSeconds(-ticks)
-            .ToLocalTime()
-            .ToString("g", CultureInfo.CurrentCulture);
+            long ticks = info->usri2_password_age;
+            return DateTimeOffset.UtcNow
+                .AddSeconds(-ticks)
+                .ToLocalTime()
+                .ToString("g", CultureInfo.CurrentCulture);
+        }
+        finally
+        {
+            if (info != null)
+            {
+                _ = NetApi.NetApiBufferFree(info);
+            }
+        }
     }
 
     /// <summary>
@@ -80,30 +95,40 @@ public static class UserInformation
     /// </summary>
     public static unsafe string GetPasswordExpiry()
     {
+        const uint UF_DONT_EXPIRE_PASSWD = 0x10000;
+
         using var userName = new StringPtr(Environment.UserName);
-        USER_INFO_2* info;
-        HRESULT hr = NetApi.NetUserGetInfo(null, userName.GetChars(), 2, (byte**)&info);
+        USER_INFO_2* info = null;
+        USER_MODALS_INFO_0* modals = null;
 
-        if (hr != S.S_OK) return "Never";
+        try
+        {
+            HRESULT hr = NetApi.NetUserGetInfo(null, userName.GetChars(), 2, (byte**)&info);
+            if (FAILED(hr) || info == null) return "Never";
 
-        uint passwordAge = info->usri2_password_age;
-        hr = NetApi.NetApiBufferFree(info);
+            uint passwordAge = info->usri2_password_age;
+            if ((info->usri2_flags & UF_DONT_EXPIRE_PASSWD) != 0)
+                return "Never";
 
-        if (FAILED(hr)) return "Something went wrong.";
+            hr = NetApi.NetUserModalsGet(null, 0, (byte**)&modals);
+            if (FAILED(hr) || modals == null) return "Never";
 
-        USER_MODALS_INFO_0* modals;
-        NetApi.NetUserModalsGet(null, 0, (byte**)&modals);
-        uint maxPasswordAge = modals->usrmod0_max_passwd_age;
-        hr = NetApi.NetApiBufferFree(modals);
+            uint maxPasswordAge = modals->usrmod0_max_passwd_age;
+            if (maxPasswordAge == uint.MaxValue) return "Never";
 
-        if (FAILED(hr)) return "Something went wrong.";
-        if (maxPasswordAge == uint.MaxValue) return "Never";
-
-        return DateTimeOffset.UtcNow
-            .AddSeconds(-passwordAge)
-            .AddSeconds(maxPasswordAge)
-            .ToLocalTime()
-            .ToString("g", CultureInfo.CurrentCulture);
+            return DateTimeOffset.UtcNow
+                .AddSeconds(-passwordAge)
+                .AddSeconds(maxPasswordAge)
+                .ToLocalTime()
+                .ToString("g", CultureInfo.CurrentCulture);
+        }
+        finally
+        {
+            if (modals != null)
+                _ = NetApi.NetApiBufferFree(modals);
+            if (info != null)
+                _ = NetApi.NetApiBufferFree(info);
+        }
     }
 
     /// <summary>
@@ -114,21 +139,19 @@ public static class UserInformation
     /// </returns>
     public static bool IsMicrosoftAccount()
     {
+        using var identity = WindowsIdentity.GetCurrent();
+        var currentSid = identity.User?.Value;
+        if (string.IsNullOrEmpty(currentSid)) return false;
+
         using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\IdentityStore\LogonCache");
         if (key == null) return false;
 
         foreach (var guid in key.GetSubKeyNames())
         {
-            using var sid2name = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\IdentityStore\LogonCache\{guid}\Sid2Name");
-            if (sid2name == null) continue;
-
-            foreach (var sid in sid2name.GetSubKeyNames())
-            {
-                using var sidKey = sid2name.OpenSubKey(sid);
-                var authority = sidKey?.GetValue("AuthenticatingAuthority") as string;
-                if (authority?.Equals("MicrosoftAccount", StringComparison.OrdinalIgnoreCase) == true)
-                    return true;
-            }
+            using var sidKey = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\IdentityStore\LogonCache\{guid}\Sid2Name\{currentSid}");
+            var authority = sidKey?.GetValue("AuthenticatingAuthority") as string;
+            if (authority?.Equals("MicrosoftAccount", StringComparison.OrdinalIgnoreCase) == true)
+                return true;
         }
 
         return false;
@@ -171,7 +194,7 @@ public static class UserInformation
             char* wallpaperPtr = null;
             hr = desktopWallpaper.Get()->GetWallpaper(null, &wallpaperPtr);
 
-            if (FAILED(hr)) return null;
+            if (FAILED(hr) || wallpaperPtr == null) return null;
 
             var wallpaperPath = new string(wallpaperPtr);
             CoTaskMemFree(wallpaperPtr);
@@ -232,32 +255,32 @@ public static class UserInformation
         {
             HRESULT hr;
             using var userName = new StringPtr(Environment.UserName);
-            byte* bufPtr;
+            byte* bufPtr = null;
 
-            // Query full user info (level 2) via NetUserGetInfo
-            hr = NetApi.NetUserGetInfo(
-                null,
-                userName.GetChars(),
-                2,
-                &bufPtr);
-
-            if (SUCCEEDED(hr) && bufPtr != null)
+            try
             {
-                // Cast unmanaged buffer to blittable struct
-                var info = *(USER_INFO_2*)(nint)bufPtr;
+                hr = NetApi.NetUserGetInfo(
+                    null,
+                    userName.GetChars(),
+                    2,
+                    &bufPtr);
 
-                // Convert PCWSTR -> managed string safely
-                string fullName = new string(info.usri2_full_name);
-
-                // Free the unmanaged buffer
-                hr = NetApi.NetApiBufferFree(bufPtr);
-
-                if (FAILED(hr))
-                    return "Something went wrong.";
-
-                if (!string.IsNullOrEmpty(fullName))
+                if (SUCCEEDED(hr) && bufPtr != null)
                 {
-                    return fullName;
+                    var info = *(USER_INFO_2*)(nint)bufPtr;
+                    string? fullName = info.usri2_full_name != null ? new string(info.usri2_full_name) : null;
+
+                    if (!string.IsNullOrEmpty(fullName))
+                    {
+                        return fullName;
+                    }
+                }
+            }
+            finally
+            {
+                if (bufPtr != null)
+                {
+                    _ = NetApi.NetApiBufferFree(bufPtr);
                 }
             }
         }

@@ -6,7 +6,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Rebound.ControlPanel.ViewModels;
 using Rebound.Core.Settings;
+using Rebound.Core.SystemInformation.Hardware;
 using Rebound.Core.SystemInformation.Software;
+using System;
 using System.Threading.Tasks;
 
 namespace Rebound.ControlPanel.Views;
@@ -25,28 +27,34 @@ internal sealed partial class AboutWindowsPage : Page
     {
         InitializeComponent();
         Loaded += MainPage_Loaded;
+        Unloaded += MainPage_Unloaded;
     }
 
-    private async void MainPage_Loaded(object sender, RoutedEventArgs e)
+    private void MainPage_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= MainPage_Loaded;
 
-        // Fast init
+        // Fast registry-only init
         ViewModel.InitializePrimarySoftware();
-        ViewModel.InitializePrimaryHardware();
 
-        // All heavy work off UI thread
+        // Heavy hardware/WMI/storage/activation queries run off the UI thread
         _ = LoadDeferredAsync();
 
-        ViewModel._listener.SettingChanged += (s, e) =>
-        {
-            _dispatcherQueue.EnqueueAsync(() =>
-            {
-                UpdateCustomBranding();
-            });
-        };
+        ViewModel._listener.SettingChanged += OnSettingChanged;
 
         UpdateCustomBranding();
+    }
+
+    private void MainPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        Unloaded -= MainPage_Unloaded;
+        ViewModel._listener.SettingChanged -= OnSettingChanged;
+        ViewModel.Dispose();
+    }
+
+    private void OnSettingChanged(object? sender, SettingChangedEventArgs e)
+    {
+        _ = _dispatcherQueue.EnqueueAsync(UpdateCustomBranding);
     }
 
     private void UpdateCustomBranding()
@@ -65,40 +73,84 @@ internal sealed partial class AboutWindowsPage : Page
 
     private async Task LoadDeferredAsync()
     {
-        // Capture everything on background thread
-        var results = await Task.Run(() =>
+        try
         {
-            var activationType = WindowsInformation.GetWindowsActivationType();
-            var activationInfo = activationType switch
+            var results = await Task.Run(() =>
             {
-                WindowsActivationType.Unlicensed => "Unlicensed",
-                WindowsActivationType.Activated => "Activated",
-                WindowsActivationType.GracePeriod => "Grace period",
-                WindowsActivationType.NonGenuine => "Non-genuine",
-                WindowsActivationType.ExtendedGracePeriod => "Extended grace period",
-                _ => "Unknown"
-            };
+                long installedRam = 0, usableRam = 0, pagefileSize = 0;
+                double windowsOccupied = 0, totalOccupied = 0;
+                string cpuName = "Unknown", cpuArch = "Unknown", gpuName = "Unknown";
+                string manufacturer = "Unknown", model = "Unknown", motherboard = "Unknown";
 
-            // Activation severity
-            var severity = activationType switch
-            {
-                WindowsActivationType.Unlicensed => InfoBarSeverity.Error,
-                WindowsActivationType.Activated => InfoBarSeverity.Success,
-                WindowsActivationType.GracePeriod => InfoBarSeverity.Warning,
-                WindowsActivationType.NonGenuine => InfoBarSeverity.Error,
-                WindowsActivationType.ExtendedGracePeriod => InfoBarSeverity.Warning,
-                _ => InfoBarSeverity.Informational
-            };
+                try { installedRam = RAM.GetInstalledRam(); } catch { }
+                try { usableRam = RAM.GetUsableRam(); } catch { }
+                try { cpuName = CPU.GetName(); } catch { }
+                try { cpuArch = CPU.GetArchitecture(); } catch { }
+                try { gpuName = GPU.GetName(); } catch { }
+                try { pagefileSize = RAM.GetPageFileSize(); } catch { }
+                try { windowsOccupied = Storage.GetWindowsDriveOccupiedSpacePercentage(); } catch { }
+                try { totalOccupied = Storage.GetTotalOccupiedSpacePercentage(); } catch { }
+                try { manufacturer = Device.GetDeviceManufacturer(); } catch { }
+                try { model = Device.GetDeviceModel(); } catch { }
+                try { motherboard = Device.GetMotherboardModel(); } catch { }
 
-            return new
-            {
-                activationInfo,
-                severity
-            };
-        }).ConfigureAwait(true);
+                var activationType = WindowsActivationType.Unknown;
+                try { activationType = WindowsInformation.GetWindowsActivationType(); } catch { }
 
-        // Marshal all results back to UI thread in one shot
-        ViewModel.WindowsActivationInfo = results.activationInfo;
-        WindowsActivationSeverity = results.severity;
+                var activationInfo = activationType switch
+                {
+                    WindowsActivationType.Unlicensed => "Unlicensed",
+                    WindowsActivationType.Activated => "Activated",
+                    WindowsActivationType.GracePeriod => "Grace period",
+                    WindowsActivationType.NonGenuine => "Non-genuine",
+                    WindowsActivationType.ExtendedGracePeriod => "Extended grace period",
+                    _ => "Unknown"
+                };
+
+                var severity = activationType switch
+                {
+                    WindowsActivationType.Unlicensed => InfoBarSeverity.Error,
+                    WindowsActivationType.Activated => InfoBarSeverity.Success,
+                    WindowsActivationType.GracePeriod => InfoBarSeverity.Warning,
+                    WindowsActivationType.NonGenuine => InfoBarSeverity.Error,
+                    WindowsActivationType.ExtendedGracePeriod => InfoBarSeverity.Warning,
+                    _ => InfoBarSeverity.Informational
+                };
+
+                return new
+                {
+                    installedRam,
+                    usableRam,
+                    cpuName,
+                    cpuArch,
+                    gpuName,
+                    pagefileSize,
+                    windowsOccupied,
+                    totalOccupied,
+                    manufacturer,
+                    model,
+                    motherboard,
+                    activationInfo,
+                    severity
+                };
+            }).ConfigureAwait(true);
+
+            ViewModel.InstalledRam = results.installedRam;
+            ViewModel.UsableRam = results.usableRam;
+            ViewModel.CpuName = results.cpuName;
+            ViewModel.CpuArchitecture = results.cpuArch;
+            ViewModel.GpuName = results.gpuName;
+            ViewModel.PagefileSize = results.pagefileSize;
+            ViewModel.WindowsOccupiedSpace = results.windowsOccupied;
+            ViewModel.WindowsOccupiedSpaceString = ((int)results.windowsOccupied).ToString((IFormatProvider?)null);
+            ViewModel.TotalOccupiedSpace = results.totalOccupied;
+            ViewModel.TotalOccupiedSpaceString = ((int)results.totalOccupied).ToString((IFormatProvider?)null);
+            ViewModel.DeviceManufacturer = results.manufacturer;
+            ViewModel.DeviceModel = results.model;
+            ViewModel.MotherboardModel = results.motherboard;
+            ViewModel.WindowsActivationInfo = results.activationInfo;
+            WindowsActivationSeverity = results.severity;
+        }
+        catch { }
     }
 }

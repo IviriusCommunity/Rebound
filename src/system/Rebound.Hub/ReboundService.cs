@@ -78,52 +78,166 @@ internal partial class ReboundService : ObservableObject
     [ObservableProperty] public partial bool HasSideloadedMods { get; set; }
 
     private readonly SemaphoreSlim _initializationLock = new(1, 1);
+    private readonly SemaphoreSlim _operationLock = new(1, 1);
+    private readonly SemaphoreSlim _dialogLock = new(1, 1);
+    private readonly object _startupGate = new();
+    private readonly object _handlerGate = new();
+    private Task? _startupTask;
     private bool _isInitialized;
+    private bool _autoRepairCompleted;
 
-    public async Task LoadModsStatesAsync()
+    internal SemaphoreSlim DialogLock => _dialogLock;
+
+    private static void RunOnUiThread(Action action)
+    {
+        App.MainWindow?.DispatcherQueue.TryEnqueue(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "Rebound Service",
+                    "UI thread dispatch failed.",
+                    LogMessageSeverity.Error,
+                    ex);
+            }
+        });
+    }
+
+    private static Task FlushUiThreadAsync()
+    {
+        var dispatcher = App.MainWindow?.DispatcherQueue;
+        if (dispatcher is null)
+            return Task.CompletedTask;
+
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!dispatcher.TryEnqueue(() => tcs.TrySetResult()))
+            return Task.CompletedTask;
+
+        return tcs.Task;
+    }
+
+    public Task EnsureInitializedAsync()
+    {
+        lock (_startupGate)
+        {
+            if (_startupTask is null || _startupTask.IsFaulted || _startupTask.IsCanceled)
+                _startupTask = RunStartupAsync();
+
+            return _startupTask;
+        }
+    }
+
+    private async Task RunStartupAsync()
+    {
+        AttachConfirmationHandlers();
+        await LoadModsStatesAsync().ConfigureAwait(false);
+        await InitializeAsync().ConfigureAwait(false);
+        await CheckForUpdatesAsync().ConfigureAwait(false);
+    }
+
+    public Task LoadModsStatesAsync() => LoadModsStatesCoreAsync(manageLoadingState: true);
+
+    private async Task<bool> LoadModsStatesCoreAsync(bool manageLoadingState)
     {
         await _initializationLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () => IsLoading = true);
+            if (manageLoadingState)
+                RunOnUiThread(() => IsLoading = true);
 
             if (Catalog.MandatoryMods == null || Catalog.Mods == null)
             {
-                App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+                RunOnUiThread(() =>
                 {
-                    IsLoading = false;
+                    if (manageLoadingState)
+                        IsLoading = false;
                     IsReboundEnabled = false;
                 });
-                return;
+                return false;
             }
 
-            // Run all UpdateIntegrityAsync on UI thread and await them
-            var mandatoryResults = await Task.WhenAll(Catalog.MandatoryMods.Select(mod => mod.UpdateIntegrityAsync())).ConfigureAwait(true);
+            // Execute blocking cog integrity probes on background threads; Mod posts property updates to UI.
+            var mandatoryResults = await Task.WhenAll(
+                Catalog.MandatoryMods.Select(mod => Task.Run(mod.UpdateIntegrityAsync)))
+                .ConfigureAwait(false);
 
             bool enabled = mandatoryResults.All(r => r.Installed && r.Intact);
 
-            await Task.WhenAll(Catalog.Mods.Select(mod => mod.UpdateIntegrityAsync())).ConfigureAwait(true);
+            await Task.WhenAll(
+                Catalog.Mods.Select(mod => Task.Run(mod.UpdateIntegrityAsync)))
+                .ConfigureAwait(false);
 
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+            var hasSideloaded = Catalog.SideloadedMods?.Count > 0;
+
+            RunOnUiThread(() =>
             {
                 IsReboundEnabled = enabled;
-                HasSideloadedMods = Catalog.SideloadedMods?.Count > 0;
-                IsLoading = false;
+                HasSideloadedMods = hasSideloaded;
+                if (manageLoadingState)
+                    IsLoading = false;
             });
 
+            await FlushUiThreadAsync().ConfigureAwait(false);
+
             _isInitialized = true;
+            return enabled;
         }
-        catch
+        catch (Exception ex)
         {
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+            ReboundLogger.WriteToLog(
+                "Rebound Service",
+                "Failed to load mod states.",
+                LogMessageSeverity.Error,
+                ex);
+
+            RunOnUiThread(() =>
             {
-                IsLoading = false;
+                if (manageLoadingState)
+                    IsLoading = false;
                 IsReboundEnabled = false;
             });
+            return false;
         }
         finally
         {
             _initializationLock.Release();
+        }
+    }
+
+    private void AttachConfirmationHandlers()
+    {
+        lock (_handlerGate)
+        {
+            if (Catalog.MandatoryMods != null)
+            {
+                foreach (var mod in Catalog.MandatoryMods)
+                {
+                    mod.OnConfirmationRequested -= Mod_OnConfirmationRequested;
+                    mod.OnConfirmationRequested += Mod_OnConfirmationRequested;
+                }
+            }
+
+            if (Catalog.Mods != null)
+            {
+                foreach (var mod in Catalog.Mods)
+                {
+                    mod.OnConfirmationRequested -= Mod_OnConfirmationRequested;
+                    mod.OnConfirmationRequested += Mod_OnConfirmationRequested;
+                }
+            }
+
+            if (Catalog.SideloadedMods != null)
+            {
+                foreach (var mod in Catalog.SideloadedMods)
+                {
+                    mod.OnConfirmationRequested -= Mod_OnConfirmationRequested;
+                    mod.OnConfirmationRequested += Mod_OnConfirmationRequested;
+                }
+            }
         }
     }
 
@@ -132,88 +246,136 @@ internal partial class ReboundService : ObservableObject
         if (!_isInitialized)
             return;
 
+        // Subscribe confirmation handlers once before any repair runs so prompts never hang.
+        AttachConfirmationHandlers();
+
+        if (_autoRepairCompleted)
+            return;
+
+        await _operationLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (IsReboundEnabled)
+            if (_autoRepairCompleted)
+                return;
+
+            _autoRepairCompleted = true;
+
+            if (Catalog.MandatoryMods == null)
+                return;
+
+            var isReboundInstalled = await Task.Run(ReboundPresenceEngine.IsReboundInstalledAsync).ConfigureAwait(false);
+            if (!isReboundInstalled)
+                return;
+
+            var modsToRepair = Catalog.MandatoryMods
+                .Where(mod => !mod.IsIntact || !mod.IsInstalled)
+                .ToList();
+
+            if (modsToRepair.Count == 0)
+                return;
+
+            RunOnUiThread(() => IsLoading = true);
+
+            foreach (var mod in modsToRepair)
             {
-                var repairTasks = Catalog.MandatoryMods
-                    .Where(mod => !mod.IsIntact)
-                    .Select(async mod =>
-                    {
-                        try
-                        {
-                            await mod.RepairAsync().ConfigureAwait(false);
-                        }
-                        catch
-                        {
-
-                        }
-                    })
-                    .ToList();
-
-                await Task.WhenAll(repairTasks).ConfigureAwait(false);
+                try
+                {
+                    await mod.RepairAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    ReboundLogger.WriteToLog(
+                        "Rebound Service",
+                        $"Auto-repair failed for mandatory mod {mod.Name}.",
+                        LogMessageSeverity.Error,
+                        ex);
+                }
             }
-            foreach (var mod in Catalog.MandatoryMods)
-                mod.OnConfirmationRequested += Mod_OnConfirmationRequested;
-            foreach (var mod in Catalog.Mods)
-                mod.OnConfirmationRequested += Mod_OnConfirmationRequested;
-            foreach (var mod in Catalog.SideloadedMods)
-                mod.OnConfirmationRequested += Mod_OnConfirmationRequested;
-        }
-        catch
-        {
 
+            await LoadModsStatesCoreAsync(manageLoadingState: false).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            ReboundLogger.WriteToLog(
+                "Rebound Service",
+                "InitializeAsync failed.",
+                LogMessageSeverity.Error,
+                ex);
+        }
+        finally
+        {
+            RunOnUiThread(() => IsLoading = false);
+            _operationLock.Release();
         }
     }
 
     public async Task CheckForUpdatesAsync()
     {
+        bool updateAvailable = false;
+
         try
         {
-            if (await ReboundPresenceEngine.IsReboundInstalledAsync().ConfigureAwait(true))
+            var isInstalled = await Task.Run(ReboundPresenceEngine.IsReboundInstalledAsync).ConfigureAwait(false);
+
+            if (isInstalled)
             {
-                var version = await File.ReadAllTextAsync(Variables.ReboundCurrentVersionFile).ConfigureAwait(true);
-
-                var updateAvailable = Variables.ReboundVersion != version;
-                var versionText = $"Current version: {version}  -  New version: {Variables.ReboundVersion}";
-
-                App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+                if (File.Exists(Variables.ReboundCurrentVersionFile))
                 {
-                    CurrentVersion = version;
-                    IsUpdateAvailable = updateAvailable;
-                    VersionText = versionText;
-                });
+                    var version = (await File.ReadAllTextAsync(Variables.ReboundCurrentVersionFile).ConfigureAwait(false)).Trim();
 
-                if (updateAvailable)
-                {
+                    updateAvailable = !string.Equals(Variables.ReboundVersion, version, StringComparison.Ordinal);
+                    var versionText = $"Current version: {version}  -  New version: {Variables.ReboundVersion}";
+
+                    RunOnUiThread(() =>
+                    {
+                        CurrentVersion = version;
+                        IsUpdateAvailable = updateAvailable;
+                        VersionText = versionText;
+                    });
+
                     ReboundLogger.WriteToLog(
                         "Rebound Service",
-                        $"Update available: {version} -> {Variables.ReboundVersion}");
+                        updateAvailable
+                            ? $"Update available: {version} -> {Variables.ReboundVersion}"
+                            : "Already on latest version, no update needed.");
                 }
                 else
                 {
+                    Directory.CreateDirectory(Variables.ReboundDataFolder);
+                    await File.WriteAllTextAsync(Variables.ReboundCurrentVersionFile, Variables.ReboundVersion).ConfigureAwait(false);
+
+                    RunOnUiThread(() =>
+                    {
+                        CurrentVersion = Variables.ReboundVersion;
+                        IsUpdateAvailable = false;
+                        VersionText = string.Empty;
+                    });
+
                     ReboundLogger.WriteToLog(
                         "Rebound Service",
-                        "Already on latest version, no update needed.");
+                        $"Version file missing on existing install; wrote current version: {Variables.ReboundVersion}");
                 }
             }
             else
             {
-                ReboundLogger.WriteToLog(
-                    "Rebound Service",
-                    "Version file not found, creating new version file...");
+                Directory.CreateDirectory(Variables.ReboundDataFolder);
 
-                await File.WriteAllTextAsync(Variables.ReboundCurrentVersionFile, Variables.ReboundVersion).ConfigureAwait(true);
+                if (!File.Exists(Variables.ReboundCurrentVersionFile))
+                {
+                    ReboundLogger.WriteToLog(
+                        "Rebound Service",
+                        "Version file not found, creating new version file...");
 
-                App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+                    await File.WriteAllTextAsync(Variables.ReboundCurrentVersionFile, Variables.ReboundVersion).ConfigureAwait(false);
+                }
+
+                RunOnUiThread(() =>
                 {
                     CurrentVersion = Variables.ReboundVersion;
                     IsUpdateAvailable = false;
+                    VersionText = string.Empty;
                 });
 
-                ReboundLogger.WriteToLog(
-                    "Rebound Service",
-                    $"Version file created with version: {Variables.ReboundVersion}");
                 ReboundLogger.WriteToLog(
                     "Rebound Service",
                     "Treating as fresh install, no update available.");
@@ -231,7 +393,9 @@ internal partial class ReboundService : ObservableObject
                 LogMessageSeverity.Error,
                 ex);
 
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+            updateAvailable = false;
+
+            RunOnUiThread(() =>
             {
                 IsUpdateAvailable = false;
                 VersionText = "Unable to check for updates";
@@ -242,12 +406,23 @@ internal partial class ReboundService : ObservableObject
                 "Set IsUpdateAvailable to false due to error.");
         }
 
-        App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+        RunOnUiThread(() =>
         {
-            if (IsUpdateAvailable)
-                BadgeNotificationManager.Current.SetBadgeAsGlyph(BadgeNotificationGlyph.Away);
-            else
-                BadgeNotificationManager.Current.ClearBadge();
+            try
+            {
+                if (updateAvailable)
+                    BadgeNotificationManager.Current.SetBadgeAsGlyph(BadgeNotificationGlyph.Away);
+                else
+                    BadgeNotificationManager.Current.ClearBadge();
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "Rebound Service",
+                    "Failed to update badge notification.",
+                    LogMessageSeverity.Warning,
+                    ex);
+            }
         });
     }
 
@@ -262,119 +437,171 @@ internal partial class ReboundService : ObservableObject
     [RelayCommand]
     public static async Task CopyInstalledReboundVersionAsync()
     {
-        if (File.Exists(Variables.ReboundCurrentVersionFile))
+        try
         {
-            var version = await File.ReadAllTextAsync(Variables.ReboundCurrentVersionFile).ConfigureAwait(true);
+            if (File.Exists(Variables.ReboundCurrentVersionFile))
+            {
+                var version = (await File.ReadAllTextAsync(Variables.ReboundCurrentVersionFile).ConfigureAwait(true)).Trim();
 
-            var package = new DataPackage();
-            package.SetText(version);
-            Clipboard.SetContent(package);
+                var package = new DataPackage();
+                package.SetText(version);
+                Clipboard.SetContent(package);
+            }
+        }
+        catch (Exception ex)
+        {
+            ReboundLogger.WriteToLog(
+                "Rebound Service",
+                "Failed to copy installed Rebound version.",
+                LogMessageSeverity.Error,
+                ex);
         }
     }
 
     [RelayCommand]
-    public static async Task InstallTemplateAsync(string templStr)
+    public async Task InstallTemplateAsync(string templStr)
     {
-        // Uninstall all mods first
-        foreach (var mod in Catalog.Mods)
+        await _operationLock.WaitAsync().ConfigureAwait(false);
+        try
         {
-            await mod.UninstallAsync().ConfigureAwait(true);
+            RunOnUiThread(() => IsLoading = true);
+
+            if (Catalog.Mods == null)
+                return;
+
+            // Uninstall only installed or partially-installed mods
+            foreach (var mod in Catalog.Mods)
+            {
+                if (mod.IsInstalled || !mod.IsIntact)
+                    await mod.UninstallAsync().ConfigureAwait(false);
+            }
+
+            // Parse input to template enum
+            var template = templStr switch
+            {
+                "Basic" => InstallationTemplate.Basic,
+                "Recommended" => InstallationTemplate.Recommended,
+                "Complete" => InstallationTemplate.Complete,
+                "Extras" => InstallationTemplate.Extras,
+                _ => InstallationTemplate.Basic
+            };
+
+            // Define hierarchy of templates included per selected template
+            HashSet<InstallationTemplate> includedTemplates = template switch
+            {
+                InstallationTemplate.Basic => [InstallationTemplate.Basic],
+                InstallationTemplate.Recommended => [InstallationTemplate.Basic, InstallationTemplate.Recommended],
+                InstallationTemplate.Complete => [InstallationTemplate.Basic, InstallationTemplate.Recommended, InstallationTemplate.Complete],
+                InstallationTemplate.Extras => [InstallationTemplate.Basic, InstallationTemplate.Recommended, InstallationTemplate.Complete, InstallationTemplate.Extras],
+                _ => [InstallationTemplate.Basic]
+            };
+
+            // Filter mods that match included templates and install them
+            foreach (var mod in Catalog.Mods.Where(m => includedTemplates.Contains(m.PreferredInstallationTemplate)))
+            {
+                await mod.InstallAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            await LoadModsStatesCoreAsync(manageLoadingState: false).ConfigureAwait(false);
         }
-
-        // Parse input to template enum
-        var template = templStr switch
+        catch (Exception ex)
         {
-            "Basic" => InstallationTemplate.Basic,
-            "Recommended" => InstallationTemplate.Recommended,
-            "Complete" => InstallationTemplate.Complete,
-            "Extras" => InstallationTemplate.Extras,
-            _ => InstallationTemplate.Basic
-        };
-
-        // Define hierarchy of templates included per selected template
-        HashSet<InstallationTemplate> includedTemplates = template switch
+            ReboundLogger.WriteToLog(
+                "Rebound Service",
+                $"InstallTemplateAsync failed for '{templStr}'.",
+                LogMessageSeverity.Error,
+                ex);
+        }
+        finally
         {
-            InstallationTemplate.Basic => [InstallationTemplate.Basic],
-            InstallationTemplate.Recommended => [InstallationTemplate.Basic, InstallationTemplate.Recommended],
-            InstallationTemplate.Complete => [InstallationTemplate.Basic, InstallationTemplate.Recommended, InstallationTemplate.Complete],
-            InstallationTemplate.Extras => [InstallationTemplate.Basic, InstallationTemplate.Recommended, InstallationTemplate.Complete, InstallationTemplate.Extras],
-            _ => [InstallationTemplate.Basic]
-        };
-
-        // Filter mods that match included templates and install them
-        foreach (var mod in Catalog.Mods.Where(m => includedTemplates.Contains(m.PreferredInstallationTemplate)))
-        {
-            await mod.InstallAsync(new()).ConfigureAwait(true);
+            RunOnUiThread(() => IsLoading = false);
+            _operationLock.Release();
         }
     }
 
     [RelayCommand]
     public async Task UpdateOrRepairAllAsync()
     {
+        await _operationLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () => IsLoading = true);
+            RunOnUiThread(() => IsLoading = true);
 
             ReboundLogger.WriteToLog(
                 "Rebound Service",
                 "Starting UpdateOrRepairAllAsync");
 
-            var tasks = new List<Task>();
+            bool allSucceeded = true;
 
-            // Add installed mod updates
-            if (Catalog.Mods != null)
-            {
-                tasks.AddRange(Catalog.Mods
-                    .Where(m => m.IsInstalled)
-                    .Select(async m =>
-                    {
-                        try
-                        {
-                            await m.UninstallAsync().ConfigureAwait(false);
-                            await m.InstallAsync(new()).ConfigureAwait(false);
-                        }
-                        catch (Exception ex)
-                        {
-                            ReboundLogger.WriteToLog(
-                                "Rebound Service",
-                                $"Update failed for {m.Name}",
-                                LogMessageSeverity.Error,
-                                ex);
-                        }
-                    }));
-            }
-
-            // Add mandatory mod updates
+            // Mandatory mods must run before optional mods in catalog order
             if (Catalog.MandatoryMods != null)
             {
-                tasks.AddRange(Catalog.MandatoryMods
-                    .Select(async m =>
+                foreach (var m in Catalog.MandatoryMods)
+                {
+                    try
                     {
-                        try
-                        {
-                            await m.InstallAsync(new()).ConfigureAwait(false);
-                        }
-                        catch (Exception ex)
-                        {
-                            ReboundLogger.WriteToLog(
-                                "Rebound Service",
-                                $"Update failed for mandatory mod {m.Name}",
-                                LogMessageSeverity.Error,
-                                ex);
-                        }
-                    }));
+                        await m.InstallAsync(CancellationToken.None).ConfigureAwait(false);
+                        var (installed, intact) = await Task.Run(m.UpdateIntegrityAsync).ConfigureAwait(false);
+                        if (!installed || !intact)
+                            allSucceeded = false;
+                    }
+                    catch (Exception ex)
+                    {
+                        allSucceeded = false;
+                        ReboundLogger.WriteToLog(
+                            "Rebound Service",
+                            $"Update failed for mandatory mod {m.Name}",
+                            LogMessageSeverity.Error,
+                            ex);
+                    }
+                }
             }
 
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-
-            await File.WriteAllTextAsync(Variables.ReboundCurrentVersionFile, Variables.ReboundVersion).ConfigureAwait(true);
-            await CheckForUpdatesAsync().ConfigureAwait(true);
-
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+            // Reinstall currently installed or corrupt optional mods after mandatory mods succeed
+            if (Catalog.Mods != null)
             {
-                IsReboundEnabled = true;
-                IsLoading = false;
-            });
+                var installedMods = Catalog.Mods
+                    .Where(m => m.IsInstalled || !m.IsIntact)
+                    .ToList();
+
+                foreach (var m in installedMods)
+                {
+                    try
+                    {
+                        await m.UninstallAsync().ConfigureAwait(false);
+                        await m.InstallAsync(CancellationToken.None).ConfigureAwait(false);
+                        var (installed, intact) = await Task.Run(m.UpdateIntegrityAsync).ConfigureAwait(false);
+                        if (!installed || !intact)
+                            allSucceeded = false;
+                    }
+                    catch (Exception ex)
+                    {
+                        allSucceeded = false;
+                        ReboundLogger.WriteToLog(
+                            "Rebound Service",
+                            $"Update failed for {m.Name}",
+                            LogMessageSeverity.Error,
+                            ex);
+                    }
+                }
+            }
+
+            await LoadModsStatesCoreAsync(manageLoadingState: false).ConfigureAwait(false);
+
+            if (allSucceeded)
+            {
+                Directory.CreateDirectory(Variables.ReboundDataFolder);
+                await File.WriteAllTextAsync(Variables.ReboundCurrentVersionFile, Variables.ReboundVersion).ConfigureAwait(false);
+            }
+            else
+            {
+                ReboundLogger.WriteToLog(
+                    "Rebound Service",
+                    "One or more mods failed during UpdateOrRepairAllAsync; version file was not updated.",
+                    LogMessageSeverity.Warning);
+            }
+
+            await CheckForUpdatesAsync().ConfigureAwait(false);
 
             ReboundLogger.WriteToLog(
                 "Rebound Service",
@@ -384,9 +611,14 @@ internal partial class ReboundService : ObservableObject
         {
             ReboundLogger.WriteToLog(
                 "Rebound Service",
-                "UpdateOrRepairAllAsync failed", 
+                "UpdateOrRepairAllAsync failed",
                 LogMessageSeverity.Error,
                 ex);
+        }
+        finally
+        {
+            RunOnUiThread(() => IsLoading = false);
+            _operationLock.Release();
         }
     }
 
@@ -433,28 +665,15 @@ internal partial class ReboundService : ObservableObject
     [RelayCommand]
     public async Task ToggleReboundAsync()
     {
+        await _operationLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () => IsLoading = true);
+            RunOnUiThread(() => IsLoading = true);
 
             if (IsReboundEnabled)
-            {
-                await DisableReboundAsync().ConfigureAwait(false);
-                App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
-                {
-                    IsReboundEnabled = false;
-                    IsLoading = false;
-                });
-            }
+                await DisableReboundCoreAsync().ConfigureAwait(false);
             else
-            {
-                await EnableRebound().ConfigureAwait(false);
-                App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
-                {
-                    IsReboundEnabled = true;
-                    IsLoading = false;
-                });
-            }
+                await EnableReboundCoreAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -463,225 +682,217 @@ internal partial class ReboundService : ObservableObject
                 $"ToggleReboundAsync failed.",
                 LogMessageSeverity.Error,
                 ex);
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () => IsLoading = false);
+        }
+        finally
+        {
+            RunOnUiThread(() => IsLoading = false);
+            _operationLock.Release();
         }
     }
 
     [RelayCommand]
     public async Task EnableRebound()
     {
+        await _operationLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            ReboundLogger.WriteToLog(
-                "Rebound Service",
-                "Enabling Rebound");
-
-            if (Catalog.MandatoryMods == null)
-            {
-                ReboundLogger.WriteToLog(
-                    "Rebound Service",
-                    "ERROR: MandatoryMods is null");
-                return;
-            }
-
-            var tasks = Catalog.MandatoryMods
-                .Select(async mod =>
-                {
-                    try
-                    {
-                        await mod.InstallAsync(new()).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        ReboundLogger.WriteToLog(
-                            "Rebound Service",
-                            $"Failed to install mandatory mod {mod.Name}",
-                            LogMessageSeverity.Error,
-                            ex);
-                    }
-                })
-                .ToList();
-
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-
-            await LoadModsStatesAsync().ConfigureAwait(false);
-
-            ReboundLogger.WriteToLog(
-                "Rebound Service",
-                "Rebound enabled");
+            RunOnUiThread(() => IsLoading = true);
+            await EnableReboundCoreAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             ReboundLogger.WriteToLog(
                 "Rebound Service",
-                "EnableRebound failed", 
+                "EnableRebound failed",
                 LogMessageSeverity.Error,
                 ex);
         }
+        finally
+        {
+            RunOnUiThread(() => IsLoading = false);
+            _operationLock.Release();
+        }
+    }
+
+    private async Task EnableReboundCoreAsync()
+    {
+        ReboundLogger.WriteToLog(
+            "Rebound Service",
+            "Enabling Rebound");
+
+        if (Catalog.MandatoryMods == null)
+        {
+            ReboundLogger.WriteToLog(
+                "Rebound Service",
+                "ERROR: MandatoryMods is null");
+            return;
+        }
+
+        foreach (var mod in Catalog.MandatoryMods)
+        {
+            try
+            {
+                await mod.InstallAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "Rebound Service",
+                    $"Failed to install mandatory mod {mod.Name}",
+                    LogMessageSeverity.Error,
+                    ex);
+            }
+        }
+
+        var enabled = await LoadModsStatesCoreAsync(manageLoadingState: false).ConfigureAwait(false);
+
+        if (enabled)
+        {
+            Directory.CreateDirectory(Variables.ReboundDataFolder);
+            await File.WriteAllTextAsync(Variables.ReboundCurrentVersionFile, Variables.ReboundVersion).ConfigureAwait(false);
+        }
+
+        await CheckForUpdatesAsync().ConfigureAwait(false);
+
+        ReboundLogger.WriteToLog(
+            "Rebound Service",
+            enabled ? "Rebound enabled" : "Rebound enable completed with incomplete mandatory mods");
     }
 
     private void Mod_OnConfirmationRequested(object? sender, ModConfirmationPromptEventArgs e)
     {
+        var dispatcher = App.MainWindow?.DispatcherQueue;
+        if (dispatcher is null)
+        {
+            e.CogArgs.UserResponse.TrySetResult(false);
+            return;
+        }
+
+        var mod = sender as Mod;
+
+        if (!dispatcher.TryEnqueue(() => _ = ShowConfirmationDialogAsync(mod, e)))
+        {
+            e.CogArgs.UserResponse.TrySetResult(false);
+        }
+    }
+
+    private async Task ShowConfirmationDialogAsync(Mod? mod, ModConfirmationPromptEventArgs e)
+    {
+        await _dialogLock.WaitAsync().ConfigureAwait(true);
         try
         {
-            var mod = (Mod?)sender;
-
-            App.MainWindow?.DispatcherQueue.TryEnqueue(async () =>
+            var xamlRoot = App.MainWindow?.Content?.XamlRoot;
+            if (xamlRoot is null)
             {
-                var contentDialog = new ContentDialog()
-                {
-                    Title = "Mod Confirmation",
-                    Content = $"The mod {mod?.Name} is requesting confirmation for an operation.",
-                    PrimaryButtonText = "Allow",
-                    CloseButtonText = "Do not allow",
-                    DefaultButton = ContentDialogButton.Primary,
-                    XamlRoot = App.MainWindow?.Content.XamlRoot
-                };
-                string title = string.Empty;
-                StackPanel contentPanel = new() { Spacing = 8 };
-                string primaryButtonText = string.Empty;
-                string closeButtonText = string.Empty;
-                ContentDialogButton defaultButton = ContentDialogButton.None;
+                e.CogArgs.UserResponse.TrySetResult(false);
+                return;
+            }
 
-                switch (e.CogTypeName)
-                {
-                    case "ProcessLaunchCog":
-                        {
-                            title = "Process Launcher";
-                            contentPanel.Children.Add(new TextBlock
-                            {
-                                Text = $"Allow {mod?.Name} to launch a process in the background?",
-                                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
-                            });
-                            primaryButtonText = "Allow";
-                            closeButtonText = "Do not allow";
-                            defaultButton = ContentDialogButton.Primary;
-                            break;
-                        }
-                    case "ProcessKillCog":
-                        {
-                            title = "Process Kill";
-                            contentPanel.Children.Add(new TextBlock
-                            {
-                                Text = $"Allow {mod?.Name} to kill a currently running process?",
-                                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
-                            });
-                            primaryButtonText = "Allow";
-                            closeButtonText = "Do not allow";
-                            defaultButton = ContentDialogButton.Primary;
-                            break;
-                        }
-                    case "PackageCog":
-                        {
-                            title = "Store Package Management";
-                            contentPanel.Children.Add(new TextBlock
-                            {
-                                Text = $"Do you also want to remove the Microsoft Store app associated with {mod?.Name} from your system?",
-                                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
-                            });
-                            var checkBox = new CheckBox
-                            {
-                                Content = "Do not ask again"
-                            };
-                            checkBox.Checked += (s, args) => SettingsManager.SetValue("DoNotAskAgain_PackageCog", "rebound", true);
-                            checkBox.Unchecked += (s, args) => SettingsManager.SetValue("DoNotAskAgain_PackageCog", "rebound", false);
-                            contentPanel.Children.Add(checkBox);
-                            primaryButtonText = "Remove";
-                            closeButtonText = "Keep";
-                            defaultButton = ContentDialogButton.Primary;
-                            break;
-                        }
-                    default:
-                        {
-                            title = "Cog Operation";
-                            contentPanel.Children.Add(new TextBlock
-                            {
-                                Text = "This mod requires your consent to perform an operation.",
-                                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
-                            });
-                            primaryButtonText = "Allow";
-                            closeButtonText = "Do not allow";
-                            defaultButton = ContentDialogButton.Primary;
-                            break;
-                        }
-                }
+            string title;
+            StackPanel contentPanel = new() { Spacing = 8 };
+            string primaryButtonText;
+            string closeButtonText;
+            ContentDialogButton defaultButton;
 
-                contentDialog.Title = title;
-                contentDialog.Content = contentPanel;
-                contentDialog.PrimaryButtonText = primaryButtonText;
-                contentDialog.CloseButtonText = closeButtonText;
-                contentDialog.DefaultButton = defaultButton;
+            switch (e.CogTypeName)
+            {
+                case "ProcessLaunchCog":
+                    {
+                        title = "Process Launcher";
+                        contentPanel.Children.Add(new TextBlock
+                        {
+                            Text = $"Allow {mod?.Name} to launch a process in the background?",
+                            TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                        });
+                        primaryButtonText = "Allow";
+                        closeButtonText = "Do not allow";
+                        defaultButton = ContentDialogButton.Primary;
+                        break;
+                    }
+                case "ProcessKillCog":
+                    {
+                        title = "Process Kill";
+                        contentPanel.Children.Add(new TextBlock
+                        {
+                            Text = $"Allow {mod?.Name} to kill a currently running process?",
+                            TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                        });
+                        primaryButtonText = "Allow";
+                        closeButtonText = "Do not allow";
+                        defaultButton = ContentDialogButton.Primary;
+                        break;
+                    }
+                case "PackageCog":
+                    {
+                        title = "Store Package Management";
+                        contentPanel.Children.Add(new TextBlock
+                        {
+                            Text = $"Do you also want to remove the Microsoft Store app associated with {mod?.Name} from your system?",
+                            TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                        });
+                        var checkBox = new CheckBox
+                        {
+                            Content = "Do not ask again"
+                        };
+                        checkBox.Checked += (s, args) => SettingsManager.SetValue("DoNotAskAgain_PackageCog", "rebound", true);
+                        checkBox.Unchecked += (s, args) => SettingsManager.SetValue("DoNotAskAgain_PackageCog", "rebound", false);
+                        contentPanel.Children.Add(checkBox);
+                        primaryButtonText = "Remove";
+                        closeButtonText = "Keep";
+                        defaultButton = ContentDialogButton.Primary;
+                        break;
+                    }
+                default:
+                    {
+                        title = "Cog Operation";
+                        contentPanel.Children.Add(new TextBlock
+                        {
+                            Text = "This mod requires your consent to perform an operation.",
+                            TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+                        });
+                        primaryButtonText = "Allow";
+                        closeButtonText = "Do not allow";
+                        defaultButton = ContentDialogButton.Primary;
+                        break;
+                    }
+            }
 
-                var result = await contentDialog.ShowAsync();
-                e.CogArgs.UserResponse.SetResult(result == ContentDialogResult.Primary);
-            });
+            var dialog = new ContentDialog()
+            {
+                Title = title,
+                Content = contentPanel,
+                PrimaryButtonText = primaryButtonText,
+                CloseButtonText = closeButtonText,
+                DefaultButton = defaultButton,
+                XamlRoot = xamlRoot
+            };
+
+            var result = await dialog.ShowAsync();
+            e.CogArgs.UserResponse.TrySetResult(result == ContentDialogResult.Primary);
         }
-        catch
+        catch (Exception ex)
         {
-            e.CogArgs.UserResponse.SetResult(false);
+            ReboundLogger.WriteToLog(
+                "Rebound Service",
+                "Failed to display confirmation dialog.",
+                LogMessageSeverity.Error,
+                ex);
+            e.CogArgs.UserResponse.TrySetResult(false);
+        }
+        finally
+        {
+            _dialogLock.Release();
         }
     }
 
     [RelayCommand]
     public async Task DisableReboundAsync()
     {
+        await _operationLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            ReboundLogger.WriteToLog(
-                "Rebound Service",
-                "Disabling Rebound");
-
-            var tasks = new List<Task>();
-
-            // Uninstall regular mods
-            if (Catalog.Mods != null)
-            {
-                tasks.AddRange(Catalog.Mods
-                    .Select(async mod =>
-                    {
-                        try
-                        {
-                            await mod.UninstallAsync().ConfigureAwait(false);
-                        }
-                        catch (Exception ex)
-                        {
-                            ReboundLogger.WriteToLog(
-                                "Rebound Service",
-                                $"Failed to uninstall mod {mod.Name}",
-                                LogMessageSeverity.Error,
-                                ex);
-                        }
-                    }));
-            }
-
-            // Uninstall mandatory mods
-            if (Catalog.MandatoryMods != null)
-            {
-                tasks.AddRange(Catalog.MandatoryMods
-                    .Select(async mod =>
-                    {
-                        try
-                        {
-                            await mod.UninstallAsync().ConfigureAwait(false);
-                        }
-                        catch (Exception ex)
-                        {
-                            ReboundLogger.WriteToLog(
-                                "Rebound Service",
-                                $"Failed to uninstall mandatory mod {mod.Name}",
-                                LogMessageSeverity.Error,
-                                ex);
-                        }
-                    }));
-            }
-
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-
-            await LoadModsStatesAsync().ConfigureAwait(false);
-
-            ReboundLogger.WriteToLog(
-                "Rebound Service",
-                "Rebound disabled");
+            RunOnUiThread(() => IsLoading = true);
+            await DisableReboundCoreAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -691,5 +902,70 @@ internal partial class ReboundService : ObservableObject
                 LogMessageSeverity.Error,
                 ex);
         }
+        finally
+        {
+            RunOnUiThread(() => IsLoading = false);
+            _operationLock.Release();
+        }
+    }
+
+    private async Task DisableReboundCoreAsync()
+    {
+        ReboundLogger.WriteToLog(
+            "Rebound Service",
+            "Disabling Rebound");
+
+        // Uninstall optional mods first before removing mandatory infrastructure mods
+        if (Catalog.Mods != null)
+        {
+            foreach (var mod in Catalog.Mods)
+            {
+                if (!mod.IsInstalled && mod.IsIntact)
+                    continue;
+
+                try
+                {
+                    await mod.UninstallAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    ReboundLogger.WriteToLog(
+                        "Rebound Service",
+                        $"Failed to uninstall mod {mod.Name}",
+                        LogMessageSeverity.Error,
+                        ex);
+                }
+            }
+        }
+
+        // Uninstall mandatory mods in reverse catalog order
+        if (Catalog.MandatoryMods != null)
+        {
+            foreach (var mod in Catalog.MandatoryMods.Reverse())
+            {
+                if (!mod.IsInstalled && mod.IsIntact)
+                    continue;
+
+                try
+                {
+                    await mod.UninstallAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    ReboundLogger.WriteToLog(
+                        "Rebound Service",
+                        $"Failed to uninstall mandatory mod {mod.Name}",
+                        LogMessageSeverity.Error,
+                        ex);
+                }
+            }
+        }
+
+        await LoadModsStatesCoreAsync(manageLoadingState: false).ConfigureAwait(false);
+        await CheckForUpdatesAsync().ConfigureAwait(false);
+
+        ReboundLogger.WriteToLog(
+            "Rebound Service",
+            "Rebound disabled");
     }
 }

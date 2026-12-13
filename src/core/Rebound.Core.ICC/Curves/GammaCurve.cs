@@ -28,6 +28,9 @@ public class GammaCurve
     /// <param name="contrast">Contrast multiplier. 1.0 = no change.</param>
     public GammaCurve(double gamma = 2.2, double brightness = 0.0, double contrast = 1.0)
     {
+        if (!double.IsFinite(gamma) || gamma <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(gamma), gamma, "Gamma must be a finite number greater than zero.");
+
         Values = new ushort[EntryCount];
         for (var i = 0; i < EntryCount; i++)
         {
@@ -43,12 +46,16 @@ public class GammaCurve
     /// </summary>
     public GammaCurve(ushort[] values)
     {
-        ArgumentOutOfRangeException.ThrowIfNotEqual(values?.Length, EntryCount);
-        Values = values!;
+        ArgumentNullException.ThrowIfNull(values);
+        ArgumentOutOfRangeException.ThrowIfNotEqual(values.Length, EntryCount);
+        Values = values;
     }
 
     public static GammaCurve Forward(double gamma)
     {
+        if (!double.IsFinite(gamma) || gamma <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(gamma), gamma, "Gamma must be a finite number greater than zero.");
+
         var values = new ushort[EntryCount];
         for (var i = 0; i < EntryCount; i++)
         {

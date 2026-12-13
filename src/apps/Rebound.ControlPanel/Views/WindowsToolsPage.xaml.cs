@@ -46,7 +46,7 @@ internal partial class Tool
             };
             if (!string.IsNullOrEmpty(Arguments))
                 info.ArgumentList.Add(Arguments);
-            Process.Start(info);
+            using var proc = Process.Start(info);
         }
         catch
         {
@@ -57,45 +57,67 @@ internal partial class Tool
     [RelayCommand]
     private unsafe void CreateShortcut()
     {
-        var path = Name.StartsWith("uri:", StringComparison.InvariantCultureIgnoreCase) ? Name.Substring(4) : Name;
-
-        using StringPtr desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        using StringPtr shortcutPath = Path.Combine(desktopPath.ToManagedString()!, $"{DisplayName}.lnk");
-
-        // Create an instance of the ShellLink component
-        HRESULT hr = PInvoke.CoCreateInstance(
-            *CLSID.CLSID_ShellLink,
-            null,
-            CLSCTX.CLSCTX_INPROC_SERVER,
-            out IShellLinkW* shellLink);
-
-        if (hr.Failed)
-            throw new Win32Exception($"Failed to create IShellLink instance. HRESULT: {hr}");
-
-        // Set the path to the application/executable the shortcut launches
-        using StringPtr target = $"{path}";
-        shellLink->SetPath(target.GetChars());
-
-        // Set arguments
-        if (!string.IsNullOrWhiteSpace(Arguments))
+        try
         {
-            using StringPtr args = $"{Arguments}";
-            shellLink->SetArguments(args.GetChars());
+            string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            string safeDisplayName = string.Concat(DisplayName.Split(Path.GetInvalidFileNameChars()));
+            if (string.IsNullOrWhiteSpace(safeDisplayName))
+                return;
+
+            string iconPath = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, Icon["ms-appx:///".Length..]);
+
+            if (Name.StartsWith("uri:", StringComparison.OrdinalIgnoreCase))
+            {
+                string targetUri = Name[4..];
+                string urlPath = Path.Combine(desktopPath, $"{safeDisplayName}.url");
+                File.WriteAllText(urlPath, $"[InternetShortcut]\r\nURL={targetUri}\r\nIconFile={iconPath}\r\nIconIndex=0\r\n");
+                return;
+            }
+
+            using StringPtr shortcutPath = Path.Combine(desktopPath, $"{safeDisplayName}.lnk");
+
+            IShellLinkW* shellLink = null;
+            IPersistFile* persistFile = null;
+
+            try
+            {
+                HRESULT hr = PInvoke.CoCreateInstance<IShellLinkW>(
+                    *CLSID.CLSID_ShellLink,
+                    null,
+                    CLSCTX.CLSCTX_INPROC_SERVER,
+                    out shellLink);
+
+                if (hr.Failed || shellLink == null)
+                    throw new Win32Exception($"Failed to create IShellLink instance. HRESULT: {hr}");
+
+                using StringPtr target = Name;
+                shellLink->SetPath(target.GetChars());
+
+                if (!string.IsNullOrWhiteSpace(Arguments))
+                {
+                    using StringPtr args = Arguments;
+                    shellLink->SetArguments(args.GetChars());
+                }
+
+                using StringPtr description = Description;
+                shellLink->SetDescription(description.GetChars());
+
+                using StringPtr icon = iconPath;
+                shellLink->SetIconLocation(icon.GetChars(), 0);
+
+                hr = shellLink->QueryInterface(out persistFile);
+                if (hr.Failed || persistFile == null)
+                    throw new Win32Exception($"Failed to query IPersistFile. HRESULT: {hr}");
+
+                persistFile->Save(shortcutPath.GetChars(), true);
+            }
+            finally
+            {
+                if (persistFile != null) persistFile->Release();
+                if (shellLink != null) shellLink->Release();
+            }
         }
-
-        // Set the shortcut's description
-        using StringPtr description = $"{Description}";
-        shellLink->SetDescription(description.GetChars());
-
-        // Set the custom icon
-        using StringPtr icon = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, Icon["ms-appx:///".Length..]);
-        shellLink->SetIconLocation(icon.GetChars(), 0);
-
-        // Query for IPersistFile to save the shortcut to disk
-        shellLink->QueryInterface(out IPersistFile* persistFile);
-
-        // Save the shortcut (.lnk) file
-        persistFile->Save(shortcutPath.GetChars(), true);
+        catch { }
     }
 }
 
@@ -105,7 +127,7 @@ internal sealed partial class WindowsToolsPage : Page
     [
         new() { Name = "winver.exe", DisplayName = "About Windows", Description = "View details about your Windows version.", Icon = "ms-appx:///Assets/Apps/AboutWindows.ico" },
         new() { Name = "calc.exe", DisplayName = "Calculator", Description = "Make calculations and graph functions.", Icon = "ms-appx:///Assets/Apps/Calculator.ico" },
-        new() { Name = "uri:microsoft.windows.camera:", DisplayName = "Camera", Description = "Browse and copy special characters from installed fonts.", Icon = "ms-appx:///Assets/Apps/Camera.ico" },
+        new() { Name = "uri:microsoft.windows.camera:", DisplayName = "Camera", Description = "Take photos and record videos with your camera.", Icon = "ms-appx:///Assets/Apps/Camera.ico" },
         new() { Name = "charmap.exe", DisplayName = "Character Map", Description = "Browse and copy special characters from installed fonts.", Icon = "ms-appx:///Assets/Apps/CharacterMap.ico" },
         new() { Name = "uri:ms-clock:", DisplayName = "Clock", Description = "Create alarms and set timers.", Icon = "ms-appx:///Assets/Apps/Clock.ico" },
         new() { Name = "control", DisplayName = "Control Panel", Description = "Open the Control Panel home page.", Icon = "ms-appx:///Assets/ControlPanel.ico" },

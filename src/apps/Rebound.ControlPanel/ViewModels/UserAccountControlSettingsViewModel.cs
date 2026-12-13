@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.Win32;
 using Rebound.Core.Environment;
 using Rebound.Forge;
@@ -115,7 +116,7 @@ internal partial class UserAccountControlSettingsViewModel : ObservableObject
     partial void OnAllowSilentElevationChanged(bool value)
     {
         if (!_init)
-            RegistrySettingsEngine.SetValue(
+            RegistrySettingsEngine.SetBool(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.EnableUIADesktopToggle, value);
     }
@@ -151,7 +152,7 @@ internal partial class UserAccountControlSettingsViewModel : ObservableObject
     partial void OnDetectApplicationInstallationsChanged(bool value)
     {
         if (!_init)
-            RegistrySettingsEngine.SetValue(
+            RegistrySettingsEngine.SetBool(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.EnableInstallerDetection, value);
     }
@@ -159,7 +160,7 @@ internal partial class UserAccountControlSettingsViewModel : ObservableObject
     partial void OnPromptOnSecureDesktopChanged(bool value)
     {
         if (!_init)
-            RegistrySettingsEngine.SetValue(
+            RegistrySettingsEngine.SetBool(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.PromptOnSecureDesktop, value);
     }
@@ -167,7 +168,7 @@ internal partial class UserAccountControlSettingsViewModel : ObservableObject
     partial void OnValidateAdminCodeSignaturesChanged(bool value)
     {
         if (!_init)
-            RegistrySettingsEngine.SetValue(
+            RegistrySettingsEngine.SetBool(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.ValidateAdminCodeSignatures, value);
     }
@@ -175,7 +176,7 @@ internal partial class UserAccountControlSettingsViewModel : ObservableObject
     partial void OnEnableSecureUIAPathsChanged(bool value)
     {
         if (!_init)
-            RegistrySettingsEngine.SetValue(
+            RegistrySettingsEngine.SetBool(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.EnableSecureUIAPaths, value);
     }
@@ -183,23 +184,81 @@ internal partial class UserAccountControlSettingsViewModel : ObservableObject
     partial void OnEnableVirtualizationChanged(bool value)
     {
         if (!_init)
-            RegistrySettingsEngine.SetValue(
+            RegistrySettingsEngine.SetBool(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.EnableVirtualization, value);
     }
 
     partial void OnRunAllAdministratorsInAdminApprovalModeChanged(bool value)
     {
-        if (!_init)
-            RegistrySettingsEngine.SetValue(
+        if (_init)
+            return;
+
+        if (value)
+        {
+            RegistrySettingsEngine.SetBool(
                 RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.EnableLUA, value);
+                RegistrySettingsCatalog.EnableLUA, true);
+        }
+        else
+        {
+            ConfirmDisableLuaAsync();
+        }
+    }
+
+    private async void ConfirmDisableLuaAsync()
+    {
+        try
+        {
+            if (App.MainWindow?.Content?.XamlRoot is not { } xamlRoot)
+            {
+                RevertDisableLua();
+                return;
+            }
+
+            var dialog = new ContentDialog
+            {
+                Title = "Disable Admin Approval Mode (EnableLUA)?",
+                Content = "Disabling User Account Control (EnableLUA) requires a restart and prevents Microsoft Store and MSIX apps (including Rebound) from running.",
+                PrimaryButtonText = "Disable anyway",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = xamlRoot
+            };
+
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                RevertDisableLua();
+                return;
+            }
+
+            RegistrySettingsEngine.SetBool(
+                RegistryHive.LocalMachine,
+                RegistrySettingsCatalog.EnableLUA, false);
+        }
+        catch
+        {
+            RevertDisableLua();
+        }
+    }
+
+    private void RevertDisableLua()
+    {
+        _init = true;
+        try
+        {
+            RunAllAdministratorsInAdminApprovalMode = true;
+        }
+        finally
+        {
+            _init = false;
+        }
     }
 
     partial void OnBuiltInAdministratorApprovalModeChanged(bool value)
     {
         if (!_init)
-            RegistrySettingsEngine.SetValue(
+            RegistrySettingsEngine.SetBool(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.FilterAdministratorToken, value);
     }

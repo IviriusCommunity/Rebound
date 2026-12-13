@@ -37,7 +37,7 @@
                         VerticalAlignment="Top"
                         Opacity="0.5">
                         <header:HomePageHeaderImage.Image>
-                            <BitmapImage UriSource="{x:Bind WallpaperPath, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
+                            <BitmapImage DecodePixelWidth="1920" UriSource="{x:Bind WallpaperPath, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
                         </header:HomePageHeaderImage.Image>
                     </header:HomePageHeaderImage>
                     <StackPanel
@@ -49,7 +49,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="16">
                             <PersonPicture Width="48">
                                 <PersonPicture.ProfilePicture>
-                                    <BitmapImage UriSource="{x:Bind UserPicturePath, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
+                                    <BitmapImage DecodePixelWidth="128" UriSource="{x:Bind UserPicturePath, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
                                 </PersonPicture.ProfilePicture>
                             </PersonPicture>
                             <TextBlock

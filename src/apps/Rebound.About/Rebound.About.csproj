@@ -49,8 +49,11 @@
 		<UseSourceGenerators>true</UseSourceGenerators>
 		<CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
 
-		<OptimizationPreference>Speed</OptimizationPreference>
-		<IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+		<OptimizationPreference Condition="'$(Configuration)' == 'Release'">Size</OptimizationPreference>
+		<IlcOptimizationPreference Condition="'$(Configuration)' == 'Release'">Size</IlcOptimizationPreference>
+		<DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+		<DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+		<AppxSymbolPackageEnabled Condition="'$(Configuration)' == 'Release'">false</AppxSymbolPackageEnabled>
 
 		<UseWindowsAppSDKBootstrapper>true</UseWindowsAppSDKBootstrapper>
 		<WindowsAppSdkSelfContained>false</WindowsAppSdkSelfContained>

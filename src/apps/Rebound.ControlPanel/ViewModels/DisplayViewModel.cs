@@ -77,90 +77,150 @@ internal partial class DisplayViewModel : ObservableObject
         }
     }
 
+    private const string AvalonGraphicsRootKey = @"SOFTWARE\Microsoft\Avalon.Graphics";
+    private const string AvalonDisplay1Key = @"SOFTWARE\Microsoft\Avalon.Graphics\DISPLAY1";
+
     private void LoadClearTypeSettings()
     {
         var smoothingEnabled = RegistrySettingsEngine.GetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.FontSmoothing.KeyPath,
-            RegistrySettingsCatalog.FontSmoothing.ValueName,
+            RegistrySettingsCatalog.FontSmoothing.KeyPath!,
+            RegistrySettingsCatalog.FontSmoothing.ValueName!,
             "2");
 
         var smoothingType = RegistrySettingsEngine.GetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.FontSmoothingType.KeyPath,
-            RegistrySettingsCatalog.FontSmoothingType.ValueName,
+            RegistrySettingsCatalog.FontSmoothingType.KeyPath!,
+            RegistrySettingsCatalog.FontSmoothingType.ValueName!,
             2);
 
         FontSmoothingType = smoothingEnabled == "0" ? 0 : smoothingType;
 
+        string displayKey = ResolveAvalonDisplayKey();
+
         ClearTypeLevel = RegistrySettingsEngine.GetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.AvalonClearTypeLevel.KeyPath,
-            RegistrySettingsCatalog.AvalonClearTypeLevel.ValueName,
+            displayKey,
+            RegistrySettingsCatalog.AvalonClearTypeLevel.ValueName!,
             100);
 
         ClearTypeGamma = RegistrySettingsEngine.GetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.AvalonGammaLevel.KeyPath,
-            RegistrySettingsCatalog.AvalonGammaLevel.ValueName,
+            displayKey,
+            RegistrySettingsCatalog.AvalonGammaLevel.ValueName!,
             1400);
 
-        SubpixelLayout = RegistrySettingsEngine.GetValue(
+        // Win32 FontSmoothingOrientation: 0 = BGR, 1 = RGB; UI ComboBox: 0 = RGB, 1 = BGR.
+        int orientation = RegistrySettingsEngine.GetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.FontSmoothingOrientation.KeyPath,
-            RegistrySettingsCatalog.FontSmoothingOrientation.ValueName,
-            0);
+            RegistrySettingsCatalog.FontSmoothingOrientation.KeyPath!,
+            RegistrySettingsCatalog.FontSmoothingOrientation.ValueName!,
+            1);
+        SubpixelLayout = orientation == 0 ? 1 : 0;
 
         IsClearTypeEnabled = FontSmoothingType == 2;
     }
 
+    private static string ResolveAvalonDisplayKey()
+    {
+        using var avalonRoot = Registry.CurrentUser.OpenSubKey(AvalonGraphicsRootKey, writable: false);
+        if (avalonRoot == null)
+            return AvalonDisplay1Key;
+
+        string? firstDisplayKey = null;
+        foreach (var subKeyName in avalonRoot.GetSubKeyNames())
+        {
+            if (!subKeyName.StartsWith("DISPLAY", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (subKeyName.Equals("DISPLAY1", StringComparison.OrdinalIgnoreCase))
+                return $@"{AvalonGraphicsRootKey}\{subKeyName}";
+
+            firstDisplayKey ??= $@"{AvalonGraphicsRootKey}\{subKeyName}";
+        }
+
+        return firstDisplayKey ?? AvalonDisplay1Key;
+    }
+
     public void ApplyClearTypeSettings()
     {
-        RegistrySettingsEngine.EnsureKeyExists(
-            RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.AvalonClearTypeLevel.KeyPath);
+        int orientation = SubpixelLayout == 0 ? 1 : 0;
 
         RegistrySettingsEngine.SetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.FontSmoothing.KeyPath,
-            RegistrySettingsCatalog.FontSmoothing.ValueName,
+            RegistrySettingsCatalog.FontSmoothing.KeyPath!,
+            RegistrySettingsCatalog.FontSmoothing.ValueName!,
             FontSmoothingType == 0 ? "0" : "2",
             RegistryValueKind.String);
 
         RegistrySettingsEngine.SetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.FontSmoothingType.KeyPath,
-            RegistrySettingsCatalog.FontSmoothingType.ValueName,
+            RegistrySettingsCatalog.FontSmoothingType.KeyPath!,
+            RegistrySettingsCatalog.FontSmoothingType.ValueName!,
             FontSmoothingType == 0 ? 1 : FontSmoothingType,
             RegistryValueKind.DWord);
 
         RegistrySettingsEngine.SetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.FontSmoothingGamma.KeyPath,
-            RegistrySettingsCatalog.FontSmoothingGamma.ValueName,
+            RegistrySettingsCatalog.FontSmoothingGamma.KeyPath!,
+            RegistrySettingsCatalog.FontSmoothingGamma.ValueName!,
             ClearTypeGamma,
             RegistryValueKind.DWord);
 
         RegistrySettingsEngine.SetValue(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.FontSmoothingOrientation.KeyPath,
-            RegistrySettingsCatalog.FontSmoothingOrientation.ValueName,
-            SubpixelLayout,
+            RegistrySettingsCatalog.FontSmoothingOrientation.KeyPath!,
+            RegistrySettingsCatalog.FontSmoothingOrientation.ValueName!,
+            orientation,
             RegistryValueKind.DWord);
 
-        RegistrySettingsEngine.SetValue(
-            RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.AvalonClearTypeLevel.KeyPath,
-            RegistrySettingsCatalog.AvalonClearTypeLevel.ValueName,
-            ClearTypeLevel,
-            RegistryValueKind.DWord);
+        // WPF/Avalon reads ClearType settings from per-monitor DISPLAY* subkeys under Avalon.Graphics.
+        bool wroteDisplaySubkey = false;
+        using (var avalonRoot = Registry.CurrentUser.OpenSubKey(AvalonGraphicsRootKey, writable: false))
+        {
+            if (avalonRoot != null)
+            {
+                foreach (var subKeyName in avalonRoot.GetSubKeyNames())
+                {
+                    if (!subKeyName.StartsWith("DISPLAY", StringComparison.OrdinalIgnoreCase))
+                        continue;
 
-        RegistrySettingsEngine.SetValue(
-            RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.AvalonGammaLevel.KeyPath,
-            RegistrySettingsCatalog.AvalonGammaLevel.ValueName,
-            ClearTypeGamma,
-            RegistryValueKind.DWord);
+                    string displayKeyPath = $@"{AvalonGraphicsRootKey}\{subKeyName}";
+                    RegistrySettingsEngine.SetValue(
+                        RegistryHive.CurrentUser,
+                        displayKeyPath,
+                        RegistrySettingsCatalog.AvalonClearTypeLevel.ValueName!,
+                        ClearTypeLevel,
+                        RegistryValueKind.DWord);
+
+                    RegistrySettingsEngine.SetValue(
+                        RegistryHive.CurrentUser,
+                        displayKeyPath,
+                        RegistrySettingsCatalog.AvalonGammaLevel.ValueName!,
+                        ClearTypeGamma,
+                        RegistryValueKind.DWord);
+
+                    wroteDisplaySubkey = true;
+                }
+            }
+        }
+
+        if (!wroteDisplaySubkey)
+        {
+            RegistrySettingsEngine.SetValue(
+                RegistryHive.CurrentUser,
+                AvalonDisplay1Key,
+                RegistrySettingsCatalog.AvalonClearTypeLevel.ValueName!,
+                ClearTypeLevel,
+                RegistryValueKind.DWord);
+
+            RegistrySettingsEngine.SetValue(
+                RegistryHive.CurrentUser,
+                AvalonDisplay1Key,
+                RegistrySettingsCatalog.AvalonGammaLevel.ValueName!,
+                ClearTypeGamma,
+                RegistryValueKind.DWord);
+        }
 
         IsClearTypeEnabled = FontSmoothingType == 2;
         IsRefreshRequired = true;
@@ -170,6 +230,8 @@ internal partial class DisplayViewModel : ObservableObject
     public void Refresh()
     {
         IsRefreshRequired = false;
+        uint smoothingEnabled = FontSmoothingType != 0 ? 1u : 0u;
+        uint orientation = SubpixelLayout == 0 ? 1u : 0u;
 
         _ = Task.Run(() =>
         {
@@ -180,25 +242,27 @@ internal partial class DisplayViewModel : ObservableObject
                     // Update system parameters
                     TerraFX.Interop.Windows.Windows.SystemParametersInfoW(
                         SPI.SPI_SETFONTSMOOTHING,
-                        FontSmoothingType != 0 ? 1u : 0u,
+                        smoothingEnabled,
                         null,
                         TerraFX.Interop.Windows.Windows.SPIF_UPDATEINIFILE);
 
-                    // ClearType / Gamma parameters require SPI_SETFONTSMOOTHINGORIENTATION
+                    // SPI_SETFONTSMOOTHINGORIENTATION takes the orientation value in pvParam (0 = BGR, 1 = RGB).
                     TerraFX.Interop.Windows.Windows.SystemParametersInfoW(
                         SPI.SPI_SETFONTSMOOTHINGORIENTATION,
-                        (uint)SubpixelLayout,
-                        null,
+                        0,
+                        (void*)(nuint)orientation,
                         TerraFX.Interop.Windows.Windows.SPIF_UPDATEINIFILE);
 
                     using StringPtr pDesktop = "Control Panel\\Desktop";
 
-                    // Send WM_SETTINGCHANGE
-                    TerraFX.Interop.Windows.Windows.SendMessageW(
+                    TerraFX.Interop.Windows.Windows.SendMessageTimeoutW(
                         HWND.HWND_BROADCAST,
                         WM.WM_SETTINGCHANGE,
                         (WPARAM)SPI.SPI_SETFONTSMOOTHING,
-                        (LPARAM)pDesktop.Get());
+                        (LPARAM)pDesktop.Get(),
+                        TerraFX.Interop.Windows.Windows.SMTO_ABORTIFHUNG,
+                        5000,
+                        null);
                 }
                 catch
                 {

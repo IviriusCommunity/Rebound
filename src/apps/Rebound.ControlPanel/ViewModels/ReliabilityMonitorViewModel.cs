@@ -7,7 +7,8 @@ using LiveChartsCore;
 using LiveChartsCore.Kernel;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
-using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Rebound.ControlPanel.Models;
 using Rebound.ControlPanel.Services;
 using SkiaSharp;
@@ -16,6 +17,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Rebound.ControlPanel.ViewModels;
@@ -64,10 +66,9 @@ internal sealed partial class ReliabilityMonitorViewModel : ObservableObject
     /// </summary>
     public List<ReliabilityDay> AllDays { get; private set; } = [];
 
-    /// <summary>
-    /// The dispatcher of the UI thread, used to marshal icon updates.
-    /// </summary>
-    private readonly DispatcherQueue _dispatcher;
+    private readonly Dictionary<string, ImageSource> _iconCache = new(StringComparer.OrdinalIgnoreCase);
+    private ImageSource? _defaultIcon;
+    private CancellationTokenSource? _iconLoadCts;
 
     /// <summary>
     /// The line series instance. Built once in the constructor so we can attach
@@ -125,13 +126,11 @@ internal sealed partial class ReliabilityMonitorViewModel : ObservableObject
 
     private int PageSize => ViewByWeeks ? WeekPageSize : DayPageSize;
 
-    public ReliabilityMonitorViewModel(DispatcherQueue dispatcher)
+    public ReliabilityMonitorViewModel()
     {
         Errors.CollectionChanged += CollectionChanged;
         Warnings.CollectionChanged += CollectionChanged;
         Informational.CollectionChanged += CollectionChanged;
-
-        _dispatcher = dispatcher;
 
         // Build the gradient paints - same colours as the XAML prototype.
         var fillGradient = new LinearGradientPaint([ 
@@ -186,15 +185,43 @@ internal sealed partial class ReliabilityMonitorViewModel : ObservableObject
         IsInformationalEmpty = Informational.Count <= 0;
     }
 
-    private async Task LoadIconsAsync()
+    private async Task LoadVisibleIconsAsync(IReadOnlyList<ReliabilityEvent> events, CancellationToken cancellationToken)
     {
-        foreach (var ev in AllDays.SelectMany(d => d.Events))
+        try
         {
-            _dispatcher.TryEnqueue(async () =>
+            _defaultIcon ??= new BitmapImage(new Uri("ms-appx:///Assets/Glyphs/Program.ico"));
+
+            foreach (var ev in events)
             {
-                ev.Icon = await ReliabilityService.LoadIconAsync(ev.ExecutablePath).ConfigureAwait(true);
-            });
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                if (ev.Icon != null)
+                    continue;
+
+                if (string.IsNullOrWhiteSpace(ev.ExecutablePath))
+                {
+                    ev.Icon = _defaultIcon;
+                    continue;
+                }
+
+                if (_iconCache.TryGetValue(ev.ExecutablePath, out var cached))
+                {
+                    ev.Icon = cached;
+                    continue;
+                }
+
+                var loaded = await ReliabilityService.LoadIconAsync(ev.ExecutablePath, cancellationToken).ConfigureAwait(true);
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                var icon = loaded ?? _defaultIcon;
+                _iconCache[ev.ExecutablePath] = icon;
+                ev.Icon = icon;
+            }
         }
+        catch (OperationCanceledException) { }
+        catch { }
     }
 
     /// <summary>
@@ -210,7 +237,6 @@ internal sealed partial class ReliabilityMonitorViewModel : ObservableObject
             AllDays = await ReliabilityService.LoadAsync(daysBack: 28).ConfigureAwait(true);
             _pageOffset = 0;
             RefreshView();
-            _ = LoadIconsAsync(); // fire-and-forget; icons populate lazily
         }
         finally
         {
@@ -281,13 +307,18 @@ internal sealed partial class ReliabilityMonitorViewModel : ObservableObject
             XAxisLabels.Add(label);
 
         if (slice.Count > 0)
-            SelectPageIndex(slice.Count - 1, slice[^1].Events);
-        else
-            ClearSelectionHighlight();
+        {
+            int selectedIndex = slice.FindLastIndex(d => d.Events.Count > 0);
+            if (selectedIndex < 0)
+                selectedIndex = slice.Count - 1;
 
-        // Details - show events for the most recent day in the slice that has any
-        var selectedDay = slice.LastOrDefault(d => d.Events.Count > 0) ?? slice.LastOrDefault();
-        PopulateEventLists(selectedDay?.Events ?? []);
+            SelectPageIndex(selectedIndex, slice[selectedIndex].Events);
+        }
+        else
+        {
+            ClearSelectionHighlight();
+            PopulateEventLists([]);
+        }
     }
 
     private void RefreshWeekView()
@@ -313,12 +344,18 @@ internal sealed partial class ReliabilityMonitorViewModel : ObservableObject
             XAxisLabels.Add(label);
 
         if (slice.Count > 0)
-            SelectPageIndex(slice.Count - 1, slice[^1].Events);
-        else
-            ClearSelectionHighlight();
+        {
+            int selectedIndex = slice.FindLastIndex(w => w.Events.Count > 0);
+            if (selectedIndex < 0)
+                selectedIndex = slice.Count - 1;
 
-        var selectedWeek = slice.LastOrDefault(w => w.Events.Count > 0) ?? slice.LastOrDefault();
-        PopulateEventLists(selectedWeek?.Events ?? []);
+            SelectPageIndex(selectedIndex, slice[selectedIndex].Events);
+        }
+        else
+        {
+            ClearSelectionHighlight();
+            PopulateEventLists([]);
+        }
     }
 
     private void SelectPageIndex(int pageIndex, IReadOnlyList<ReliabilityEvent> events)
@@ -336,12 +373,18 @@ internal sealed partial class ReliabilityMonitorViewModel : ObservableObject
 
     private void PopulateEventLists(IEnumerable<ReliabilityEvent> events)
     {
+        _iconLoadCts?.Cancel();
+        _iconLoadCts?.Dispose();
+        _iconLoadCts = new CancellationTokenSource();
+
         Errors.Clear();
         Warnings.Clear();
         Informational.Clear();
 
+        var visible = new List<ReliabilityEvent>();
         foreach (var ev in events)
         {
+            visible.Add(ev);
             switch (ev.Kind)
             {
                 case ReliabilityEventKind.Error: Errors.Add(ev); break;
@@ -349,6 +392,9 @@ internal sealed partial class ReliabilityMonitorViewModel : ObservableObject
                 case ReliabilityEventKind.Informational: Informational.Add(ev); break;
             }
         }
+
+        if (visible.Count > 0)
+            _ = LoadVisibleIconsAsync(visible, _iconLoadCts.Token);
     }
 
     private List<ReliabilityWeek> BuildWeeks()

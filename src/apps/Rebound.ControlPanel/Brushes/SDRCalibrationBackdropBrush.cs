@@ -19,6 +19,9 @@ namespace Rebound.ControlPanel.Brushes;
 internal partial class SDRCalibrationBackdropBrush : XamlCompositionBrushBase, IDisposable
 {
     private CompositionEffectBrush? _brush;
+    private CompositionBackdropBrush? _backdropBrush;
+    private CompositionEffectFactory? _factory;
+    private LinearTransferEffect? _linearEffect;
     private GammaTransferEffect? _gamma;
 
     // Baseline calibration (queried from current active display profile)
@@ -81,10 +84,12 @@ internal partial class SDRCalibrationBackdropBrush : XamlCompositionBrushBase, I
 
     private void BuildBrush()
     {
+        Dispose();
+
         var compositor = CompositionTarget.GetCompositorForCurrentThread();
 
         // 1. Gain scaling runs FIRST on incoming pixels
-        var linearEffect = new LinearTransferEffect
+        _linearEffect = new LinearTransferEffect
         {
             Name = "Linear",
             RedSlope = 1.0f,
@@ -106,7 +111,7 @@ internal partial class SDRCalibrationBackdropBrush : XamlCompositionBrushBase, I
             RedAmplitude = 1.0f,
             GreenAmplitude = 1.0f,
             BlueAmplitude = 1.0f,
-            Source = linearEffect
+            Source = _linearEffect
         };
 
         var animatableProperties = new[]
@@ -115,11 +120,10 @@ internal partial class SDRCalibrationBackdropBrush : XamlCompositionBrushBase, I
             "Linear.RedSlope",   "Linear.GreenSlope",   "Linear.BlueSlope"
         };
 
-        var factory = compositor.CreateEffectFactory(_gamma, animatableProperties);
-
-        _brush?.Dispose();
-        _brush = factory.CreateBrush();
-        _brush.SetSourceParameter("backdrop", compositor.CreateBackdropBrush());
+        _factory = compositor.CreateEffectFactory(_gamma, animatableProperties);
+        _brush = _factory.CreateBrush();
+        _backdropBrush = compositor.CreateBackdropBrush();
+        _brush.SetSourceParameter("backdrop", _backdropBrush);
         CompositionBrush = _brush;
 
         UpdateBrushProperties();
@@ -129,26 +133,39 @@ internal partial class SDRCalibrationBackdropBrush : XamlCompositionBrushBase, I
     {
         if (_brush == null || _gamma == null) return;
 
-        var gammaOffset = (float)-(_baselineGamma - 1);
+        double safeBaselineGamma = _baselineGamma > 0.01 ? _baselineGamma : 1.0;
+        float effectiveGamma = (float)Math.Clamp(Gamma / safeBaselineGamma, 0.05, 10.0);
 
-        _brush.Properties.InsertScalar("Gamma.RedExponent", gammaOffset + Gamma);
-        _brush.Properties.InsertScalar("Gamma.GreenExponent", gammaOffset + Gamma);
-        _brush.Properties.InsertScalar("Gamma.BlueExponent", gammaOffset + Gamma);
+        _brush.Properties.InsertScalar("Gamma.RedExponent", effectiveGamma);
+        _brush.Properties.InsertScalar("Gamma.GreenExponent", effectiveGamma);
+        _brush.Properties.InsertScalar("Gamma.BlueExponent", effectiveGamma);
 
-        var redOffset = (float)-(_baselineRedGain - 1);
-        var greenOffset = (float)-(_baselineGreenGain - 1);
-        var blueOffset = (float)-(_baselineBlueGain - 1);
+        double safeRed = _baselineRedGain > 0.01 ? _baselineRedGain : 1.0;
+        double safeGreen = _baselineGreenGain > 0.01 ? _baselineGreenGain : 1.0;
+        double safeBlue = _baselineBlueGain > 0.01 ? _baselineBlueGain : 1.0;
 
-        _brush.Properties.InsertScalar("Linear.RedSlope", redOffset + RedGain);
-        _brush.Properties.InsertScalar("Linear.GreenSlope", greenOffset + GreenGain);
-        _brush.Properties.InsertScalar("Linear.BlueSlope", blueOffset + BlueGain);
+        _brush.Properties.InsertScalar("Linear.RedSlope", (float)Math.Clamp(RedGain / safeRed, 0.0, 4.0));
+        _brush.Properties.InsertScalar("Linear.GreenSlope", (float)Math.Clamp(GreenGain / safeGreen, 0.0, 4.0));
+        _brush.Properties.InsertScalar("Linear.BlueSlope", (float)Math.Clamp(BlueGain / safeBlue, 0.0, 4.0));
     }
 
     public void Dispose()
     {
+        CompositionBrush = null;
+
         _brush?.Dispose();
         _brush = null;
+
+        _backdropBrush?.Dispose();
+        _backdropBrush = null;
+
+        _factory?.Dispose();
+        _factory = null;
+
         _gamma?.Dispose();
         _gamma = null;
+
+        _linearEffect?.Dispose();
+        _linearEffect = null;
     }
 }

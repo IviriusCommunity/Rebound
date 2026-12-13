@@ -1,8 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+		<TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
 		<RootNamespace>Rebound.Installer</RootNamespace>
 
 		<Platforms>x64;ARM64</Platforms>
@@ -20,7 +22,20 @@
 		<PublishTrimmed>true</PublishTrimmed>
 		<CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
 		<ApplicationIcon>Package.ico</ApplicationIcon>
+	</PropertyGroup>
 
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<OptimizationPreference>Size</OptimizationPreference>
+		<IlcOptimizationPreference>Size</IlcOptimizationPreference>
+		<DebugType>none</DebugType>
+		<DebugSymbols>false</DebugSymbols>
+	</PropertyGroup>
+
+	<!-- Versioning -->
+	<PropertyGroup>
+		<Version>0.0.11</Version>
+		<AssemblyVersion>0.0.11</AssemblyVersion>
+		<FileVersion>0.0.11</FileVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -29,9 +44,10 @@
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 	</ItemGroup>
+
 	<ItemGroup>
-		<EmbeddedResource Include="Rebound.Hub.cer"/>
-		<EmbeddedResource Include="Rebound.Hub.msixbundle"/>
+		<EmbeddedResource Include="Rebound.Hub.cer" />
+		<EmbeddedResource Include="Rebound.Hub.msixbundle" />
 	</ItemGroup>
 
 </Project>

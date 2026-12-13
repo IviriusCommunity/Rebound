@@ -27,6 +27,9 @@ internal sealed partial class DisplayColorCalibrationPage : Page
 
     private DisplayColorCalibrationViewModel ViewModel { get; }
 
+    private const int MinPageIndex = 0;
+    private const int MaxPageIndex = 10;
+
     private Action? _closeWindowAction;
 
     private int _previousPage;
@@ -108,17 +111,22 @@ internal sealed partial class DisplayColorCalibrationPage : Page
             }
         };
         InitializeComponent();
+        Unloaded += (_, _) =>
+        {
+            OriginalBrush?.Dispose();
+            ModifiedBrush?.Dispose();
+        };
     }
 
     [RelayCommand]
     public async Task FinishAsync()
     {
-        if (ViewModel.IsSoftwareCalibration)
+        if (ViewModel.IsSoftwareCalibration && ModifiedBrush != null)
         {
             var bytes = WcsProfile.GeneratePerChannel(
                 ViewModel.Name,
                 ViewModel.Description,
-                ModifiedBrush!.Gamma,
+                ModifiedBrush.Gamma,
                 ModifiedBrush.Gamma,
                 ModifiedBrush.Gamma,
                 ModifiedBrush.RedGain,
@@ -142,10 +150,22 @@ internal sealed partial class DisplayColorCalibrationPage : Page
             if (result == null) return;
 
             string path = result.Path;
-            await Task.Run(() =>
+            try
             {
-                File.WriteAllBytes(path, bytes);
-            }).ConfigureAwait(false);
+                await Task.Run(() => File.WriteAllBytes(path, bytes));
+            }
+            catch (Exception ex)
+            {
+                var errorDialog = new ContentDialog
+                {
+                    Title = "Save Failed",
+                    Content = $"Couldn't save the calibration profile.\n\n{ex.Message}",
+                    CloseButtonText = "OK",
+                    XamlRoot = XamlRoot
+                };
+                await errorDialog.ShowAsync();
+                return;
+            }
         }
 
         Close();
@@ -154,25 +174,37 @@ internal sealed partial class DisplayColorCalibrationPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _closeWindowAction = (Action)e.Parameter;
+        _closeWindowAction = e.Parameter as Action;
     }
 
     [RelayCommand]
     public void Close()
-        => DispatcherQueue.TryEnqueue(_closeWindowAction!.Invoke);
+    {
+        OriginalBrush?.Dispose();
+        ModifiedBrush?.Dispose();
+        if (_closeWindowAction is { } closeAction)
+            DispatcherQueue.TryEnqueue(closeAction.Invoke);
+    }
 
     [RelayCommand]
     public void Begin(bool isSoftwareCalibration)
     {
-        ViewModel.SelectedPageIndex++;
         ViewModel.IsSoftwareCalibration = isSoftwareCalibration;
+        if (ViewModel.SelectedPageIndex < MaxPageIndex)
+            ViewModel.SelectedPageIndex++;
     }
 
     [RelayCommand]
     public void NavigateBackward()
-        => ViewModel.SelectedPageIndex--;
+    {
+        if (ViewModel.SelectedPageIndex > MinPageIndex)
+            ViewModel.SelectedPageIndex--;
+    }
 
     [RelayCommand]
     public void NavigateForward()
-        => ViewModel.SelectedPageIndex++;
+    {
+        if (ViewModel.SelectedPageIndex < MaxPageIndex)
+            ViewModel.SelectedPageIndex++;
+    }
 }

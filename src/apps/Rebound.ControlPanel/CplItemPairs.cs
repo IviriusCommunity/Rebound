@@ -167,7 +167,11 @@ internal static partial class CplItemPairs
                     Tag = "reliabilitymonitor",
                     Icon = "glyph:\uEBE8",
                     Page = typeof(ReliabilityMonitorPage),
-                    Args = [ /* TODO */ ],
+                    Args =
+                    [
+                        CplArgs.RELIABILITY_MONITOR,
+                        $"\"{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "control.exe")}\" {CplArgs.RELIABILITY_MONITOR}"
+                    ],
                     PageOpenUri = "reliabilitymonitor",
                     PageOpenIconPath = "Assets/Glyphs/ReliabilityMonitor.ico",
                     LegacyLaunchItems =
@@ -291,7 +295,11 @@ internal static partial class CplItemPairs
                     Tag = "credentialmanager",
                     Icon = "glyph:\uF540",
                     Page = typeof(CredentialManagerPage),
-                    Args = [ /* TODO */ ],
+                    Args =
+                    [
+                        CplArgs.CREDENTIAL_MANAGER,
+                        $"\"{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "control.exe")}\" {CplArgs.CREDENTIAL_MANAGER}"
+                    ],
                     PageOpenUri = "credentialmanager",
                     PageOpenIconPath = "Assets/Glyphs/CredentialManager.ico",
                     LegacyLaunchItems =
@@ -384,7 +392,8 @@ internal static partial class CplItemPairs
                 new()
                 {
                     Name = "Windows Tools",
-                    Executable = CplArgs.ADMINISTRATIVE_TOOLS
+                    Executable = "control.exe",
+                    Path = CplArgs.ADMINISTRATIVE_TOOLS_UTIL
                 }
             ],
         },

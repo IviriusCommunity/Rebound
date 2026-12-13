@@ -36,8 +36,20 @@ internal sealed partial class BootAndBsodConfigurationPage : Page
         => await Launcher.LaunchUriAsync(new Uri("ms-settings:recovery"));
 
     [RelayCommand]
-    private static async Task OpenSystemProtectionAsync()
-        => await Launcher.LaunchUriAsync(new Uri("windowsdefender:systemprotection"));
+    private static Task OpenSystemProtectionAsync()
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "SystemPropertiesProtection.exe",
+                UseShellExecute = true
+            });
+        }
+        catch { }
+
+        return Task.CompletedTask;
+    }
 
     [RelayCommand]
     public async Task RelaunchAsAdminAsync()
@@ -98,13 +110,13 @@ internal sealed partial class BootAndBsodConfigurationPage : Page
     [RelayCommand]
     public async Task SelectDumpDirAsync()
     {
-        var dialog = new FolderPicker(App.MainWindow!.AppWindow.Id)
+        if (App.MainWindow == null)
+            return;
+
+        var dialog = new FolderPicker(App.MainWindow.AppWindow.Id)
         {
             SuggestedStartLocation = PickerLocationId.ComputerFolder
         };
-
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
-        WinRT.Interop.InitializeWithWindow.Initialize(dialog, hwnd);
 
         var result = await dialog.PickSingleFolderAsync();
         if (result != null)

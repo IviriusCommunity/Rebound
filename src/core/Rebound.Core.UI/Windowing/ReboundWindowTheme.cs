@@ -12,26 +12,44 @@ public static unsafe class ReboundWindowTheme
 {
     public static void Register(Window window)
     {
-        var darkMode = (TerraFX.Interop.Windows.BOOL)(Microsoft.UI.Xaml.Application.Current.RequestedTheme == ApplicationTheme.Dark);
-        TerraFX.Interop.Windows.Windows.DwmSetWindowAttribute(
-            new((void*)window.GetWindowHandle()),
-            (uint)TerraFX.Interop.Windows.DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE,
-            &darkMode,
-            (uint)sizeof(TerraFX.Interop.Windows.BOOL));
+        ArgumentNullException.ThrowIfNull(window);
 
-        window?.AppWindow.TitleBar.ButtonForegroundColor = darkMode ? Colors.White : Colors.Black;
+        ApplyTheme(window, Microsoft.UI.Xaml.Application.Current.RequestedTheme);
 
-        using var listener = new ThemeListener();
-        listener.ThemeChanged += (t) =>
+        var listener = new ThemeListener();
+
+        void OnThemeChanged(ThemeListener t)
         {
-            var darkMode = (TerraFX.Interop.Windows.BOOL)(t.CurrentTheme == ApplicationTheme.Dark);
+            ApplyTheme(window, t.CurrentTheme);
+        }
+
+        void OnClosed(object sender, WindowEventArgs args)
+        {
+            window.Closed -= OnClosed;
+            listener.ThemeChanged -= OnThemeChanged;
+            listener.Dispose();
+        }
+
+        listener.ThemeChanged += OnThemeChanged;
+        window.Closed += OnClosed;
+    }
+
+    private static void ApplyTheme(Window window, ApplicationTheme theme)
+    {
+        var darkMode = (TerraFX.Interop.Windows.BOOL)(theme == ApplicationTheme.Dark);
+        var hwnd = window.GetWindowHandle();
+        if (hwnd != 0)
+        {
             TerraFX.Interop.Windows.Windows.DwmSetWindowAttribute(
-                new((void*)window!.GetWindowHandle()),
+                new((void*)hwnd),
                 (uint)TerraFX.Interop.Windows.DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE,
                 &darkMode,
                 (uint)sizeof(TerraFX.Interop.Windows.BOOL));
+        }
 
-            window?.AppWindow.TitleBar.ButtonForegroundColor = darkMode ? Colors.White : Colors.Black;
-        };
+        if (window.AppWindow is not null)
+        {
+            window.AppWindow.TitleBar.ButtonForegroundColor = darkMode ? Colors.White : Colors.Black;
+        }
     }
 }
