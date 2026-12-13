@@ -38,6 +38,13 @@
 		<PlatformTarget Condition="'$(Platform)' == 'x64'">x64</PlatformTarget>
 		<PlatformTarget Condition="'$(Platform)' == 'ARM64' or $(RuntimeIdentifier.EndsWith('-arm64'))">arm64</PlatformTarget>
 	</PropertyGroup>
+
+	<!-- Versioning -->
+	<PropertyGroup>
+		<Version>0.0.11</Version>
+		<AssemblyVersion>0.0.11</AssemblyVersion>
+		<FileVersion>0.0.11</FileVersion>
+	</PropertyGroup>
 	<ItemGroup>
 	  <None Remove="UserControls\LightSceneHeader.xaml" />
 	</ItemGroup>
@@ -54,7 +61,7 @@
 	<ItemGroup>
 		<PackageReference Include="TerraFX.Interop.Windows" Version="10.0.26100.6" />
 		<PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.6.5" />
-		<PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.3.9" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.6.5" />
 		<PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.6.5" />
 		<PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
 		<PackageReference Include="WinUIEx" Version="2.9.3" />
