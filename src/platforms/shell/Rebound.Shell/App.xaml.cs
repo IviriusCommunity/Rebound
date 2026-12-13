@@ -150,6 +150,7 @@ public partial class App : Application
     }
 
     private static ActiveRunUi _activeRunUi = ActiveRunUi.None;
+    private static int _runFlyoutFocusSequence;
 
     public void ShowRunWindow()
     {
@@ -165,7 +166,8 @@ public partial class App : Application
                 if (RunFlyout?.IsOpen == true)
                 {
                     _activeRunUi = ActiveRunUi.Flyout;
-                    FocusFlyoutInputBox();
+                    BringFlyoutToForeground();
+                    FocusFlyoutInputBox(waitForReveal: false);
                     return;
                 }
 
@@ -182,15 +184,8 @@ public partial class App : Application
                         DesktopFlyoutPopupDirection.LeftToRight));
 
                 _activeRunUi = ActiveRunUi.Flyout;
-
-                if (RunFlyout.XamlRoot?.ContentIslandEnvironment is { } islandEnv)
-                {
-                    var appWindow = AppWindow.GetFromWindowId(islandEnv.AppWindowId);
-                    BringToForeground(new(Win32Interop.GetWindowFromWindowId(appWindow.Id)));
-                    appWindow.MoveInZOrderAtTop();
-                }
-
-                FocusFlyoutInputBox();
+                BringFlyoutToForeground();
+                FocusFlyoutInputBox(waitForReveal: true);
             }
             else unsafe
             {
@@ -277,8 +272,53 @@ public partial class App : Application
             ? (RunFlyout.Islands[0].Content as Frame)?.Content as RunWindow
             : null;
 
-    private void FocusFlyoutInputBox()
-        => ScheduleInputFocus(GetFlyoutRunPage());
+    private static void BringFlyoutToForeground()
+    {
+        if (RunFlyout?.XamlRoot?.ContentIslandEnvironment is not { } islandEnv)
+            return;
+
+        var appWindow = AppWindow.GetFromWindowId(islandEnv.AppWindowId);
+        BringToForeground(new(Win32Interop.GetWindowFromWindowId(appWindow.Id)));
+        appWindow.MoveInZOrderAtTop();
+    }
+
+    private void FocusFlyoutInputBox(bool waitForReveal)
+    {
+        var sequence = Interlocked.Increment(ref _runFlyoutFocusSequence);
+        if (!waitForReveal)
+        {
+            ScheduleInputFocus(GetFlyoutRunPage());
+            return;
+        }
+
+        // DesktopFlyout plays a ~250-300 ms reveal animation; focusing earlier loses focus once reveal completes.
+        _ = FocusFlyoutAfterRevealAsync(sequence);
+    }
+
+    private async Task FocusFlyoutAfterRevealAsync(int sequence)
+    {
+        try
+        {
+            await Task.Delay(300).ConfigureAwait(false);
+            if (Volatile.Read(ref _runFlyoutFocusSequence) != sequence)
+                return;
+
+            _dispatcher?.TryEnqueue(() =>
+            {
+                if (Volatile.Read(ref _runFlyoutFocusSequence) != sequence
+                    || _activeRunUi != ActiveRunUi.Flyout
+                    || RunFlyout?.IsOpen != true)
+                {
+                    return;
+                }
+
+                ScheduleInputFocus(GetFlyoutRunPage());
+            });
+        }
+        catch
+        {
+        }
+    }
 
     private void ScheduleInputFocus(RunWindow? runPage)
     {
@@ -323,6 +363,8 @@ public partial class App : Application
 
     public static void CloseRunWindow()
     {
+        Interlocked.Increment(ref _runFlyoutFocusSequence);
+
         switch (_activeRunUi)
         {
             case ActiveRunUi.Flyout:
