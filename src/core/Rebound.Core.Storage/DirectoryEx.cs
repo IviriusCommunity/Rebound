@@ -10,8 +10,6 @@ namespace Rebound.Core.Storage;
 public static class DirectoryEx
 #pragma warning restore CA1711 // Identifiers should not have incorrect suffix
 {
-    private static readonly char[] separator = ['\\', '/'];
-
     /// <summary>
     /// Copies all files and subdirectories from the specified source directory to the specified destination directory.
     /// Existing files in the destination are overwritten.
@@ -43,7 +41,7 @@ public static class DirectoryEx
         {
             var fileName = Path.GetFileName(file);
             var destPath = Path.Combine(destDir, fileName);
-            FileEx.Copy(file, destPath);
+            FileEx.Copy(file, destPath, overwrite: true);
         }
 
         // Recurse into subdirectories
@@ -61,17 +59,10 @@ public static class DirectoryEx
     /// <param name="path">The path of the directory to be created</param>
     public static void Create(string path)
     {
-        var parts = path?.Split(separator, StringSplitOptions.RemoveEmptyEntries).ToList()!;
+        if (string.IsNullOrWhiteSpace(path))
+            return;
 
-        for (int i = 0; i < parts.Count; i++)
-        {
-            string currentPath = Path.Combine([.. parts.Take(i + 1)]);
-            if (!Directory.Exists(currentPath))
-            {
-                Directory.CreateDirectory(currentPath);
-                File.SetAttributes(currentPath, FileAttributes.Directory);
-            }
-        }
+        Directory.CreateDirectory(Path.GetFullPath(path));
     }
 
     /// <summary>
@@ -82,7 +73,22 @@ public static class DirectoryEx
     /// <param name="path">The path of the directory to create and protect.</param>
     public static void EnsureProtectedDirectory(string path)
     {
-        Directory.CreateDirectory(path);
+        if (string.IsNullOrWhiteSpace(path))
+            throw new ArgumentNullException(nameof(path));
+
+        var fullPath = Path.GetFullPath(path);
+        if ((Directory.Exists(fullPath) || File.Exists(fullPath)) &&
+            (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new IOException($"Refusing to protect reparse point directory: {fullPath}");
+        }
+
+        Directory.CreateDirectory(fullPath);
+
+        if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new IOException($"Refusing to protect reparse point directory: {fullPath}");
+        }
 
         SecurityIdentifier users = new(
             WellKnownSidType.AuthenticatedUserSid, null);
@@ -126,6 +132,6 @@ public static class DirectoryEx
             PropagationFlags.None,
             AccessControlType.Allow));
 
-        new DirectoryInfo(path).SetAccessControl(security);
+        new DirectoryInfo(fullPath).SetAccessControl(security);
     }
 }

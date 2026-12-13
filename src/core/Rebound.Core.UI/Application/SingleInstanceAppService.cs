@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Diagnostics;
+using System.Text;
 using Microsoft.Windows.AppLifecycle;
 using Windows.ApplicationModel.Activation;
 
@@ -169,13 +170,16 @@ public sealed partial class SingleInstanceAppService(string appId, InstanceMode 
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var exe = Process.GetCurrentProcess().MainModule?.FileName
+        using var currentProcess = Process.GetCurrentProcess();
+        var exe = currentProcess.MainModule?.FileName
             ?? throw new InvalidOperationException("Cannot determine current executable path.");
 
-        // When forcing a new instance unregister our key first so the new
-        // process can win it (single-instance mode) or register freely (multiple).
-        if (options?.ForceNewInstance == true)
-            _instance?.UnregisterKey();
+        var unregistered = false;
+        if (options?.ForceNewInstance == true && _instance is not null && _instance.IsCurrent)
+        {
+            _instance.UnregisterKey();
+            unregistered = true;
+        }
 
         var args = options?.Arguments ?? GetCurrentLaunchArguments();
 
@@ -187,15 +191,36 @@ public sealed partial class SingleInstanceAppService(string appId, InstanceMode 
             Verb = options?.Elevated == true ? "runas" : string.Empty
         };
 
-        // For non-elevated relaunches we can pass arguments more reliably
-        // without ShellExecute, so keep UseShellExecute false in that case.
         if (options?.Elevated != true)
             psi.UseShellExecute = false;
 
-        Process.Start(psi);
+        Process? startedProcess = null;
+        try
+        {
+            startedProcess = Process.Start(psi);
+        }
+        catch
+        {
+            if (unregistered && mode == InstanceMode.Single)
+            {
+                var restored = AppInstance.FindOrRegisterForKey(appId);
+                if (restored.IsCurrent)
+                {
+                    if (_instance is not null)
+                        _instance.Activated -= OnRedirectedActivation;
+                    _instance = restored;
+                    _instance.Activated += OnRedirectedActivation;
+                }
+            }
+            throw;
+        }
+        finally
+        {
+            startedProcess?.Dispose();
+        }
 
         if (options?.ShutdownCurrent == true)
-            Process.GetCurrentProcess().Kill();
+            currentProcess.Kill();
     }
 
     public void Dispose()
@@ -234,7 +259,8 @@ public sealed partial class SingleInstanceAppService(string appId, InstanceMode 
         }
         finally
         {
-            Process.GetCurrentProcess().Kill();
+            using var currentProcess = Process.GetCurrentProcess();
+            currentProcess.Kill();
         }
     }
 
@@ -248,7 +274,59 @@ public sealed partial class SingleInstanceAppService(string appId, InstanceMode 
     {
         var args = AppInstance.GetCurrent().GetActivatedEventArgs();
         return args.Kind == ExtendedActivationKind.Launch
-            ? string.Join(" ", System.Environment.GetCommandLineArgs().Skip(1))
+            ? string.Join(" ", System.Environment.GetCommandLineArgs().Skip(1).Select(QuoteWindowsArgument))
             : string.Empty;
+    }
+
+    private static string QuoteWindowsArgument(string arg)
+    {
+        if (arg.Length == 0)
+            return "\"\"";
+
+        var needsQuotes = false;
+        foreach (var ch in arg)
+        {
+            if (char.IsWhiteSpace(ch) || ch == '"')
+            {
+                needsQuotes = true;
+                break;
+            }
+        }
+
+        if (!needsQuotes)
+            return arg;
+
+        var sb = new StringBuilder(arg.Length + 4);
+        sb.Append('"');
+        var backslashes = 0;
+
+        foreach (var ch in arg)
+        {
+            if (ch == '\\')
+            {
+                backslashes++;
+            }
+            else if (ch == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(ch);
+            }
+        }
+
+        if (backslashes > 0)
+            sb.Append('\\', backslashes * 2);
+
+        sb.Append('"');
+        return sb.ToString();
     }
 }

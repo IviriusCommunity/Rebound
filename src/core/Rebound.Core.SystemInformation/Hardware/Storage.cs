@@ -198,7 +198,10 @@ public static class Storage
     private static unsafe int GetPhysicalDriveNumber(string driveLetterOrPath)
     {
         // Normalise to "C:" form
-        char letter = driveLetterOrPath.Trim().TrimEnd('\\', '/').TrimEnd(':')[0];
+        var trimmed = driveLetterOrPath.Trim().TrimEnd('\\', '/').TrimEnd(':');
+        if (trimmed.Length == 0 || !char.IsAsciiLetter(trimmed[0]))
+            return -1;
+        char letter = trimmed[0];
         using StringPtr volumePath = $@"\\.\{letter}:";
 
         HANDLE hVolume = CreateFileW(
@@ -261,7 +264,10 @@ public static class Storage
     public static long GetWindowsDriveSize()
     {
         var windowsDrive = GetWindowsDriveInfo();
-        return windowsDrive?.TotalSize ?? 0;
+        if (windowsDrive == null) return 0;
+        try { return windowsDrive.TotalSize; }
+        catch (IOException) { return 0; }
+        catch (UnauthorizedAccessException) { return 0; }
     }
 
     /// <summary>
@@ -269,9 +275,18 @@ public static class Storage
     /// </summary>
     public static long GetTotalSize()
     {
-        return DriveInfo.GetDrives()
-            .Where(d => d.IsReady)
-            .Sum(d => d.TotalSize);
+        long total = 0;
+        foreach (var drive in SafeGetDrives())
+        {
+            try
+            {
+                if (drive.IsReady)
+                    total += drive.TotalSize;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return total;
     }
 
     /// <summary>
@@ -281,7 +296,9 @@ public static class Storage
     {
         var windowsDrive = GetWindowsDriveInfo();
         if (windowsDrive == null) return 0;
-        return windowsDrive.TotalSize - windowsDrive.TotalFreeSpace;
+        try { return windowsDrive.TotalSize - windowsDrive.TotalFreeSpace; }
+        catch (IOException) { return 0; }
+        catch (UnauthorizedAccessException) { return 0; }
     }
 
     /// <summary>
@@ -289,9 +306,18 @@ public static class Storage
     /// </summary>
     public static long GetTotalOccupiedSpace()
     {
-        return DriveInfo.GetDrives()
-            .Where(d => d.IsReady)
-            .Sum(d => d.TotalSize - d.TotalFreeSpace);
+        long total = 0;
+        foreach (var drive in SafeGetDrives())
+        {
+            try
+            {
+                if (drive.IsReady)
+                    total += drive.TotalSize - drive.TotalFreeSpace;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return total;
     }
 
     /// <summary>
@@ -300,9 +326,16 @@ public static class Storage
     public static double GetWindowsDriveOccupiedSpacePercentage()
     {
         var windowsDrive = GetWindowsDriveInfo();
-        if (windowsDrive == null || windowsDrive.TotalSize == 0) return 0;
-        long used = windowsDrive.TotalSize - windowsDrive.TotalFreeSpace;
-        return (double)used / windowsDrive.TotalSize * 100.0;
+        if (windowsDrive == null) return 0;
+        try
+        {
+            long totalSize = windowsDrive.TotalSize;
+            if (totalSize == 0) return 0;
+            long used = totalSize - windowsDrive.TotalFreeSpace;
+            return (double)used / totalSize * 100.0;
+        }
+        catch (IOException) { return 0; }
+        catch (UnauthorizedAccessException) { return 0; }
     }
 
     /// <summary>
@@ -310,20 +343,42 @@ public static class Storage
     /// </summary>
     public static double GetTotalOccupiedSpacePercentage()
     {
-        long totalSize = GetTotalSize();
+        long totalSize = 0;
+        long totalOccupied = 0;
+        foreach (var drive in SafeGetDrives())
+        {
+            try
+            {
+                if (!drive.IsReady) continue;
+                long size = drive.TotalSize;
+                totalSize += size;
+                totalOccupied += size - drive.TotalFreeSpace;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         if (totalSize == 0) return 0;
-        long totalOccupied = GetTotalOccupiedSpace();
         return (double)totalOccupied / totalSize * 100.0;
+    }
+
+    private static DriveInfo[] SafeGetDrives()
+    {
+        try { return DriveInfo.GetDrives(); }
+        catch (IOException) { return []; }
+        catch (UnauthorizedAccessException) { return []; }
     }
 
     private static DriveInfo? GetWindowsDriveInfo()
     {
-        string windowsPath = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        string driveLetter = Path.GetPathRoot(windowsPath) ?? "C:\\";
-
-        return DriveInfo.GetDrives()
-            .FirstOrDefault(d => d.IsReady &&
-                string.Equals(d.RootDirectory.FullName, driveLetter,
-                    StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            string windowsPath = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string driveLetter = Path.GetPathRoot(windowsPath) ?? "C:\\";
+            var drive = new DriveInfo(driveLetter);
+            return drive.IsReady ? drive : null;
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (ArgumentException) { return null; }
     }
 }

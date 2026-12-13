@@ -137,13 +137,24 @@ public static partial class NetApi
         uint level,
         byte** bufptr);
 
+    private static HRESULT FromWin32Status(uint status)
+    {
+        if (status == 0)
+            return new HRESULT(S.S_OK);
+
+        var signed = (int)status;
+        return signed <= 0
+            ? new HRESULT(signed)
+            : new HRESULT(unchecked((int)((status & 0x0000FFFFu) | 0x80070000u)));
+    }
+
     public static unsafe HRESULT NetUserGetInfo(
         char* servername,
         char* username,
         uint level,
         byte** bufptr)
     {
-        return new((int)NetUserGetInfo_Impl(servername, username, level, bufptr));
+        return FromWin32Status(NetUserGetInfo_Impl(servername, username, level, bufptr));
     }
 
     [LibraryImport("netapi32.dll", EntryPoint = "NetUserModalsGet")]
@@ -159,7 +170,7 @@ public static partial class NetApi
         uint level,
         byte** bufptr)
     {
-        return new((int)NetUserModalsGet_Impl(servername, level, bufptr));
+        return FromWin32Status(NetUserModalsGet_Impl(servername, level, bufptr));
     }
 
     [LibraryImport("netapi32.dll", EntryPoint = "NetApiBufferFree")]
@@ -169,6 +180,6 @@ public static partial class NetApi
 
     public static unsafe HRESULT NetApiBufferFree(void* buffer)
     {
-        return new((int)NetApiBufferFree_Impl(buffer));
+        return FromWin32Status(NetApiBufferFree_Impl(buffer));
     }
 }

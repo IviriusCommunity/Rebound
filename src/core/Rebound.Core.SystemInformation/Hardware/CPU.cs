@@ -11,6 +11,7 @@ namespace Rebound.Core.SystemInformation.Hardware;
 
 public static class CPU
 {
+    private static readonly Lock _lock = new();
     private static bool _firstCpuRead = true;
     private static FILETIME _prevIdleTime, _prevKernelTime, _prevUserTime;
 
@@ -46,21 +47,32 @@ public static class CPU
         FILETIME idle, kernel, user;
         if (!GetSystemTimes(&idle, &kernel, &user)) return 0;
 
-        if (_firstCpuRead)
+        lock (_lock)
         {
+            if (_firstCpuRead)
+            {
+                (_prevIdleTime, _prevKernelTime, _prevUserTime) = (idle, kernel, user);
+                _firstCpuRead = false;
+                return 0;
+            }
+
+            long idleDiff = idle.ToLong() - _prevIdleTime.ToLong();
+            long kernelDiff = kernel.ToLong() - _prevKernelTime.ToLong();
+            long userDiff = user.ToLong() - _prevUserTime.ToLong();
+
             (_prevIdleTime, _prevKernelTime, _prevUserTime) = (idle, kernel, user);
-            _firstCpuRead = false;
-            return 0;
+
+            if (idleDiff < 0 || kernelDiff < 0 || userDiff < 0)
+                return 0;
+
+            ulong idleDelta = (ulong)idleDiff;
+            ulong total = (ulong)kernelDiff + (ulong)userDiff;
+
+            if (total == 0 || idleDelta >= total)
+                return 0;
+
+            return Math.Clamp((int)((total - idleDelta) * 100 / total), 0, 100);
         }
-
-        ulong idleDelta = (ulong)(idle.ToLong() - _prevIdleTime.ToLong());
-        ulong kernelDelta = (ulong)(kernel.ToLong() - _prevKernelTime.ToLong());
-        ulong userDelta = (ulong)(user.ToLong() - _prevUserTime.ToLong());
-        ulong total = kernelDelta + userDelta;
-
-        (_prevIdleTime, _prevKernelTime, _prevUserTime) = (idle, kernel, user);
-
-        return total == 0 ? 0 : Math.Clamp((int)((total - idleDelta) * 100 / total), 0, 100);
     }
 
     /// <returns>
