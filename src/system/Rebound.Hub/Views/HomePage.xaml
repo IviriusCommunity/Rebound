@@ -16,18 +16,6 @@
     xmlns:userControls="using:Rebound.Core.UI.UserControls"
     Loaded="Page_Loaded"
     mc:Ignorable="d">
-    <Page.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Light">
-                    <ImageSource x:Key="HeroImage">/Assets/Backgrounds/WallpaperLight.png</ImageSource>
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Dark">
-                    <ImageSource x:Key="HeroImage">/Assets/Backgrounds/WallpaperDark.png</ImageSource>
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
-        </ResourceDictionary>
-    </Page.Resources>
     <ScrollViewer>
         <Grid>
             <Grid.RowDefinitions>

@@ -35,6 +35,7 @@ namespace Rebound.ControlPanel;
 public partial class App : Application, IReboundLegacySupportApp, IReboundPipeClientApp
 {
     private object? _validatedItem;
+    private Microsoft.UI.Dispatching.DispatcherQueue? _uiDispatcher;
 
     public PipeClient? ReboundPipeClient { get; private set; }
 
@@ -69,6 +70,8 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
+        _uiDispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+
         UnhandledException += (s, e) =>
         {
             ReboundLogger.WriteToLog(
@@ -96,7 +99,7 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
 
             _validatedItem = ResolveFromArgs(arguments);
 
-            var isReboundInstalled = await ReboundPresenceEngine.IsReboundInstalledAsync().ConfigureAwait(false);
+            var isReboundInstalled = await ReboundPresenceEngine.IsReboundInstalledAsync();
 
             // Check if Rebound is installed or not
             if (!isReboundInstalled)
@@ -117,7 +120,7 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                     "Initializing the Rebound environment for the current app...",
                     LogMessageSeverity.Message);
 
-                var ipcThread = new Thread(async () =>
+                _ = Task.Run(async () =>
                 {
                     try
                     {
@@ -136,7 +139,7 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                         }
 
                         // Connect to it
-                        await ReboundPipeClient.ConnectAsync().ConfigureAwait(true);
+                        await ReboundPipeClient.ConnectAsync().ConfigureAwait(false);
                     }
                     catch
                     {
@@ -145,13 +148,7 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                             "Notifying the user of Rebound Service Host failure.",
                             LogMessageSeverity.Message);
                     }
-                })
-                {
-                    Name = "IPC Thread",
-                    IsBackground = true
-                };
-                ipcThread.SetApartmentState(ApartmentState.STA);
-                ipcThread.Start();
+                });
 
                 ReboundLogger.WriteToLog(
                     "Rebound Environment Initialization",
@@ -169,6 +166,8 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                     {
                         var protocol = (IProtocolActivatedEventArgs)e.ActivationArguments.Data;
                         var path = protocol.Uri.LocalPath.Trim('/', '\\');
+                        if (string.IsNullOrEmpty(path))
+                            path = protocol.Uri.Host.Trim('/', '\\');
 
                         var resolved = ResolveFromUris(path);
                         if (resolved != null)
@@ -178,51 +177,36 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                 case ExtendedActivationKind.File:
                     {
                         var file = (IFileActivatedEventArgs)e.ActivationArguments.Data;
-                        // TODO: handle file activation
-                        await HandleFileActivationAsync(file).ConfigureAwait(false);
+                        await HandleFileActivationAsync(file);
                         return;
                     }
             }
 
-            // Legacy launch
-            // with no validated item
+            // Check explicit legacy flag before falling back on unresolved args so "--legacy ..." is stripped properly.
+            var legacyPrefix = Variables.LegacyLaunchArgument;
+            var legacyTrimmed = legacyPrefix.Trim();
+            if (arguments.StartsWith(legacyPrefix, StringComparison.OrdinalIgnoreCase)
+                || arguments.Equals(legacyTrimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                LaunchLegacy(arguments.Length > legacyPrefix.Length
+                    ? arguments[legacyPrefix.Length..]
+                    : string.Empty);
+
+                return;
+            }
+
+            // Legacy launch with no validated item
             if (_validatedItem == null)
             {
                 LaunchLegacy(arguments);
-
-                // The application itself shouldn't handle more logic from here
-                return;
-            }
-            // with arguments
-            if (arguments.StartsWith(Variables.LegacyLaunchArgument, StringComparison.InvariantCultureIgnoreCase)
-                // without arguments
-                || arguments.StartsWith(Variables.LegacyLaunchArgument.Trim(), StringComparison.InvariantCultureIgnoreCase))
-            {
-                LaunchLegacy(arguments.Length > Variables.LegacyLaunchArgument.Length - 1 ?
-                    // with arguments
-                    arguments[Variables.LegacyLaunchArgument.Length..] :
-                    // without arguments
-                    string.Empty);
-
-                // The application itself shouldn't handle more logic from here
                 return;
             }
 
-            // If this is the application's initial launch and not a legacy launch, handle the UI
-            if (e.IsFirstLaunch)
-            {
-                // Spawn or activate the main window immediately
-                if (MainWindow != null)
-                    MainWindow.BringToFront();
-                else
-                    CreateMainWindow();
-            }
-
-            // The application has been launched again, simply bring the main window forward
-            else MainWindow!.BringToFront();
+            // AppInstance.Activated fires on an MTA ThreadPool thread; marshal window creation and activation onto the UI thread.
+            await EnsureMainWindowOnUiThreadAsync();
 
             // Launch validated item
-            await LaunchPageOrUriAsync(_validatedItem).ConfigureAwait(false);
+            await LaunchPageOrUriAsync(_validatedItem);
         }
         catch (Exception ex)
         {
@@ -235,6 +219,42 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
             // The environment is too unstable for execution to continue
             Current.Exit();
         }
+    }
+
+    private Task EnsureMainWindowOnUiThreadAsync()
+    {
+        if (_uiDispatcher is null || _uiDispatcher.HasThreadAccess)
+        {
+            if (MainWindow != null)
+                MainWindow.BringToFront();
+            else
+                CreateMainWindow();
+
+            return Task.CompletedTask;
+        }
+
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_uiDispatcher.TryEnqueue(() =>
+        {
+            try
+            {
+                if (MainWindow != null)
+                    MainWindow.BringToFront();
+                else
+                    CreateMainWindow();
+
+                tcs.TrySetResult();
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        }))
+        {
+            tcs.TrySetException(new InvalidOperationException("Failed to enqueue main window activation on the UI thread."));
+        }
+
+        return tcs.Task;
     }
 
     // This one's definitely gonna be needed for .cpl files
@@ -255,14 +275,24 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
 
     private static object? SearchUris(IEnumerable<CplItem> items, string arguments)
     {
+        if (string.IsNullOrEmpty(arguments))
+            return typeof(HomePage);
+
         foreach (var item in items)
         {
-            bool isMatch = string.IsNullOrEmpty(item.PageOpenUri)
-                ? string.IsNullOrEmpty(arguments)
-                : arguments.Contains(item.PageOpenUri.Trim(), StringComparison.InvariantCultureIgnoreCase);
+            if (!string.IsNullOrEmpty(item.PageOpenUri))
+            {
+                var openUri = item.PageOpenUri.Trim();
+                bool isMatch = arguments.Equals(openUri, StringComparison.OrdinalIgnoreCase)
+                    || arguments.StartsWith(openUri + "/", StringComparison.OrdinalIgnoreCase);
 
-            if (isMatch)
-                return item.Page ?? (object?)item.Uri;
+                if (isMatch)
+                {
+                    var target = item.Page ?? (object?)item.Uri;
+                    if (target != null)
+                        return target;
+                }
+            }
 
             var result = SearchUris(item.Children, arguments);
             if (result != null)

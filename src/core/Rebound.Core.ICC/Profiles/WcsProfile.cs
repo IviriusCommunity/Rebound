@@ -8,6 +8,13 @@ namespace Rebound.Core.ICC.Profiles;
 
 public static class WcsProfile
 {
+    private static readonly byte[] _cprtData = TextTag.Build("Copyright (c) Ivirius Community 2020-present\0");
+    private static readonly byte[] _wtptData = XyzTag.Build(0x0000F354, 0x00010000, 0x000116C9);
+    private static readonly byte[] _lumiData = XyzTag.Build(0x00000000, 0x00005000, 0x00000000);
+    private static readonly byte[] _rXyzData = XyzTag.Build(0x00006F7B, 0x000038C3, 0x00000374);
+    private static readonly byte[] _gXyzData = XyzTag.Build(0x00006378, 0x0000B8D3, 0x00001682);
+    private static readonly byte[] _bXyzData = XyzTag.Build(0x000023E4, 0x00000E6A, 0x0000B936);
+
     public static byte[] Generate(string title, string description, double gamma, double brightness = 0.0, double gain = 1.0)
         => GeneratePerChannel(title, description, gamma, gamma, gamma, gain, gain, gain, brightness);
 
@@ -20,29 +27,22 @@ public static class WcsProfile
         var now = DateTime.UtcNow;
 
         var descData = DescTag.Build(title + "\0");
-        var cprtData = TextTag.Build("Copyright (c) Ivirius Community 2020-present\0");
-        var wtptData = XyzTag.Build(0x0000F354, 0x00010000, 0x000116C9);
-        var lumiData = XyzTag.Build(0x00000000, 0x00005000, 0x00000000);
-        var rXyzData = XyzTag.Build(0x00006F7B, 0x000038C3, 0x00000374);
-        var gXyzData = XyzTag.Build(0x00006378, 0x0000B8D3, 0x00001682);
-        var bXyzData = XyzTag.Build(0x000023E4, 0x00000E6A, 0x0000B936);
 
-        // Pass both gamma AND per-channel gain to GammaCurve constructor
         var rTrcData = CurvTag.Build(new GammaCurve(redGamma, brightness, redGain));
         var gTrcData = CurvTag.Build(new GammaCurve(greenGamma, brightness, greenGain));
         var bTrcData = CurvTag.Build(new GammaCurve(blueGamma, brightness, blueGain));
 
-        var ms10Data = Ms10Tag.Build(title, description, redGamma, redGain, greenGain, blueGain, brightness, now);
+        var ms10Data = Ms10Tag.Build(title, description, redGamma, greenGamma, blueGamma, redGain, greenGain, blueGain, brightness, now);
 
         var tags = new (uint sig, byte[] data)[]
         {
             (0x64657363, descData),
-            (0x63707274, cprtData),
-            (0x77747074, wtptData),
-            (0x6C756D69, lumiData),
-            (0x7258595A, rXyzData),
-            (0x6758595A, gXyzData),
-            (0x6258595A, bXyzData),
+            (0x63707274, _cprtData),
+            (0x77747074, _wtptData),
+            (0x6C756D69, _lumiData),
+            (0x7258595A, _rXyzData),
+            (0x6758595A, _gXyzData),
+            (0x6258595A, _bXyzData),
             (0x72545243, rTrcData),
             (0x67545243, gTrcData),
             (0x62545243, bTrcData),

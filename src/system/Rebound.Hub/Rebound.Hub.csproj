@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<!-- Application -->
 	<PropertyGroup>
@@ -38,25 +38,28 @@
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 	</PropertyGroup>
 
-	<!-- NativeAOT and trimming -->
-	<PropertyGroup>
-		<PublishTrimmed>true</PublishTrimmed>
-		<PublishAot>true</PublishAot>
-		<SelfContained>true</SelfContained>
+  <!-- NativeAOT and trimming -->
+  <PropertyGroup>
+      <PublishTrimmed>true</PublishTrimmed>
+      <PublishAot>true</PublishAot>
+      <SelfContained>true</SelfContained>
 
-		<EnableComInterop>true</EnableComInterop>
-		<DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
-		<UseSourceGenerators>true</UseSourceGenerators>
-		<CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
+      <EnableComInterop>true</EnableComInterop>
+      <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+      <UseSourceGenerators>true</UseSourceGenerators>
+      <CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
 
-		<OptimizationPreference>Speed</OptimizationPreference>
-		<IlcOptimizationPreference>Speed</IlcOptimizationPreference>
+      <OptimizationPreference Condition="'$(Configuration)' == 'Release'">Size</OptimizationPreference>
+      <IlcOptimizationPreference Condition="'$(Configuration)' == 'Release'">Size</IlcOptimizationPreference>
+      <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+      <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+      <AppxSymbolPackageEnabled Condition="'$(Configuration)' == 'Release'">false</AppxSymbolPackageEnabled>
 
-		<UseWindowsAppSDKBootstrapper>true</UseWindowsAppSDKBootstrapper>
-		<WindowsAppSdkSelfContained>false</WindowsAppSdkSelfContained>
+      <UseWindowsAppSDKBootstrapper>true</UseWindowsAppSDKBootstrapper>
+      <WindowsAppSdkSelfContained>false</WindowsAppSdkSelfContained>
 
-		<DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-	</PropertyGroup>
+      <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
 
 	<!-- Versioning -->
 	<PropertyGroup>
@@ -128,6 +131,11 @@
 		<Content Update="Assets\**\*">
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 		</Content>
+
+		<Content Include="..\..\..\THIRD_PARTY_NOTICES.md">
+			<Link>THIRD_PARTY_NOTICES.md</Link>
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
 	</ItemGroup>
 
 	<!-- Project references -->
@@ -143,4 +151,19 @@
 	<!-- Shared imports -->
 	<Import Project="..\..\core\forge\Rebound.Forge.Assets\Rebound.Forge.Assets.projitems" Label="Shared" />
 
+  <!-- Exclude non-matching native hook DLLs for the target architecture -->
+  <PropertyGroup>
+      <_ForgeAssetsDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\core\forge\Rebound.Forge.Assets\'))</_ForgeAssetsDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PlatformTarget)' == 'x64'">
+      <Content Remove="$(_ForgeAssetsDir)Modding\DLLs\Rebound.Forge.Hooks.About.ARM64.dll" />
+      <Content Remove="$(_ForgeAssetsDir)Modding\DLLs\Rebound.Forge.Hooks.Launcher.ARM64.dll" />
+      <Content Remove="$(_ForgeAssetsDir)Modding\DLLs\Rebound.Forge.Hooks.Run.ARM64.dll" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PlatformTarget)' == 'arm64'">
+      <Content Remove="$(_ForgeAssetsDir)Modding\DLLs\Rebound.Forge.Hooks.About.x64.dll" />
+      <Content Remove="$(_ForgeAssetsDir)Modding\DLLs\Rebound.Forge.Hooks.Launcher.x64.dll" />
+      <Content Remove="$(_ForgeAssetsDir)Modding\DLLs\Rebound.Forge.Hooks.Run.x64.dll" />
+  </ItemGroup>
+  
 </Project>

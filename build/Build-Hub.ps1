@@ -63,6 +63,19 @@ function Resolve-MSBuild {
     return $msbuild
 }
 
+function Format-MSBuildDirArg {
+    param(
+        [Parameter(Mandatory)][string]$PropertyName,
+        [Parameter(Mandatory)][string]$DirectoryPath
+    )
+    $normalized = $DirectoryPath.TrimEnd('\', '/') + '\'
+    $legacyPassing = ($PSVersionTable.PSVersion -lt [version]'7.3') -or ($PSNativeCommandArgumentPassing -eq 'Legacy')
+    if ($normalized.Contains(' ') -and $legacyPassing) {
+        $normalized += '\'
+    }
+    return "/p:$PropertyName=$normalized"
+}
+
 function Build-MsixPackage {
     param(
         [Parameter(Mandatory)]
@@ -100,7 +113,7 @@ function Build-MsixPackage {
         "/p:AppxBundle=Always"
         "/p:UapAppxPackageBuildMode=SideloadOnly"
         "/p:GenerateAppxPackageOnBuild=true"
-        "/p:SolutionDir=$SolutionDir"
+        (Format-MSBuildDirArg -PropertyName 'SolutionDir' -DirectoryPath $SolutionDir)
         "/verbosity:minimal"
     )
 
@@ -188,7 +201,7 @@ try {
 
     $hubDestinationDirectory = [Environment]::GetFolderPath('Desktop')
 
-    $solutionDir = $root + "\"
+    $solutionDir = $root.TrimEnd('\', '/') + "\"
 
     # Build Rebound.Hub and copy its bundle and certificate.
     Build-MsixPackage `

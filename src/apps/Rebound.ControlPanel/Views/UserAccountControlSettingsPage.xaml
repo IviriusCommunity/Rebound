@@ -150,7 +150,7 @@
                     Text="UAC prompt behavior" />
                 <toolkit:SettingsCard
                     Description="Allow UIAccess applications to prompt for elevation without using the secure desktop"
-                    Header="Allow silent elevation"
+                    Header="Allow UIAccess apps to bypass secure desktop"
                     IsEnabled="{x:Bind ViewModel.IsAdmin, Mode=OneWay}">
                     <toolkit:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xF5EF;" />
@@ -186,7 +186,7 @@
                     <ComboBox SelectedIndex="{x:Bind ViewModel.ElevationPromptForStandardUsers, Mode=TwoWay}" Visibility="{x:Bind ViewModel.IsAdmin, Mode=OneWay}">
                         <ComboBoxItem Content="Automatically deny elevation requests" />
                         <ComboBoxItem Content="Prompt for credentials on the secure desktop" />
-                        <ComboBoxItem Content="Prompt for consent on the secure desktop" />
+                        <ComboBoxItem Content="Prompt for credentials" />
                     </ComboBox>
                 </toolkit:SettingsCard>
                 <toolkit:SettingsCard
@@ -257,7 +257,10 @@
                     Margin="0,32,0,0"
                     FontWeight="SemiBold"
                     Text="Administrator settings" />
-                <toolkit:SettingsCard Header="Run all administrators in Admin Approval Mode" IsEnabled="{x:Bind ViewModel.IsAdmin, Mode=OneWay}">
+                <toolkit:SettingsCard
+                    Description="Requires a restart to take effect. Disabling this breaks Microsoft Store and MSIX apps, including Rebound."
+                    Header="Run all administrators in Admin Approval Mode"
+                    IsEnabled="{x:Bind ViewModel.IsAdmin, Mode=OneWay}">
                     <ToggleSwitch
                         MinWidth="0"
                         IsOn="{x:Bind ViewModel.RunAllAdministratorsInAdminApprovalMode, Mode=TwoWay}"

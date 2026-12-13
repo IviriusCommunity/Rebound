@@ -15,13 +15,16 @@ namespace Rebound.Core.UI.Windowing;
 
 public static unsafe class ReboundWindowMenu
 {
-    private static List<HWND> _handles = [];
+    private static readonly HashSet<HWND> _handles = [];
 
     public static void Register(WindowEx window)
     {
+        ArgumentNullException.ThrowIfNull(window);
+
         var manager = WindowManager.Get(window);
         var handle = new HWND((void*)window.GetWindowHandle());
-        manager.WindowMessageReceived += (s, e) =>
+
+        void OnWindowMessageReceived(object? s, WinUIEx.Messaging.WindowMessageEventArgs e)
         {
             unsafe
             {
@@ -35,9 +38,6 @@ public static unsafe class ReboundWindowMenu
 
                         if (e.Message.MessageId == WM.WM_NCRBUTTONUP)
                         {
-                            // Nonclient messages carry SCREEN coords directly in lParam
-                            int x = GET_X_LPARAM(e.Message.LParam);
-                            int y = GET_Y_LPARAM(e.Message.LParam);
                             ShowFlyout();
                         }
                     }
@@ -45,7 +45,7 @@ public static unsafe class ReboundWindowMenu
                 else if (e.Message.MessageId == WM.WM_SYSCOMMAND)
                 {
                     nuint command = e.Message.WParam & 0xFFF0;
-                    if (command == SC.SC_KEYMENU)
+                    if (command == SC.SC_KEYMENU && e.Message.LParam == 0x20)
                     {
                         e.Handled = true;
                         e.Result = 0;
@@ -54,23 +54,46 @@ public static unsafe class ReboundWindowMenu
                     }
                 }
             }
-        };
+        }
+
+        void OnWindowClosed(object sender, WindowEventArgs args)
+        {
+            window.Closed -= OnWindowClosed;
+            manager.WindowMessageReceived -= OnWindowMessageReceived;
+            manager.ZOrderChanged -= ZOrder_Changed;
+            _handles.Remove(handle);
+        }
+
+        manager.WindowMessageReceived += OnWindowMessageReceived;
+        window.Closed += OnWindowClosed;
 
         unsafe void ShowFlyout()
         {
+            if (window.Content is null || window.AppWindow is null)
+                return;
+
             POINT point;
             GetCursorPos(&point);
             var scale = Display.GetScale(new((void*)window.GetWindowHandle()));
+            if (scale <= 0)
+                scale = 1.0;
 
             var transform = window.Content.TransformToVisual(null);
-            var localPoint = transform.Inverse.TransformPoint(
-                new Windows.Foundation.Point((point.x - window.AppWindow!.Position.X) / scale, (point.y - window.AppWindow!.Position.Y) / scale)
+            var inverse = transform.Inverse;
+            if (inverse is null)
+                return;
+
+            var localPoint = inverse.TransformPoint(
+                new Windows.Foundation.Point((point.x - window.AppWindow.Position.X) / scale, (point.y - window.AppWindow.Position.Y) / scale)
             );
 
             ShowFlyoutPos(localPoint.X, localPoint.Y);
         }
         void ShowFlyoutPos(double x, double y)
         {
+            if (window.Content is null || window.Content.XamlRoot is null || window.AppWindow is null)
+                return;
+
             var flyout = new MenuFlyout()
             {
                 XamlRoot = window.Content.XamlRoot
@@ -180,14 +203,18 @@ public static unsafe class ReboundWindowMenu
                 if (keepBelowItem.IsChecked)
                 {
                     window.SetIsAlwaysOnTop(false);
-                    _handles.Add(handle);
-                    manager.ZOrderChanged += ZOrder_Changed;
+                    if (_handles.Add(handle))
+                    {
+                        manager.ZOrderChanged += ZOrder_Changed;
+                    }
                     window.AppWindow.MoveInZOrderAtBottom();
                 }
                 else
                 {
-                    _handles.Remove(handle);
-                    manager.ZOrderChanged -= ZOrder_Changed;
+                    if (_handles.Remove(handle))
+                    {
+                        manager.ZOrderChanged -= ZOrder_Changed;
+                    }
                 }
             };
             moreOptionsItem.Items.Add(keepBelowItem);

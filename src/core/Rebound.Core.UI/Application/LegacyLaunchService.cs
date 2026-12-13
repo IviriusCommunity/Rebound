@@ -27,6 +27,7 @@ public sealed class LegacyLaunchService : IDisposable
     private readonly Action _createWindow;
     private readonly SemaphoreSlim _dialogs = new(1, 1);
     private bool _registered;
+    private volatile bool _disposed;
 
     public PipeClient PipeClient => _broker.PipeClient;
 
@@ -68,9 +69,25 @@ public sealed class LegacyLaunchService : IDisposable
                 Present(new(id, 5), new(executable, arguments));
                 return;
             }
+            using var currentProcess = Process.GetCurrentProcess();
+            var currentSessionId = currentProcess.SessionId;
             var processes = Process.GetProcessesByName("Rebound.ServiceHost");
-            bool hasHost = processes.Length != 0;
-            foreach (var process in processes) process.Dispose();
+            bool hasHost = false;
+            foreach (var process in processes)
+            {
+                try
+                {
+                    if (!hasHost && process.SessionId == currentSessionId)
+                        hasHost = true;
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
             if (hasHost)
             {
                 var result = await _broker.LaunchAsync(request!).ConfigureAwait(false);
@@ -173,10 +190,21 @@ public sealed class LegacyLaunchService : IDisposable
 
     private async Task ShowDialogAsync(string title, string message, Guid? retry)
     {
+        if (_disposed) return;
+
         ContentDialogResult result;
-        await _dialogs.WaitAsync();
         try
         {
+            await _dialogs.WaitAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_disposed) return;
             var window = EnsureWindow();
             window.BringToFront();
             var content = (FrameworkElement)window.Content;
@@ -196,7 +224,11 @@ public sealed class LegacyLaunchService : IDisposable
                 CloseButtonText = Text("Close"), DefaultButton = ContentDialogButton.Close
             }.ShowAsync();
         }
-        finally { _dialogs.Release(); }
+        finally
+        {
+            try { _dialogs.Release(); }
+            catch (ObjectDisposedException) { }
+        }
         if (result == ContentDialogResult.Primary && retry is not null) await RetryElevatedAsync(retry.Value);
     }
 
@@ -231,6 +263,9 @@ public sealed class LegacyLaunchService : IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
+
         if (_registered)
         {
             AppNotificationManager.Default.NotificationInvoked -= OnNotificationInvoked;

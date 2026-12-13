@@ -530,20 +530,21 @@ public partial class IconStringToIconSourceConverter : IValueConverter
 
 public partial class StringToUriConverter : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
+    public object? Convert(object value, Type targetType, object parameter, string language)
     {
-        if (value is string path && !string.IsNullOrEmpty(path))
+        if (value is string path && !string.IsNullOrWhiteSpace(path) &&
+            Uri.TryCreate(path, UriKind.Absolute, out var uri))
         {
-            return new Uri(path);
+            return uri;
         }
-        return new Uri(string.Empty);
+        return null;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
     {
         if (value is Uri uri)
         {
-            return uri.AbsolutePath;
+            return uri.IsAbsoluteUri ? uri.AbsolutePath : uri.OriginalString;
         }
         return string.Empty;
     }

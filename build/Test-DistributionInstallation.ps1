@@ -47,8 +47,27 @@ try {
     }
 }
 finally {
-    if (Test-Path -LiteralPath $userTrust) { Remove-Item -LiteralPath $userTrust }
-    Get-AppxPackage | Where-Object Name -in $names | ForEach-Object { Remove-AppxPackage -Package $_.PackageFullName }
-    if (Test-Path -LiteralPath $machineTrust) { Remove-Item -LiteralPath $machineTrust }
+    try {
+        if (Test-Path -LiteralPath $userTrust) { Remove-Item -LiteralPath $userTrust }
+    }
+    catch { Write-Warning "Failed to remove user trust certificate: $_" }
+
+    try {
+        $installed = @(Get-AppxPackage | Where-Object Name -in $names)
+    }
+    catch {
+        Write-Warning "Failed to enumerate installed Rebound packages: $_"
+        $installed = @()
+    }
+    foreach ($package in $installed) {
+        try { Remove-AppxPackage -Package $package.PackageFullName }
+        catch { Write-Warning "Failed to remove package $($package.PackageFullName): $_" }
+    }
+
+    try {
+        if (Test-Path -LiteralPath $machineTrust) { Remove-Item -LiteralPath $machineTrust }
+    }
+    catch { Write-Warning "Failed to remove machine trust certificate: $_" }
+
     $certificate.Dispose()
 }

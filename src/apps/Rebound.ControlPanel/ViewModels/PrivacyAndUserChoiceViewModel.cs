@@ -11,9 +11,11 @@ using Rebound.Forge;
 using Rebound.Forge.Cogs;
 using Rebound.Forge.Engines;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -26,31 +28,330 @@ namespace Rebound.ControlPanel.ViewModels;
 
 internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 {
+    private const string DisableSoftLandingKey = @"SOFTWARE\Policies\Microsoft\Windows\CloudContent";
+    private const string DisableSoftLandingValue = "DisableSoftLanding";
+    private const string WindowsTipsKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+    private const string WindowsTipsValue = "SoftLandingEnabled";
+    private const string OnlineSpeechKey = @"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy";
+    private const string OnlineSpeechValue = "HasAccepted";
+    private const string PowerShellPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\PowerShell";
+    private const string PowerShellEnableScriptsValue = "EnableScripts";
+
     [ObservableProperty] public partial bool IsElevated { get; set; }
 
     private bool _initializing = true;
+    private HashSet<string> _presentDmaFlags = new(StringComparer.OrdinalIgnoreCase);
 
     public PrivacyAndUserChoiceViewModel()
     {
         IsElevated = ApplicationEnvironment.IsRunningAsAdmin();
+    }
 
-        RefreshDMAProperties();
-        RefreshUcpdProperties();
-        RefreshWindowsUpdateProperties();
-        RefreshCopilotProperties();
-        RefreshSmartScreenProperties();
-        RefreshSudoProperties();
-        RefreshExecutionPolicies();
-        RefreshDeveloperModeProperties();
-        RefreshPrivacyHighProperties();
-        RefreshPrivacyMediumProperties();
-        RefreshPrivacyLowProperties();
-        RefreshContentProperties();
-        RefreshGetStartedProperties();
-        RefreshEdgeProperties();
-        IsOneDriveInstalled = CheckIsOneDriveInstalled();
+    public async Task LoadAsync()
+    {
+        bool isElevated = IsElevated;
+        var snapshot = await Task.Run(() => ReadStateSnapshot(isElevated));
 
-        _initializing = false;
+        _initializing = true;
+        try
+        {
+            ApplySnapshot(snapshot);
+        }
+        finally
+        {
+            _initializing = false;
+        }
+    }
+
+    private sealed class PrivacyStateSnapshot
+    {
+        public Dictionary<string, bool> DmaStates { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+        public bool IsUcpdEnabled { get; init; }
+        public int WindowsUpdateState { get; init; }
+        public bool AllowDriversInWindowsUpdate { get; init; }
+        public bool GetUpdatesAsSoonAsPossible { get; init; }
+        public bool RestartAsSoonAsPossible { get; init; }
+        public bool AllowOtherUpdatesThroughWU { get; init; }
+        public bool NotifyOnUpdate { get; init; }
+        public bool HideSettingsPage { get; init; }
+        public bool CopilotInNotepad { get; init; }
+        public bool CopilotInSettings { get; init; }
+        public bool CopilotInPaint { get; init; }
+        public bool IsRecallOn { get; init; }
+        public bool IsRecallSnapshotsOn { get; init; }
+        public bool IsClickToDoOn { get; init; }
+        public bool IsSmartScreenEnabled { get; init; }
+        public int SudoLevel { get; init; }
+        public int PowerShellLevel { get; init; }
+        public bool IsScriptHostEnabled { get; init; }
+        public bool IsMarkOfTheWebEnabled { get; init; }
+        public bool DeveloperMode { get; init; }
+        public int TelemetryLevel { get; init; }
+        public bool IsTailoredExperiencesEnabled { get; init; }
+        public bool IsAdvertisingIdEnabled { get; init; }
+        public bool IsActivityHistoryEnabled { get; init; }
+        public bool IsWindowsCeipEnabled { get; init; }
+        public bool IsErrorReportingEnabled { get; init; }
+        public bool IsOnlineSpeechRecognitionEnabled { get; init; }
+        public bool IsLocationServicesEnabled { get; init; }
+        public bool IsApplicationTelemetryEnabled { get; init; }
+        public bool IsTypingAndInkingDataCollectionEnabled { get; init; }
+        public bool IsTypingAndInkingPersonalizationEnabled { get; init; }
+        public bool IsApplicationLaunchTrackingEnabled { get; init; }
+        public bool IsSuggestedSettingsContentEnabled { get; init; }
+        public bool IsSuggestedNotificationsEnabled { get; init; }
+        public bool IsLockScreenTipsEnabled { get; init; }
+        public bool IsWindowsTipsEnabled { get; init; }
+        public bool IsWindowsWelcomeExperienceEnabled { get; init; }
+        public bool IsFinishSettingUpDeviceEnabled { get; init; }
+        public bool IsGetStartedEnabled { get; init; }
+        public bool IsEdgeInstalled { get; init; }
+        public bool IsOneDriveInstalled { get; init; }
+    }
+
+    private static PrivacyStateSnapshot ReadStateSnapshot(bool isElevated)
+    {
+        bool copilotInNotepad = false;
+        try
+        {
+            var appData = Microsoft.Windows.Storage.ApplicationData
+                .GetForPackageFamily("Microsoft.WindowsNotepad_8wekyb3d8bbwe");
+            if (appData != null)
+            {
+                appData.LocalSettings.Values.TryGetValue("RewriteEnabled", out var value);
+                copilotInNotepad = value is not bool v || v;
+            }
+        }
+        catch { }
+
+        bool isSuggestedSettingsContent =
+            RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.SuggestedContentSettings, true)
+            && RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.SuggestedContentSettings2, true)
+            && RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.SuggestedContentSettings3, true);
+        bool isSuggestedNotifications = RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.MicrosoftPromotionalNotifications, true);
+        bool isLockScreenTips = RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.LockScreenTipsEnabled, true);
+        bool isWindowsTips = RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, WindowsTipsKey, WindowsTipsValue, true);
+        bool isWelcomeExperience = RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.WelcomeExperienceEnabled, true);
+        bool isFinishSettingUp = RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.ScoobeSystemSettingEnabled, true);
+        bool isOnlineSpeech = RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, OnlineSpeechKey, OnlineSpeechValue, true);
+        bool isTailoredExperiences = RegistrySettingsEngine.GetValue<int>(RegistryHive.CurrentUser, RegistrySettingsCatalog.TailoredExperiences, 0) == 0;
+        bool isAdvertisingId = RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.AdvertisingId, true);
+        bool isMarkOfTheWeb = RegistrySettingsEngine.GetValue<int>(RegistryHive.CurrentUser, RegistrySettingsCatalog.SaveZoneInformation, 2) != 1;
+        bool isTypingPersonalization =
+            !RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.RestrictImplicitTextCollection, false)
+            && !RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.RestrictImplicitInkCollection, false);
+        bool isAppLaunchTracking = RegistrySettingsEngine.GetBool(RegistryHive.CurrentUser, RegistrySettingsCatalog.TrackApplicationLaunches, true);
+
+        Dictionary<string, bool> dmaStates = new(StringComparer.OrdinalIgnoreCase);
+        bool isUcpdEnabled = false;
+        int windowsUpdateState = 0;
+        bool allowDrivers = true;
+        bool getUpdatesAsap = false;
+        bool restartAsap = false;
+        bool allowOtherUpdates = false;
+        bool notifyOnUpdate = false;
+        bool hideSettingsPage = false;
+        bool copilotInSettings = true;
+        bool copilotInPaint = true;
+        bool isRecallOn = false;
+        bool isRecallSnapshotsOn = false;
+        bool isClickToDoOn = true;
+        bool isSmartScreen = true;
+        int sudoLevel = 0;
+        int powerShellLevel = 0;
+        bool isScriptHost = true;
+        bool developerMode = false;
+        int telemetryLevel = 2;
+        bool isActivityHistory = true;
+        bool isCeip = true;
+        bool isErrorReporting = true;
+        bool isLocation = true;
+        bool isAppTelemetry = true;
+        bool isTypingCollection = true;
+        bool isGetStarted = true;
+
+        if (isElevated)
+        {
+            dmaStates = DMAService.ReadAllDmaFeatureStates();
+            isUcpdEnabled = GetIsUcpdEnabled();
+
+            bool noUI = RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.SetDisableUXWUAccess);
+            if (noUI)
+            {
+                windowsUpdateState = 3;
+            }
+            else if (RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.NoAutoUpdate))
+            {
+                windowsUpdateState = 2;
+            }
+            else
+            {
+                int auOptions = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.AUOptions);
+                windowsUpdateState = auOptions switch
+                {
+                    2 => 1,
+                    4 => 0,
+                    _ => 0
+                };
+            }
+
+            allowDrivers = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.ExcludeWUDriversInQualityUpdate) == 0;
+            getUpdatesAsap = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.IsContinuousInnovationOptedIn) == 1;
+            restartAsap = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.IsExpedited) == 1;
+            allowOtherUpdates = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.AllowMUUpdateService) == 1;
+            notifyOnUpdate = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.RestartNotificationsAllowed2) == 1;
+
+            string? settingsPageVisibility = RegistrySettingsEngine.GetValue<string>(RegistryHive.LocalMachine, RegistrySettingsCatalog.SettingsPageVisibility);
+            hideSettingsPage = IsWindowsUpdateHidden(settingsPageVisibility);
+
+            copilotInSettings = !RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.DisableSettingsAgent);
+            copilotInPaint =
+                !RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.DisableCocreator) &&
+                !RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.DisableGenerativeFill) &&
+                !RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.DisableImageCreator);
+            isRecallOn = RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.AllowRecallEnablement);
+            isRecallSnapshotsOn = isRecallOn && !RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.DisableAIDataAnalysis);
+            isClickToDoOn = !RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.DisableClickToDo);
+
+            isSmartScreen = RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.EnableSmartScreen, true);
+
+            int sudoValue = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.EnableSudo);
+            sudoLevel = sudoValue switch
+            {
+                0 => 0,
+                3 => 1,
+                1 => 2,
+                2 => 3,
+                _ => 0
+            };
+
+            int enableScripts = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, PowerShellPolicyKey, PowerShellEnableScriptsValue, -1);
+            string? powerShellValue = RegistrySettingsEngine.GetValue<string>(RegistryHive.LocalMachine, RegistrySettingsCatalog.PowerShellExecutionPolicy, null);
+            powerShellLevel = enableScripts == 0
+                ? 0
+                : powerShellValue switch
+                {
+                    "Restricted" => 0,
+                    "AllSigned" => 1,
+                    "RemoteSigned" => 2,
+                    "Unrestricted" => 3,
+                    "Bypass" => 4,
+                    _ => 0
+                };
+
+            isScriptHost = RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.WindowsScriptHostEnabled, true);
+
+            developerMode =
+                RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.AllowDevelopmentWithoutDevLicense) &&
+                RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.AllowAllTrustedApps);
+
+            telemetryLevel = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.AllowTelemetry, 3) switch
+            {
+                0 => 0,
+                1 => 1,
+                3 => 2,
+                _ => 1
+            };
+            isActivityHistory = RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.PublishUserActivities, true);
+            isCeip = RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.WindowsCeipEnabled, true);
+            isErrorReporting = !RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.WindowsErrorReportingDisabled, false);
+            isLocation = RegistrySettingsEngine.GetValue<int>(RegistryHive.LocalMachine, RegistrySettingsCatalog.LocationServicesDisabled, 0) == 0;
+            isAppTelemetry = RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.ApplicationTelemetryDisabled, true);
+            isTypingCollection = RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, RegistrySettingsCatalog.AllowLinguisticDataCollection, true);
+            isGetStarted = !RegistrySettingsEngine.GetBool(RegistryHive.LocalMachine, DisableSoftLandingKey, DisableSoftLandingValue, false);
+        }
+
+        return new PrivacyStateSnapshot
+        {
+            DmaStates = dmaStates,
+            IsUcpdEnabled = isUcpdEnabled,
+            WindowsUpdateState = windowsUpdateState,
+            AllowDriversInWindowsUpdate = allowDrivers,
+            GetUpdatesAsSoonAsPossible = getUpdatesAsap,
+            RestartAsSoonAsPossible = restartAsap,
+            AllowOtherUpdatesThroughWU = allowOtherUpdates,
+            NotifyOnUpdate = notifyOnUpdate,
+            HideSettingsPage = hideSettingsPage,
+            CopilotInNotepad = copilotInNotepad,
+            CopilotInSettings = copilotInSettings,
+            CopilotInPaint = copilotInPaint,
+            IsRecallOn = isRecallOn,
+            IsRecallSnapshotsOn = isRecallSnapshotsOn,
+            IsClickToDoOn = isClickToDoOn,
+            IsSmartScreenEnabled = isSmartScreen,
+            SudoLevel = sudoLevel,
+            PowerShellLevel = powerShellLevel,
+            IsScriptHostEnabled = isScriptHost,
+            IsMarkOfTheWebEnabled = isMarkOfTheWeb,
+            DeveloperMode = developerMode,
+            TelemetryLevel = telemetryLevel,
+            IsTailoredExperiencesEnabled = isTailoredExperiences,
+            IsAdvertisingIdEnabled = isAdvertisingId,
+            IsActivityHistoryEnabled = isActivityHistory,
+            IsWindowsCeipEnabled = isCeip,
+            IsErrorReportingEnabled = isErrorReporting,
+            IsOnlineSpeechRecognitionEnabled = isOnlineSpeech,
+            IsLocationServicesEnabled = isLocation,
+            IsApplicationTelemetryEnabled = isAppTelemetry,
+            IsTypingAndInkingDataCollectionEnabled = isTypingCollection,
+            IsTypingAndInkingPersonalizationEnabled = isTypingPersonalization,
+            IsApplicationLaunchTrackingEnabled = isAppLaunchTracking,
+            IsSuggestedSettingsContentEnabled = isSuggestedSettingsContent,
+            IsSuggestedNotificationsEnabled = isSuggestedNotifications,
+            IsLockScreenTipsEnabled = isLockScreenTips,
+            IsWindowsTipsEnabled = isWindowsTips,
+            IsWindowsWelcomeExperienceEnabled = isWelcomeExperience,
+            IsFinishSettingUpDeviceEnabled = isFinishSettingUp,
+            IsGetStartedEnabled = isGetStarted,
+            IsEdgeInstalled = FindEdgeSetup() is not null,
+            IsOneDriveInstalled = CheckIsOneDriveInstalled(),
+        };
+    }
+
+    private void ApplySnapshot(PrivacyStateSnapshot s)
+    {
+        ApplyDmaStates(s.DmaStates);
+        IsUcpdEnabled = s.IsUcpdEnabled;
+        WindowsUpdateState = s.WindowsUpdateState;
+        AllowDriversInWindowsUpdate = s.AllowDriversInWindowsUpdate;
+        GetUpdatesAsSoonAsPossible = s.GetUpdatesAsSoonAsPossible;
+        RestartAsSoonAsPossible = s.RestartAsSoonAsPossible;
+        AllowOtherUpdatesThroughWU = s.AllowOtherUpdatesThroughWU;
+        NotifyOnUpdate = s.NotifyOnUpdate;
+        HideSettingsPage = s.HideSettingsPage;
+        CopilotInNotepad = s.CopilotInNotepad;
+        CopilotInSettings = s.CopilotInSettings;
+        CopilotInPaint = s.CopilotInPaint;
+        IsRecallOn = s.IsRecallOn;
+        IsRecallSnapshotsOn = s.IsRecallSnapshotsOn;
+        IsClickToDoOn = s.IsClickToDoOn;
+        IsSmartScreenEnabled = s.IsSmartScreenEnabled;
+        SudoLevel = s.SudoLevel;
+        PowerShellLevel = s.PowerShellLevel;
+        IsScriptHostEnabled = s.IsScriptHostEnabled;
+        IsMarkOfTheWebEnabled = s.IsMarkOfTheWebEnabled;
+        DeveloperMode = s.DeveloperMode;
+        TelemetryLevel = s.TelemetryLevel;
+        IsTailoredExperiencesEnabled = s.IsTailoredExperiencesEnabled;
+        IsAdvertisingIdEnabled = s.IsAdvertisingIdEnabled;
+        IsActivityHistoryEnabled = s.IsActivityHistoryEnabled;
+        IsWindowsCeipEnabled = s.IsWindowsCeipEnabled;
+        IsErrorReportingEnabled = s.IsErrorReportingEnabled;
+        IsOnlineSpeechRecognitionEnabled = s.IsOnlineSpeechRecognitionEnabled;
+        IsLocationServicesEnabled = s.IsLocationServicesEnabled;
+        IsApplicationTelemetryEnabled = s.IsApplicationTelemetryEnabled;
+        IsTypingAndInkingDataCollectionEnabled = s.IsTypingAndInkingDataCollectionEnabled;
+        IsTypingAndInkingPersonalizationEnabled = s.IsTypingAndInkingPersonalizationEnabled;
+        IsApplicationLaunchTrackingEnabled = s.IsApplicationLaunchTrackingEnabled;
+        IsSuggestedSettingsContentEnabled = s.IsSuggestedSettingsContentEnabled;
+        IsSuggestedNotificationsEnabled = s.IsSuggestedNotificationsEnabled;
+        IsLockScreenTipsEnabled = s.IsLockScreenTipsEnabled;
+        IsWindowsTipsEnabled = s.IsWindowsTipsEnabled;
+        IsWindowsWelcomeExperienceEnabled = s.IsWindowsWelcomeExperienceEnabled;
+        IsFinishSettingUpDeviceEnabled = s.IsFinishSettingUpDeviceEnabled;
+        IsGetStartedEnabled = s.IsGetStartedEnabled;
+        IsEdgeInstalled = s.IsEdgeInstalled;
+        IsOneDriveInstalled = s.IsOneDriveInstalled;
     }
 
     #region OneDrive
@@ -65,7 +366,10 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
     {
         foreach (var process in Process.GetProcessesByName("OneDrive"))
         {
-            try { process.Kill(); } catch (System.ComponentModel.Win32Exception) { }
+            using (process)
+            {
+                try { process.Kill(); } catch (System.ComponentModel.Win32Exception) { }
+            }
         }
 
         string sysWow64 = Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
@@ -90,7 +394,7 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
             using var process = Process.Start(processInfo);
             if (process != null)
             {
-                await process.WaitForExitAsync().ConfigureAwait(false);
+                await process.WaitForExitAsync();
             }
         }
         IsOneDriveInstalled = CheckIsOneDriveInstalled();
@@ -157,7 +461,7 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
         try
         {
             var command = $"& '{setupPath.Replace("'", "''", StringComparison.InvariantCultureIgnoreCase)}' " + "--uninstall --force-uninstall --system-level";
-            Process.Start(new ProcessStartInfo
+            using var proc = Process.Start(new ProcessStartInfo
             {
                 FileName = "powershell.exe",
                 ArgumentList =
@@ -914,21 +1218,14 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsGetStartedEnabledChanged(bool value)
     {
-        RegistrySettingsEngine.SetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableGetStarted,
-            !value);
-    }
-
-    private void RefreshGetStartedProperties()
-    {
-        if (!IsElevated)
+        if (_initializing)
             return;
 
-        IsGetStartedEnabled = !RegistrySettingsEngine.GetBool(
+        RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableGetStarted,
-            false);
+            DisableSoftLandingKey,
+            DisableSoftLandingValue,
+            !value);
     }
 
     #endregion
@@ -955,6 +1252,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsSuggestedSettingsContentEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.CurrentUser,
             RegistrySettingsCatalog.SuggestedContentSettings,
@@ -973,6 +1273,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsSuggestedNotificationsEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.CurrentUser,
             RegistrySettingsCatalog.MicrosoftPromotionalNotifications,
@@ -981,6 +1284,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsLockScreenTipsEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.CurrentUser,
             RegistrySettingsCatalog.LockScreenTipsEnabled,
@@ -989,14 +1295,21 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsWindowsTipsEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.CurrentUser,
-            RegistrySettingsCatalog.WindowsTipsEnabled,
+            WindowsTipsKey,
+            WindowsTipsValue,
             value);
     }
 
     partial void OnIsWindowsWelcomeExperienceEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.CurrentUser,
             RegistrySettingsCatalog.WelcomeExperienceEnabled,
@@ -1005,59 +1318,13 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsFinishSettingUpDeviceEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.CurrentUser,
             RegistrySettingsCatalog.ScoobeSystemSettingEnabled,
             value);
-    }
-
-    private void RefreshContentProperties()
-    {
-        IsSuggestedSettingsContentEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.SuggestedContentSettings,
-                true)
-            &&
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.SuggestedContentSettings2,
-                true)
-            &&
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.SuggestedContentSettings3,
-                true);
-
-        IsSuggestedNotificationsEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.MicrosoftPromotionalNotifications,
-                true);
-
-        IsLockScreenTipsEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.LockScreenTipsEnabled,
-                true);
-
-        IsWindowsTipsEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.WindowsTipsEnabled,
-                true);
-
-        IsWindowsWelcomeExperienceEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.WelcomeExperienceEnabled,
-                true);
-
-        IsFinishSettingUpDeviceEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.ScoobeSystemSettingEnabled,
-                true);
     }
 
     #endregion
@@ -1078,14 +1345,20 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsApplicationTelemetryEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.ApplicationTelemetryDisabled,
-            !value);
+            value);
     }
 
     partial void OnIsTypingAndInkingDataCollectionEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.AllowLinguisticDataCollection,
@@ -1094,6 +1367,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsTypingAndInkingPersonalizationEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.CurrentUser,
             RegistrySettingsCatalog.RestrictImplicitTextCollection,
@@ -1107,45 +1383,13 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsApplicationLaunchTrackingEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.CurrentUser,
             RegistrySettingsCatalog.TrackApplicationLaunches,
             value);
-    }
-
-    private void RefreshPrivacyLowProperties()
-    {
-        if (!IsElevated)
-            return;
-
-        IsApplicationTelemetryEnabled =
-            !RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.ApplicationTelemetryDisabled,
-                false);
-
-        IsTypingAndInkingDataCollectionEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.AllowLinguisticDataCollection,
-                true);
-
-        IsTypingAndInkingPersonalizationEnabled =
-             !RegistrySettingsEngine.GetBool(
-                 RegistryHive.CurrentUser,
-                 RegistrySettingsCatalog.RestrictImplicitTextCollection,
-                 false)
-             &&
-             !RegistrySettingsEngine.GetBool(
-                 RegistryHive.CurrentUser,
-                 RegistrySettingsCatalog.RestrictImplicitInkCollection,
-                 false);
-
-        IsApplicationLaunchTrackingEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.CurrentUser,
-                RegistrySettingsCatalog.TrackApplicationLaunches,
-                true);
     }
 
     #endregion
@@ -1157,6 +1401,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsWindowsCeipEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.WindowsCeipEnabled,
@@ -1168,6 +1415,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsErrorReportingEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.WindowsErrorReportingDisabled,
@@ -1179,9 +1429,13 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsOnlineSpeechRecognitionEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.AllowOnlineSpeechRecognition,
+            RegistryHive.CurrentUser,
+            OnlineSpeechKey,
+            OnlineSpeechValue,
             value);
     }
 
@@ -1190,33 +1444,13 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsLocationServicesEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.LocationServicesDisabled,
             value ? 0 : 1);
-    }
-
-    private void RefreshPrivacyMediumProperties()
-    {
-        if (!IsElevated)
-            return;
-
-        IsWindowsCeipEnabled = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.WindowsCeipEnabled,
-            true);
-        IsErrorReportingEnabled = !RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.WindowsErrorReportingDisabled,
-            false);
-        IsOnlineSpeechRecognitionEnabled = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.AllowOnlineSpeechRecognition,
-            true);
-        IsLocationServicesEnabled = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.LocationServicesDisabled,
-            0) == 0;
     }
 
     #endregion
@@ -1233,6 +1467,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnTelemetryLevelChanged(int value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.AllowTelemetry,
@@ -1247,62 +1484,35 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsTailoredExperiencesEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
+            RegistryHive.CurrentUser,
             RegistrySettingsCatalog.TailoredExperiences,
             value ? 0 : 1);
     }
 
     partial void OnIsAdvertisingIdEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
-            RegistryHive.LocalMachine,
+            RegistryHive.CurrentUser,
             RegistrySettingsCatalog.AdvertisingId,
             value);
     }
 
     partial void OnIsActivityHistoryEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.PublishUserActivities,
             value);
-    }
-
-    private void RefreshPrivacyHighProperties()
-    {
-        if (!IsElevated)
-            return;
-
-        TelemetryLevel =
-            RegistrySettingsEngine.GetValue<int>(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.AllowTelemetry,
-                3) switch
-            {
-                0 => 0,
-                1 => 1,
-                3 => 2,
-                _ => 1
-            };
-
-        IsTailoredExperiencesEnabled =
-            RegistrySettingsEngine.GetValue<int>(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.TailoredExperiences,
-                0) == 0;
-
-        IsAdvertisingIdEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.AdvertisingId,
-                true);
-
-        IsActivityHistoryEnabled =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.PublishUserActivities,
-                true);
     }
 
     #endregion
@@ -1313,6 +1523,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnDeveloperModeChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.AllowDevelopmentWithoutDevLicense,
@@ -1322,20 +1535,6 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.AllowAllTrustedApps,
             value);
-    }
-
-    private void RefreshDeveloperModeProperties()
-    {
-        if (!IsElevated)
-            return;
-
-        DeveloperMode =
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.AllowDevelopmentWithoutDevLicense) &&
-            RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.AllowAllTrustedApps);
     }
 
     #endregion
@@ -1350,6 +1549,15 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnPowerShellLevelChanged(int value)
     {
+        if (_initializing)
+            return;
+
+        RegistrySettingsEngine.SetValue(
+            RegistryHive.LocalMachine,
+            PowerShellPolicyKey,
+            PowerShellEnableScriptsValue,
+            1);
+
         RegistrySettingsEngine.SetString(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.PowerShellExecutionPolicy,
@@ -1360,12 +1568,15 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
                 2 => "RemoteSigned",
                 3 => "Unrestricted",
                 4 => "Bypass",
-                _ => "Undefined"
+                _ => "Restricted"
             });
     }
 
     partial void OnIsScriptHostEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.WindowsScriptHostEnabled,
@@ -1374,40 +1585,13 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsMarkOfTheWebEnabledChanged(bool value)
     {
-        RegistrySettingsEngine.SetValue(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.SaveZoneInformation,
-            value ? 2 : 1);
-    }
-
-    private void RefreshExecutionPolicies()
-    {
-        if (!IsElevated)
+        if (_initializing)
             return;
 
-        string? powerShellValue = RegistrySettingsEngine.GetValue<string>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.PowerShellExecutionPolicy,
-            "RemoteSigned");
-        PowerShellLevel = powerShellValue switch
-        {
-            "Restricted" => 0,
-            "AllSigned" => 1,
-            "RemoteSigned" => 2,
-            "Unrestricted" => 3,
-            "Bypass" => 4,
-            _ => 0
-        };
-
-        IsScriptHostEnabled = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.WindowsScriptHostEnabled,
-            true);
-
-        IsMarkOfTheWebEnabled = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
+        RegistrySettingsEngine.SetValue(
+            RegistryHive.CurrentUser,
             RegistrySettingsCatalog.SaveZoneInformation,
-            2) == 2;
+            value ? 2 : 1);
     }
 
     #endregion
@@ -1418,6 +1602,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnSudoLevelChanged(int value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.EnableSudo,
@@ -1425,28 +1612,10 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
             {
                 0 => 0,
                 1 => 3,
-                2 => 2,
-                3 => 1,
+                2 => 1,
+                3 => 2,
                 _ => 0
             });
-    }
-
-    private void RefreshSudoProperties()
-    {
-        if (!IsElevated)
-            return;
-
-        int sudoValue = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.EnableSudo);
-        SudoLevel = sudoValue switch
-        {
-            0 => 0,
-            3 => 1,
-            2 => 2,
-            1 => 3,
-            _ => 0
-        };
     }
 
     #endregion
@@ -1457,21 +1626,13 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsSmartScreenEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.EnableSmartScreen,
             value);
-    }
-
-    private void RefreshSmartScreenProperties()
-    {
-        if (!IsElevated)
-            return;
-
-        IsSmartScreenEnabled = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.EnableSmartScreen,
-            true);
     }
 
     #endregion
@@ -1490,8 +1651,11 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsClickToDoOn { get; set; }
 
-    partial void OnCopilotInSettingsChanged(bool value) 
+    partial void OnCopilotInSettingsChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.DisableSettingsAgent,
@@ -1500,6 +1664,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnCopilotInPaintChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.DisableCocreator,
@@ -1518,14 +1685,24 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnCopilotInNotepadChanged(bool value)
     {
-        Microsoft.Windows.Storage.ApplicationData
-            .GetForPackageFamily("Microsoft.WindowsNotepad_8wekyb3d8bbwe")
-            .LocalSettings
-            .Values["RewriteEnabled"] = value;
+        if (_initializing)
+            return;
+
+        try
+        {
+            var appData = Microsoft.Windows.Storage.ApplicationData
+                .GetForPackageFamily("Microsoft.WindowsNotepad_8wekyb3d8bbwe");
+            if (appData != null)
+                appData.LocalSettings.Values["RewriteEnabled"] = value;
+        }
+        catch { }
     }
 
     partial void OnIsRecallOnChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.AllowRecallEnablement,
@@ -1539,6 +1716,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsRecallSnapshotsOnChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.DisableAIDataAnalysis,
@@ -1547,51 +1727,13 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsClickToDoOnChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetBool(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.DisableClickToDo,
             !value);
-    }
-
-    private void RefreshCopilotProperties()
-    {
-        var values = Microsoft.Windows.Storage.ApplicationData
-            .GetForPackageFamily("Microsoft.WindowsNotepad_8wekyb3d8bbwe")
-            .LocalSettings
-            .Values;
-        values.TryGetValue("RewriteEnabled", out var value);
-        CopilotInNotepad = value is not bool v || v;
-
-        if (!IsElevated)
-            return;
-
-        CopilotInSettings = !RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableSettingsAgent);
-
-        CopilotInPaint = 
-            !RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.DisableCocreator) &&
-            !RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.DisableGenerativeFill) &&
-            !RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.DisableImageCreator);
-
-        IsRecallOn = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.AllowRecallEnablement);
-
-        IsRecallSnapshotsOn = IsRecallOn &&
-            !RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.DisableAIDataAnalysis);
-
-        IsClickToDoOn = !RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.DisableClickToDo);
     }
 
     #endregion
@@ -1614,6 +1756,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnWindowsUpdateStateChanged(int value)
     {
+        if (_initializing)
+            return;
+
         switch (value)
         {
             case 0: // Automatic
@@ -1658,10 +1803,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
                     RegistrySettingsCatalog.NoAutoUpdate,
                     1);
 
-                RegistrySettingsEngine.SetValue(
+                RegistrySettingsEngine.DeleteValue(
                     RegistryHive.LocalMachine,
-                    RegistrySettingsCatalog.AUOptions,
-                    1);
+                    RegistrySettingsCatalog.AUOptions);
 
                 RegistrySettingsEngine.DeleteValue(
                     RegistryHive.LocalMachine,
@@ -1676,10 +1820,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
                     RegistrySettingsCatalog.NoAutoUpdate,
                     1);
 
-                RegistrySettingsEngine.SetValue(
+                RegistrySettingsEngine.DeleteValue(
                     RegistryHive.LocalMachine,
-                    RegistrySettingsCatalog.AUOptions,
-                    1);
+                    RegistrySettingsCatalog.AUOptions);
 
                 RegistrySettingsEngine.SetBool(
                     RegistryHive.LocalMachine,
@@ -1691,6 +1834,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnGetUpdatesAsSoonAsPossibleChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.IsContinuousInnovationOptedIn,
@@ -1699,6 +1845,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnRestartAsSoonAsPossibleChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.IsExpedited,
@@ -1707,6 +1856,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnAllowDriversInWindowsUpdateChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.ExcludeWUDriversInQualityUpdate,
@@ -1715,6 +1867,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnAllowOtherUpdatesThroughWUChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.AllowMUUpdateService,
@@ -1723,6 +1878,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnNotifyOnUpdateChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         RegistrySettingsEngine.SetValue(
             RegistryHive.LocalMachine,
             RegistrySettingsCatalog.RestartNotificationsAllowed2,
@@ -1731,7 +1889,12 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnHideSettingsPageChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         const string pageId = "windowsupdate";
+        const string hidePrefix = "hide:";
+        const string showOnlyPrefix = "showonly:";
 
         string? current = RegistrySettingsEngine.GetValue<string>(
             RegistryHive.LocalMachine,
@@ -1745,30 +1908,39 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
             RegistrySettingsEngine.SetValue(
                 RegistryHive.LocalMachine,
                 RegistrySettingsCatalog.SettingsPageVisibility,
-                $"hide:{pageId}", RegistryValueKind.String);
+                $"{hidePrefix}{pageId}", RegistryValueKind.String);
 
             return;
         }
 
-        const string hidePrefix = "hide:";
-        const string showOnlyPrefix = "showonly:";
-
         if (current.StartsWith(showOnlyPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            if (!value)
-                return;
-
             var pages = current[showOnlyPrefix.Length..]
                 .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToList();
 
-            pages.RemoveAll(x =>
-                x.Equals(pageId, StringComparison.OrdinalIgnoreCase));
+            if (value)
+            {
+                pages.RemoveAll(x => x.Equals(pageId, StringComparison.OrdinalIgnoreCase));
 
-            RegistrySettingsEngine.SetValue(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.SettingsPageVisibility,
-                $"{showOnlyPrefix}{string.Join(';', pages)}", RegistryValueKind.String);
+                // Never write an empty "showonly:" allowlist, which hides every Settings page.
+                string updated = pages.Count == 0
+                    ? $"{hidePrefix}{pageId}"
+                    : $"{showOnlyPrefix}{string.Join(';', pages)}";
+
+                RegistrySettingsEngine.SetValue(
+                    RegistryHive.LocalMachine,
+                    RegistrySettingsCatalog.SettingsPageVisibility,
+                    updated, RegistryValueKind.String);
+            }
+            else if (!pages.Any(x => x.Equals(pageId, StringComparison.OrdinalIgnoreCase)))
+            {
+                pages.Add(pageId);
+                RegistrySettingsEngine.SetValue(
+                    RegistryHive.LocalMachine,
+                    RegistrySettingsCatalog.SettingsPageVisibility,
+                    $"{showOnlyPrefix}{string.Join(';', pages)}", RegistryValueKind.String);
+            }
 
             return;
         }
@@ -1803,69 +1975,26 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
         }
     }
 
-    private void RefreshWindowsUpdateProperties()
+    private static bool IsWindowsUpdateHidden(string? settingsPageVisibility)
     {
-        if (!IsElevated)
-            return;
+        if (string.IsNullOrWhiteSpace(settingsPageVisibility))
+            return false;
 
-        bool noUI = RegistrySettingsEngine.GetBool(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.SetDisableUXWUAccess);
-
-        if (noUI)
+        if (settingsPageVisibility.StartsWith("hide:", StringComparison.OrdinalIgnoreCase))
         {
-            WindowsUpdateState = 3; // Disabled
-        }
-        else
-        {
-            bool noAutoUpdate = RegistrySettingsEngine.GetBool(
-                RegistryHive.LocalMachine,
-                RegistrySettingsCatalog.NoAutoUpdate);
-
-            if (noAutoUpdate)
-            {
-                WindowsUpdateState = 2; // Manual
-            }
-            else
-            {
-                int auOptions = RegistrySettingsEngine.GetValue<int>(
-                    RegistryHive.LocalMachine,
-                    RegistrySettingsCatalog.AUOptions);
-
-                WindowsUpdateState = auOptions switch
-                {
-                    2 => 1, // Ask for consent
-                    4 => 0, // Default
-                    _ => 0  // Default fallback
-                };
-            }
-        }
-
-        AllowDriversInWindowsUpdate = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.ExcludeWUDriversInQualityUpdate) == 0;
-        GetUpdatesAsSoonAsPossible = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.IsContinuousInnovationOptedIn) == 1;
-        RestartAsSoonAsPossible = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.IsExpedited) == 1;
-        AllowOtherUpdatesThroughWU = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.AllowMUUpdateService) == 1;
-        NotifyOnUpdate = RegistrySettingsEngine.GetValue<int>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.RestartNotificationsAllowed2) == 1;
-
-        string? settingsPageVisibility = RegistrySettingsEngine.GetValue<string>(
-            RegistryHive.LocalMachine,
-            RegistrySettingsCatalog.SettingsPageVisibility);
-        HideSettingsPage =
-            settingsPageVisibility?
-                .StartsWith("hide:", StringComparison.OrdinalIgnoreCase) == true &&
-            settingsPageVisibility["hide:".Length..]
+            return settingsPageVisibility["hide:".Length..]
                 .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Contains("windowsupdate", StringComparer.OrdinalIgnoreCase) == true;
+                .Contains("windowsupdate", StringComparer.OrdinalIgnoreCase);
+        }
+
+        if (settingsPageVisibility.StartsWith("showonly:", StringComparison.OrdinalIgnoreCase))
+        {
+            return !settingsPageVisibility["showonly:".Length..]
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Contains("windowsupdate", StringComparer.OrdinalIgnoreCase);
+        }
+
+        return false;
     }
 
     #endregion
@@ -1876,6 +2005,9 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     partial void OnIsUcpdEnabledChanged(bool value)
     {
+        if (_initializing)
+            return;
+
         _ = Task.Run(() => ToggleUcpdAsync(value));
     }
 
@@ -1892,7 +2024,7 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
         return GetUcpdTask();
     }
 
-    public static async Task ToggleUcpdAsync(bool enabled)
+    public static Task ToggleUcpdAsync(bool enabled)
     {
         if (!enabled)
         {
@@ -1903,21 +2035,25 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
         }
         else
         {
-            SetServiceStartup("UCPD", SERVICE_START_TYPE.SERVICE_AUTO_START);
+            SetServiceStartup("UCPD", SERVICE_START_TYPE.SERVICE_SYSTEM_START);
             ToggleUcpdTask(true);
 
             StartService("UCPD");
         }
+
+        return Task.CompletedTask;
     }
 
     private static bool SetServiceStartup(string serviceName, SERVICE_START_TYPE startType)
     {
         using var schSCManager = PInvoke.OpenSCManager(null, null, 0);
+        if (schSCManager.IsInvalid) return false;
 
         using var schService = PInvoke.OpenService(
             schSCManager,
             serviceName,
             0x0001 | 0x0002); // SERVICE_QUERY_CONFIG | SERVICE_CHANGE_CONFIG
+        if (schService.IsInvalid) return false;
 
         bool success = PInvoke.ChangeServiceConfig(
             schService,
@@ -1938,6 +2074,8 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
     private static bool StopService(string serviceName)
     {
         using var schSCManager = PInvoke.OpenSCManager(null, null, 0);
+        if (schSCManager.IsInvalid) return false;
+
         using var schService = PInvoke.OpenService(schSCManager, serviceName, 0x0020);
         if (schService.IsInvalid) return false;
 
@@ -1947,6 +2085,8 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
     private static bool StartService(string serviceName)
     {
         using var schSCManager = PInvoke.OpenSCManager(null, null, 0);
+        if (schSCManager.IsInvalid) return false;
+
         using var schService = PInvoke.OpenService(schSCManager, serviceName, 0x0010);
         if (schService.IsInvalid) return false;
 
@@ -1955,71 +2095,128 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     public static unsafe bool GetUcpdTask()
     {
-        int coInitResult = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
-        bool coInitialized = coInitResult >= 0;
+        HRESULT coInitResult = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
+        bool coInitialized = coInitResult.Succeeded;
 
-        PInvoke.CoInitializeSecurity(
-            PSECURITY_DESCRIPTOR.Null, -1, null, null,
-            RPC_C_AUTHN_LEVEL.RPC_C_AUTHN_LEVEL_NONE, RPC_C_IMP_LEVEL.RPC_C_IMP_LEVEL_IMPERSONATE, null, 0, null);
-
-        PInvoke.CoCreateInstance<ITaskService>(
-            in *CLSID.CLSID_TaskScheduler,
-            null,
-            CLSCTX.CLSCTX_INPROC_SERVER | CLSCTX.CLSCTX_LOCAL_SERVER,
-            out ITaskService* service);
-
-        service->Connect(default, default, default, default);
-
+        ITaskService* service = null;
         ITaskFolder* folder = null;
-        using StringPtr root = "\\";
-        service->GetFolder(new BSTR(root.GetChars()), &folder);
-
         ITaskFolder* folder2 = null;
-        using StringPtr subfolder = "Microsoft\\Windows\\AppxDeploymentClient";
-        folder->GetFolder(new BSTR(subfolder.GetChars()), &folder2);
-
         IRegisteredTask* task = null;
-        using StringPtr taskName = "UCPD velocity";
-        folder2->GetTask(new BSTR(taskName.GetChars()), &task);
+        nint rootBstr = 0;
+        nint subfolderBstr = 0;
+        nint taskNameBstr = 0;
 
-        task->get_Enabled(out VARIANT_BOOL currentEnabled);
+        try
+        {
+            HRESULT hr = PInvoke.CoCreateInstance<ITaskService>(
+                in *CLSID.CLSID_TaskScheduler,
+                null,
+                CLSCTX.CLSCTX_INPROC_SERVER | CLSCTX.CLSCTX_LOCAL_SERVER,
+                out service);
+            if (hr.Failed || service == null)
+                return false;
 
-        return currentEnabled;
+            hr = service->Connect(default, default, default, default);
+            if (hr.Failed)
+                return false;
+
+            rootBstr = Marshal.StringToBSTR("\\");
+            hr = service->GetFolder(new BSTR((char*)rootBstr), &folder);
+            if (hr.Failed || folder == null)
+                return false;
+
+            subfolderBstr = Marshal.StringToBSTR("Microsoft\\Windows\\AppxDeploymentClient");
+            hr = folder->GetFolder(new BSTR((char*)subfolderBstr), &folder2);
+            if (hr.Failed || folder2 == null)
+                return false;
+
+            taskNameBstr = Marshal.StringToBSTR("UCPD velocity");
+            hr = folder2->GetTask(new BSTR((char*)taskNameBstr), &task);
+            if (hr.Failed || task == null)
+                return false;
+
+            hr = task->get_Enabled(out VARIANT_BOOL currentEnabled);
+            return hr.Succeeded && currentEnabled != VARIANT_BOOL.VARIANT_FALSE;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (taskNameBstr != 0) Marshal.FreeBSTR(taskNameBstr);
+            if (subfolderBstr != 0) Marshal.FreeBSTR(subfolderBstr);
+            if (rootBstr != 0) Marshal.FreeBSTR(rootBstr);
+            if (task != null) task->Release();
+            if (folder2 != null) folder2->Release();
+            if (folder != null) folder->Release();
+            if (service != null) service->Release();
+            if (coInitialized) PInvoke.CoUninitialize();
+        }
     }
 
     public static unsafe void ToggleUcpdTask(bool enabled)
     {
-        int coInitResult = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
-        bool coInitialized = coInitResult >= 0;
+        HRESULT coInitResult = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED);
+        bool coInitialized = coInitResult.Succeeded;
 
-        PInvoke.CoInitializeSecurity(
-            PSECURITY_DESCRIPTOR.Null, -1, null, null,
-            RPC_C_AUTHN_LEVEL.RPC_C_AUTHN_LEVEL_NONE, RPC_C_IMP_LEVEL.RPC_C_IMP_LEVEL_IMPERSONATE, null, 0, null);
-
-        PInvoke.CoCreateInstance<ITaskService>(
-            in *CLSID.CLSID_TaskScheduler,
-            null,
-            CLSCTX.CLSCTX_INPROC_SERVER | CLSCTX.CLSCTX_LOCAL_SERVER,
-            out ITaskService* service);
-
-        service->Connect(default, default, default, default);
-
+        ITaskService* service = null;
         ITaskFolder* folder = null;
-        using StringPtr root = "\\";
-        service->GetFolder(new BSTR(root.GetChars()), &folder);
-
         ITaskFolder* folder2 = null;
-        using StringPtr subfolder = "Microsoft\\Windows\\AppxDeploymentClient";
-        folder->GetFolder(new BSTR(subfolder.GetChars()), &folder2);
-
         IRegisteredTask* task = null;
-        using StringPtr taskName = "UCPD velocity";
-        folder2->GetTask(new BSTR(taskName.GetChars()), &task);
+        nint rootBstr = 0;
+        nint subfolderBstr = 0;
+        nint taskNameBstr = 0;
 
-        task->get_Enabled(out VARIANT_BOOL currentEnabled);
+        try
+        {
+            HRESULT hr = PInvoke.CoCreateInstance<ITaskService>(
+                in *CLSID.CLSID_TaskScheduler,
+                null,
+                CLSCTX.CLSCTX_INPROC_SERVER | CLSCTX.CLSCTX_LOCAL_SERVER,
+                out service);
+            if (hr.Failed || service == null)
+                return;
 
-        if (currentEnabled != (enabled ? VARIANT_BOOL.VARIANT_TRUE : VARIANT_BOOL.VARIANT_FALSE))
-            task->put_Enabled(enabled ? VARIANT_BOOL.VARIANT_TRUE : VARIANT_BOOL.VARIANT_FALSE);
+            hr = service->Connect(default, default, default, default);
+            if (hr.Failed)
+                return;
+
+            rootBstr = Marshal.StringToBSTR("\\");
+            hr = service->GetFolder(new BSTR((char*)rootBstr), &folder);
+            if (hr.Failed || folder == null)
+                return;
+
+            subfolderBstr = Marshal.StringToBSTR("Microsoft\\Windows\\AppxDeploymentClient");
+            hr = folder->GetFolder(new BSTR((char*)subfolderBstr), &folder2);
+            if (hr.Failed || folder2 == null)
+                return;
+
+            taskNameBstr = Marshal.StringToBSTR("UCPD velocity");
+            hr = folder2->GetTask(new BSTR((char*)taskNameBstr), &task);
+            if (hr.Failed || task == null)
+                return;
+
+            hr = task->get_Enabled(out VARIANT_BOOL currentEnabled);
+            if (hr.Failed)
+                return;
+
+            var targetState = enabled ? VARIANT_BOOL.VARIANT_TRUE : VARIANT_BOOL.VARIANT_FALSE;
+            if (currentEnabled != targetState)
+                _ = task->put_Enabled(targetState);
+        }
+        catch { }
+        finally
+        {
+            if (taskNameBstr != 0) Marshal.FreeBSTR(taskNameBstr);
+            if (subfolderBstr != 0) Marshal.FreeBSTR(subfolderBstr);
+            if (rootBstr != 0) Marshal.FreeBSTR(rootBstr);
+            if (task != null) task->Release();
+            if (folder2 != null) folder2->Release();
+            if (folder != null) folder->Release();
+            if (service != null) service->Release();
+            if (coInitialized) PInvoke.CoUninitialize();
+        }
     }
 
     #endregion
@@ -2049,138 +2246,41 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     [ObservableProperty] public partial int DMAIndex { get; set; }
 
-    partial void OnIsEdgeUninstallableChanged(bool value)
+    private void OnDmaFlagToggled(string guid, bool targetPolicyEnabled)
     {
-        DMAService.ToggleDmaFeature(DMAService.EDGE_UNINSTALLABLE, value);
+        if (_initializing)
+            return;
+
+        DMAService.ToggleDmaFeature(guid, targetPolicyEnabled);
         UpdateDMAIndexFromState();
     }
 
-    // INVERTED
-    partial void OnEdgeDefaultLockChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.EDGE_DEFAULT_LOCK, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnDefaultAppsExtraTypesChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.DEFAULT_APPS_EXTRA_TYPES, value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnXboxFullscreenExperienceChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.XBOX_FULLSCREEN_EXPERIENCE, value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnWidgetsDataRestrictionChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.WIDGETS_DATA_RESTRICTION, value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnThirdPartyWidgetsDataRestrictionChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.THIRD_PARTY_WIDGETS_DATA_RESTRICTION, value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnSharedOddConsentChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.SHARED_ODD_CONSENT, value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnWindowsCopilotChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.WINDOWS_COPILOT, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnAutomaticAppSigninChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.AUTOMATIC_APP_SIGNIN, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnFullscreenSetupPromotionsChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.FULLSCREEN_SETUP_PROMOTIONS, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnSetupFlowPromotionalPagesChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.SETUP_FLOW_PROMOTIONAL_PAGES, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnEdgePromotionOverrideDefaultBrowserChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.EDGE_PROMOTION_OVERRIDE_DEFAULT_BROWSER, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnCampaignSegmentTargetingChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.CAMPAIGN_SEGMENT_TARGETING, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnPersonalizedOffersChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.PERSONALIZED_OFFERS, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnCopilotPwaPrepinChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.COPILOT_PWA_PREPIN, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnAccountSyncConsentChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.ACCOUNT_SYNC_CONSENT, value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnStartExperiencesUninstallableChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.START_EXPERIENCES_UNINSTALLABLE, value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnPrivacyUxModifiedLayoutChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.PRIVACY_UX_MODIFIED_LAYOUT, value);
-        UpdateDMAIndexFromState();
-    }
-
-    // INVERTED
-    partial void OnRecommendedActionsChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.RECOMMENDED_ACTIONS, !value);
-        UpdateDMAIndexFromState();
-    }
-
-    partial void OnStoreRegionSpecificOptionsChanged(bool value)
-    {
-        DMAService.ToggleDmaFeature(DMAService.STORE_REGION_SPECIFIC_OPTIONS, value);
-        UpdateDMAIndexFromState();
-    }
+    partial void OnIsEdgeUninstallableChanged(bool value) => OnDmaFlagToggled(DMAService.EDGE_UNINSTALLABLE, value);
+    partial void OnEdgeDefaultLockChanged(bool value) => OnDmaFlagToggled(DMAService.EDGE_DEFAULT_LOCK, !value);
+    partial void OnDefaultAppsExtraTypesChanged(bool value) => OnDmaFlagToggled(DMAService.DEFAULT_APPS_EXTRA_TYPES, value);
+    partial void OnXboxFullscreenExperienceChanged(bool value) => OnDmaFlagToggled(DMAService.XBOX_FULLSCREEN_EXPERIENCE, value);
+    partial void OnWidgetsDataRestrictionChanged(bool value) => OnDmaFlagToggled(DMAService.WIDGETS_DATA_RESTRICTION, value);
+    partial void OnThirdPartyWidgetsDataRestrictionChanged(bool value) => OnDmaFlagToggled(DMAService.THIRD_PARTY_WIDGETS_DATA_RESTRICTION, value);
+    partial void OnSharedOddConsentChanged(bool value) => OnDmaFlagToggled(DMAService.SHARED_ODD_CONSENT, value);
+    partial void OnWindowsCopilotChanged(bool value) => OnDmaFlagToggled(DMAService.WINDOWS_COPILOT, !value);
+    partial void OnAutomaticAppSigninChanged(bool value) => OnDmaFlagToggled(DMAService.AUTOMATIC_APP_SIGNIN, !value);
+    partial void OnFullscreenSetupPromotionsChanged(bool value) => OnDmaFlagToggled(DMAService.FULLSCREEN_SETUP_PROMOTIONS, !value);
+    partial void OnSetupFlowPromotionalPagesChanged(bool value) => OnDmaFlagToggled(DMAService.SETUP_FLOW_PROMOTIONAL_PAGES, !value);
+    partial void OnEdgePromotionOverrideDefaultBrowserChanged(bool value) => OnDmaFlagToggled(DMAService.EDGE_PROMOTION_OVERRIDE_DEFAULT_BROWSER, !value);
+    partial void OnCampaignSegmentTargetingChanged(bool value) => OnDmaFlagToggled(DMAService.CAMPAIGN_SEGMENT_TARGETING, !value);
+    partial void OnPersonalizedOffersChanged(bool value) => OnDmaFlagToggled(DMAService.PERSONALIZED_OFFERS, !value);
+    partial void OnCopilotPwaPrepinChanged(bool value) => OnDmaFlagToggled(DMAService.COPILOT_PWA_PREPIN, !value);
+    partial void OnAccountSyncConsentChanged(bool value) => OnDmaFlagToggled(DMAService.ACCOUNT_SYNC_CONSENT, value);
+    partial void OnStartExperiencesUninstallableChanged(bool value) => OnDmaFlagToggled(DMAService.START_EXPERIENCES_UNINSTALLABLE, value);
+    partial void OnPrivacyUxModifiedLayoutChanged(bool value) => OnDmaFlagToggled(DMAService.PRIVACY_UX_MODIFIED_LAYOUT, value);
+    partial void OnRecommendedActionsChanged(bool value) => OnDmaFlagToggled(DMAService.RECOMMENDED_ACTIONS, !value);
+    partial void OnStoreRegionSpecificOptionsChanged(bool value) => OnDmaFlagToggled(DMAService.STORE_REGION_SPECIFIC_OPTIONS, value);
 
     partial void OnDMAIndexChanged(int value)
     {
+        if (_initializing)
+            return;
+
         int calculatedIndex = GetCalculatedIndex();
 
         if (value != calculatedIndex)
@@ -2201,26 +2301,31 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
 
     private static void SetAllFeatures(bool state)
     {
-        DMAService.ToggleDmaFeature(DMAService.EDGE_UNINSTALLABLE, state);
-        DMAService.ToggleDmaFeature(DMAService.EDGE_DEFAULT_LOCK, !state);
-        DMAService.ToggleDmaFeature(DMAService.DEFAULT_APPS_EXTRA_TYPES, state);
-        DMAService.ToggleDmaFeature(DMAService.XBOX_FULLSCREEN_EXPERIENCE, state);
-        DMAService.ToggleDmaFeature(DMAService.WIDGETS_DATA_RESTRICTION, state);
-        DMAService.ToggleDmaFeature(DMAService.THIRD_PARTY_WIDGETS_DATA_RESTRICTION, state);
-        DMAService.ToggleDmaFeature(DMAService.SHARED_ODD_CONSENT, state);
-        DMAService.ToggleDmaFeature(DMAService.WINDOWS_COPILOT, !state);
-        DMAService.ToggleDmaFeature(DMAService.AUTOMATIC_APP_SIGNIN, !state);
-        DMAService.ToggleDmaFeature(DMAService.FULLSCREEN_SETUP_PROMOTIONS, !state);
-        DMAService.ToggleDmaFeature(DMAService.SETUP_FLOW_PROMOTIONAL_PAGES, !state);
-        DMAService.ToggleDmaFeature(DMAService.EDGE_PROMOTION_OVERRIDE_DEFAULT_BROWSER, !state);
-        DMAService.ToggleDmaFeature(DMAService.CAMPAIGN_SEGMENT_TARGETING, !state);
-        DMAService.ToggleDmaFeature(DMAService.PERSONALIZED_OFFERS, !state);
-        DMAService.ToggleDmaFeature(DMAService.COPILOT_PWA_PREPIN, !state);
-        DMAService.ToggleDmaFeature(DMAService.ACCOUNT_SYNC_CONSENT, state);
-        DMAService.ToggleDmaFeature(DMAService.START_EXPERIENCES_UNINSTALLABLE, state);
-        DMAService.ToggleDmaFeature(DMAService.PRIVACY_UX_MODIFIED_LAYOUT, state);
-        DMAService.ToggleDmaFeature(DMAService.RECOMMENDED_ACTIONS, !state);
-        DMAService.ToggleDmaFeature(DMAService.STORE_REGION_SPECIFIC_OPTIONS, state);
+        var updates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            [DMAService.EDGE_UNINSTALLABLE] = state,
+            [DMAService.EDGE_DEFAULT_LOCK] = !state,
+            [DMAService.DEFAULT_APPS_EXTRA_TYPES] = state,
+            [DMAService.XBOX_FULLSCREEN_EXPERIENCE] = state,
+            [DMAService.WIDGETS_DATA_RESTRICTION] = state,
+            [DMAService.THIRD_PARTY_WIDGETS_DATA_RESTRICTION] = state,
+            [DMAService.SHARED_ODD_CONSENT] = state,
+            [DMAService.WINDOWS_COPILOT] = !state,
+            [DMAService.AUTOMATIC_APP_SIGNIN] = !state,
+            [DMAService.FULLSCREEN_SETUP_PROMOTIONS] = !state,
+            [DMAService.SETUP_FLOW_PROMOTIONAL_PAGES] = !state,
+            [DMAService.EDGE_PROMOTION_OVERRIDE_DEFAULT_BROWSER] = !state,
+            [DMAService.CAMPAIGN_SEGMENT_TARGETING] = !state,
+            [DMAService.PERSONALIZED_OFFERS] = !state,
+            [DMAService.COPILOT_PWA_PREPIN] = !state,
+            [DMAService.ACCOUNT_SYNC_CONSENT] = state,
+            [DMAService.START_EXPERIENCES_UNINSTALLABLE] = state,
+            [DMAService.PRIVACY_UX_MODIFIED_LAYOUT] = state,
+            [DMAService.RECOMMENDED_ACTIONS] = !state,
+            [DMAService.STORE_REGION_SPECIFIC_OPTIONS] = state,
+        };
+
+        DMAService.ToggleDmaFeatures(updates);
     }
 
     public void RefreshDMAProperties()
@@ -2228,57 +2333,106 @@ internal partial class PrivacyAndUserChoiceViewModel : ObservableObject
         if (!IsElevated)
             return;
 
-        IsEdgeUninstallable = DMAService.CheckIsDmaFeatureEnabled(DMAService.EDGE_UNINSTALLABLE);
-        EdgeDefaultLock = !DMAService.CheckIsDmaFeatureEnabled(DMAService.EDGE_DEFAULT_LOCK);
-        DefaultAppsExtraTypes = DMAService.CheckIsDmaFeatureEnabled(DMAService.DEFAULT_APPS_EXTRA_TYPES);
-        XboxFullscreenExperience = DMAService.CheckIsDmaFeatureEnabled(DMAService.XBOX_FULLSCREEN_EXPERIENCE);
-        WidgetsDataRestriction = DMAService.CheckIsDmaFeatureEnabled(DMAService.WIDGETS_DATA_RESTRICTION);
-        ThirdPartyWidgetsDataRestriction = DMAService.CheckIsDmaFeatureEnabled(DMAService.THIRD_PARTY_WIDGETS_DATA_RESTRICTION);
-        SharedOddConsent = DMAService.CheckIsDmaFeatureEnabled(DMAService.SHARED_ODD_CONSENT);
-        WindowsCopilot = !DMAService.CheckIsDmaFeatureEnabled(DMAService.WINDOWS_COPILOT);
-        AutomaticAppSignin = !DMAService.CheckIsDmaFeatureEnabled(DMAService.AUTOMATIC_APP_SIGNIN);
-        FullscreenSetupPromotions = !DMAService.CheckIsDmaFeatureEnabled(DMAService.FULLSCREEN_SETUP_PROMOTIONS);
-        SetupFlowPromotionalPages = !DMAService.CheckIsDmaFeatureEnabled(DMAService.SETUP_FLOW_PROMOTIONAL_PAGES);
-        EdgePromotionOverrideDefaultBrowser = !DMAService.CheckIsDmaFeatureEnabled(DMAService.EDGE_PROMOTION_OVERRIDE_DEFAULT_BROWSER);
-        CampaignSegmentTargeting = !DMAService.CheckIsDmaFeatureEnabled(DMAService.CAMPAIGN_SEGMENT_TARGETING);
-        PersonalizedOffers = !DMAService.CheckIsDmaFeatureEnabled(DMAService.PERSONALIZED_OFFERS);
-        CopilotPwaPrepin = !DMAService.CheckIsDmaFeatureEnabled(DMAService.COPILOT_PWA_PREPIN);
-        AccountSyncConsent = DMAService.CheckIsDmaFeatureEnabled(DMAService.ACCOUNT_SYNC_CONSENT);
-        StartExperiencesUninstallable = DMAService.CheckIsDmaFeatureEnabled(DMAService.START_EXPERIENCES_UNINSTALLABLE);
-        PrivacyUxModifiedLayout = DMAService.CheckIsDmaFeatureEnabled(DMAService.PRIVACY_UX_MODIFIED_LAYOUT);
-        RecommendedActions = !DMAService.CheckIsDmaFeatureEnabled(DMAService.RECOMMENDED_ACTIONS);
-        StoreRegionSpecificOptions = DMAService.CheckIsDmaFeatureEnabled(DMAService.STORE_REGION_SPECIFIC_OPTIONS);
+        var states = DMAService.ReadAllDmaFeatureStates();
+        bool wasInitializing = _initializing;
+        _initializing = true;
+        try
+        {
+            ApplyDmaStates(states);
+        }
+        finally
+        {
+            _initializing = wasInitializing;
+        }
+    }
 
-        UpdateDMAIndexFromState();
+    private void ApplyDmaStates(Dictionary<string, bool> states)
+    {
+        _presentDmaFlags = new HashSet<string>(states.Keys, StringComparer.OrdinalIgnoreCase);
+
+        bool Get(string guid, bool inverted) =>
+            states.TryGetValue(guid, out bool enabled) && (inverted ? !enabled : enabled);
+
+        IsEdgeUninstallable = Get(DMAService.EDGE_UNINSTALLABLE, false);
+        EdgeDefaultLock = Get(DMAService.EDGE_DEFAULT_LOCK, true);
+        DefaultAppsExtraTypes = Get(DMAService.DEFAULT_APPS_EXTRA_TYPES, false);
+        XboxFullscreenExperience = Get(DMAService.XBOX_FULLSCREEN_EXPERIENCE, false);
+        WidgetsDataRestriction = Get(DMAService.WIDGETS_DATA_RESTRICTION, false);
+        ThirdPartyWidgetsDataRestriction = Get(DMAService.THIRD_PARTY_WIDGETS_DATA_RESTRICTION, false);
+        SharedOddConsent = Get(DMAService.SHARED_ODD_CONSENT, false);
+        WindowsCopilot = Get(DMAService.WINDOWS_COPILOT, true);
+        AutomaticAppSignin = Get(DMAService.AUTOMATIC_APP_SIGNIN, true);
+        FullscreenSetupPromotions = Get(DMAService.FULLSCREEN_SETUP_PROMOTIONS, true);
+        SetupFlowPromotionalPages = Get(DMAService.SETUP_FLOW_PROMOTIONAL_PAGES, true);
+        EdgePromotionOverrideDefaultBrowser = Get(DMAService.EDGE_PROMOTION_OVERRIDE_DEFAULT_BROWSER, true);
+        CampaignSegmentTargeting = Get(DMAService.CAMPAIGN_SEGMENT_TARGETING, true);
+        PersonalizedOffers = Get(DMAService.PERSONALIZED_OFFERS, true);
+        CopilotPwaPrepin = Get(DMAService.COPILOT_PWA_PREPIN, true);
+        AccountSyncConsent = Get(DMAService.ACCOUNT_SYNC_CONSENT, false);
+        StartExperiencesUninstallable = Get(DMAService.START_EXPERIENCES_UNINSTALLABLE, false);
+        PrivacyUxModifiedLayout = Get(DMAService.PRIVACY_UX_MODIFIED_LAYOUT, false);
+        RecommendedActions = Get(DMAService.RECOMMENDED_ACTIONS, true);
+        StoreRegionSpecificOptions = Get(DMAService.STORE_REGION_SPECIFIC_OPTIONS, false);
+
+        DMAIndex = GetCalculatedIndex();
     }
 
     private void UpdateDMAIndexFromState()
     {
-        DMAIndex = GetCalculatedIndex();
+        bool wasInitializing = _initializing;
+        _initializing = true;
+        try
+        {
+            DMAIndex = GetCalculatedIndex();
+        }
+        finally
+        {
+            _initializing = wasInitializing;
+        }
     }
 
     private int GetCalculatedIndex()
     {
-        bool allOff = !IsEdgeUninstallable && !EdgeDefaultLock && !DefaultAppsExtraTypes &&
-                      !XboxFullscreenExperience && !WidgetsDataRestriction && !ThirdPartyWidgetsDataRestriction &&
-                      !SharedOddConsent && !WindowsCopilot && !AutomaticAppSignin &&
-                      !FullscreenSetupPromotions && !SetupFlowPromotionalPages && !EdgePromotionOverrideDefaultBrowser &&
-                      !CampaignSegmentTargeting && !PersonalizedOffers && !CopilotPwaPrepin &&
-                      !AccountSyncConsent && !StartExperiencesUninstallable && !PrivacyUxModifiedLayout &&
-                      !RecommendedActions && !StoreRegionSpecificOptions;
+        (string Guid, bool Value)[] flags =
+        [
+            (DMAService.EDGE_UNINSTALLABLE, IsEdgeUninstallable),
+            (DMAService.EDGE_DEFAULT_LOCK, EdgeDefaultLock),
+            (DMAService.DEFAULT_APPS_EXTRA_TYPES, DefaultAppsExtraTypes),
+            (DMAService.XBOX_FULLSCREEN_EXPERIENCE, XboxFullscreenExperience),
+            (DMAService.WIDGETS_DATA_RESTRICTION, WidgetsDataRestriction),
+            (DMAService.THIRD_PARTY_WIDGETS_DATA_RESTRICTION, ThirdPartyWidgetsDataRestriction),
+            (DMAService.SHARED_ODD_CONSENT, SharedOddConsent),
+            (DMAService.WINDOWS_COPILOT, WindowsCopilot),
+            (DMAService.AUTOMATIC_APP_SIGNIN, AutomaticAppSignin),
+            (DMAService.FULLSCREEN_SETUP_PROMOTIONS, FullscreenSetupPromotions),
+            (DMAService.SETUP_FLOW_PROMOTIONAL_PAGES, SetupFlowPromotionalPages),
+            (DMAService.EDGE_PROMOTION_OVERRIDE_DEFAULT_BROWSER, EdgePromotionOverrideDefaultBrowser),
+            (DMAService.CAMPAIGN_SEGMENT_TARGETING, CampaignSegmentTargeting),
+            (DMAService.PERSONALIZED_OFFERS, PersonalizedOffers),
+            (DMAService.COPILOT_PWA_PREPIN, CopilotPwaPrepin),
+            (DMAService.ACCOUNT_SYNC_CONSENT, AccountSyncConsent),
+            (DMAService.START_EXPERIENCES_UNINSTALLABLE, StartExperiencesUninstallable),
+            (DMAService.PRIVACY_UX_MODIFIED_LAYOUT, PrivacyUxModifiedLayout),
+            (DMAService.RECOMMENDED_ACTIONS, RecommendedActions),
+            (DMAService.STORE_REGION_SPECIFIC_OPTIONS, StoreRegionSpecificOptions),
+        ];
 
-        if (allOff) return 0;
+        bool anyPresent = false;
+        bool allOff = true;
+        bool allOn = true;
 
-        bool allOn = IsEdgeUninstallable && EdgeDefaultLock && DefaultAppsExtraTypes &&
-                     XboxFullscreenExperience && WidgetsDataRestriction && ThirdPartyWidgetsDataRestriction &&
-                     SharedOddConsent && WindowsCopilot && AutomaticAppSignin &&
-                     FullscreenSetupPromotions && SetupFlowPromotionalPages && EdgePromotionOverrideDefaultBrowser &&
-                     CampaignSegmentTargeting && PersonalizedOffers && CopilotPwaPrepin &&
-                     AccountSyncConsent && StartExperiencesUninstallable && PrivacyUxModifiedLayout &&
-                     RecommendedActions && StoreRegionSpecificOptions;
+        foreach (var (guid, val) in flags)
+        {
+            if (!_presentDmaFlags.Contains(guid))
+                continue;
 
+            anyPresent = true;
+            if (val) allOff = false;
+            else allOn = false;
+        }
+
+        if (!anyPresent || allOff) return 0;
         if (allOn) return 2;
-
         return 1;
     }
 

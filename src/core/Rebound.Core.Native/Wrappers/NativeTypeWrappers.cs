@@ -111,6 +111,11 @@ public unsafe ref struct StringPtr
         if (_ptr == 0)
             return null;
 
+        if (Encoding == NativeStringEncoding.BStr)
+        {
+            return Marshal.PtrToStringBSTR(_ptr);
+        }
+
         if (Encoding == NativeStringEncoding.Utf16)
         {
             ReadOnlySpan<char> chars = MemoryMarshal.CreateReadOnlySpanFromNullTerminated((char*)_ptr);

@@ -54,31 +54,21 @@ internal partial class WebCredential : ObservableObject
     [RelayCommand]
     public async Task ShowPasswordAsync()
     {
-        if (_owner.IsAuthenticated)
-        {
-            IsPasswordDisplayed = true;
-            return;
-        }
-
-        var availability = await UserConsentVerifier.CheckAvailabilityAsync();
-
-        bool verified =
-            availability != UserConsentVerifierAvailability.Available
-                || (await UserConsentVerifier.RequestVerificationAsync(
-                        "Verify your identity to view the password."
-                    )) == UserConsentVerificationResult.Verified;
-
-        if (!verified)
+        if (!await _owner.AuthenticateUserAsync("Verify your identity to view the password."))
             return;
 
-        _owner.IsAuthenticated = true;
-
-        unsafe
+        if (PasswordCredential != null && string.IsNullOrEmpty(Password))
         {
-            PInvoke.SetWindowDisplayAffinity(
-                new((void*)App.MainWindow!.GetWindowHandle()),
-                WINDOW_DISPLAY_AFFINITY.WDA_MONITOR
-            );
+            try
+            {
+                PasswordCredential.RetrievePassword();
+                Password = PasswordCredential.Password;
+            }
+            catch
+            {
+                IsPasswordAvailable = false;
+                return;
+            }
         }
 
         IsPasswordDisplayed = true;
@@ -100,7 +90,8 @@ internal partial class WebCredential : ObservableObject
         var result = await cd.ShowAsync();
         if (result == ContentDialogResult.Primary)
         {
-            new PasswordVault().Remove(PasswordCredential);
+            if (PasswordCredential != null)
+                new PasswordVault().Remove(PasswordCredential);
             _owner.WebCredentials.Remove(this);
             _owner.RefreshDisplayedWebCredentials(_owner.WebCredentialSearchQuery);
         }
@@ -109,6 +100,20 @@ internal partial class WebCredential : ObservableObject
     [RelayCommand]
     public async Task EditCredentialAsync()
     {
+        if (!await _owner.AuthenticateUserAsync("Verify your identity to edit this credential."))
+            return;
+
+        string existingPassword = string.Empty;
+        if (PasswordCredential != null)
+        {
+            try
+            {
+                PasswordCredential.RetrievePassword();
+                existingPassword = PasswordCredential.Password;
+            }
+            catch { }
+        }
+
         var cd = new ContentDialog()
         {
             PrimaryButtonText = "Save",
@@ -123,7 +128,7 @@ internal partial class WebCredential : ObservableObject
 
         var urlBox = new TextBox() { Header = "URL", Text = Url };
         var usernameBox = new TextBox() { Header = "Username", Text = Username };
-        var passwordBox = new PasswordBox() { Header = "Password", Password = Password };
+        var passwordBox = new PasswordBox() { Header = "New Password (Optional)" };
 
         urlBox.TextChanged += UrlBox_TextChanged;
         usernameBox.TextChanged += UrlBox_TextChanged;
@@ -134,30 +139,51 @@ internal partial class WebCredential : ObservableObject
         sp.Children.Add(passwordBox);
         cd.Content = sp;
 
+        ValidateInputFields();
+
         var result = await cd.ShowAsync();
         if (result == ContentDialogResult.Primary)
         {
-            var vault = new PasswordVault();
-            var properties = PasswordCredential?.Properties;
+            string effectivePassword = string.IsNullOrEmpty(passwordBox.Password)
+                ? existingPassword
+                : passwordBox.Password;
 
-            if (PasswordCredential != null)
+            if (string.IsNullOrEmpty(effectivePassword))
+                return;
+
+            try
             {
-                try { vault.Remove(PasswordCredential); } catch { }
+                var vault = new PasswordVault();
+                var oldCredential = PasswordCredential;
+                var newCredential = new PasswordCredential(urlBox.Text, usernameBox.Text, effectivePassword);
+
+                if (oldCredential?.Properties != null)
+                {
+                    foreach (var property in oldCredential.Properties)
+                        newCredential.Properties.Add(property);
+                }
+
+                // Add before removing the old entry so a vault failure cannot delete the existing credential.
+                vault.Add(newCredential);
+
+                bool keyChanged =
+                    !string.Equals(Url, urlBox.Text, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(Username, usernameBox.Text, StringComparison.OrdinalIgnoreCase);
+
+                if (keyChanged && oldCredential != null)
+                {
+                    try { vault.Remove(oldCredential); } catch { }
+                }
+
+                Url = urlBox.Text;
+                Username = usernameBox.Text;
+                Password = IsPasswordDisplayed ? effectivePassword : string.Empty;
+                IsPasswordAvailable = true;
+                PasswordCredential = newCredential;
+
+                _owner.RefreshDisplayedWebCredentials(_owner.WebCredentialSearchQuery);
             }
-
-            var newCredential = new PasswordCredential(urlBox.Text, usernameBox.Text, passwordBox.Password);
-
-            foreach (var property in properties!)
-                newCredential.Properties.Add(property);
-
-            vault.Add(newCredential);
-
-            Url = urlBox.Text;
-            Username = usernameBox.Text;
-            Password = passwordBox.Password;
-            PasswordCredential = newCredential;
-
-            _owner.RefreshDisplayedWebCredentials(_owner.WebCredentialSearchQuery);
+            catch { }
         }
 
         void UrlBox_TextChanged(object sender, TextChangedEventArgs e) => ValidateInputFields();
@@ -167,7 +193,7 @@ internal partial class WebCredential : ObservableObject
             => cd.IsPrimaryButtonEnabled =
                 !string.IsNullOrWhiteSpace(urlBox.Text) &&
                 !string.IsNullOrWhiteSpace(usernameBox.Text) &&
-                !string.IsNullOrWhiteSpace(passwordBox.Password);
+                (!string.IsNullOrWhiteSpace(passwordBox.Password) || !string.IsNullOrEmpty(existingPassword));
     }
 }
 
@@ -204,34 +230,42 @@ internal partial class WindowsCredential : ObservableObject
     [RelayCommand]
     public async Task ShowPasswordAsync()
     {
-        if (_owner.IsAuthenticated)
-        {
-            IsPasswordDisplayed = true;
-            return;
-        }
-
-        var availability = await UserConsentVerifier.CheckAvailabilityAsync();
-
-        bool verified =
-            availability != UserConsentVerifierAvailability.Available
-                || (await UserConsentVerifier.RequestVerificationAsync(
-                        "Verify your identity to view the password."
-                    )) == UserConsentVerificationResult.Verified;
-
-        if (!verified)
+        if (!await _owner.AuthenticateUserAsync("Verify your identity to view the password."))
             return;
 
-        _owner.IsAuthenticated = true;
-
-        unsafe
+        if (string.IsNullOrEmpty(Password))
         {
-            PInvoke.SetWindowDisplayAffinity(
-                new((void*)App.MainWindow!.GetWindowHandle()),
-                WINDOW_DISPLAY_AFFINITY.WDA_MONITOR
-            );
+            if (!TryReadPassword(out var pwd))
+            {
+                IsPasswordAvailable = false;
+                return;
+            }
+            Password = pwd;
         }
 
         IsPasswordDisplayed = true;
+    }
+
+    private unsafe bool TryReadPassword(out string password)
+    {
+        password = string.Empty;
+
+        if (!PInvoke.CredRead(Name, Type, out var credential))
+            return false;
+
+        using (credential)
+        {
+            CREDENTIALW* p = (CREDENTIALW*)credential.DangerousGetHandle();
+            if (p == null || p->CredentialBlob == null || p->CredentialBlobSize == 0)
+                return false;
+
+            int byteCount = checked((int)p->CredentialBlobSize);
+            if (byteCount % sizeof(char) != 0)
+                return false;
+
+            password = new string((char*)p->CredentialBlob, 0, byteCount / sizeof(char));
+            return true;
+        }
     }
 
     [RelayCommand]
@@ -274,14 +308,15 @@ internal partial class WindowsCredential : ObservableObject
 
         var sp = new StackPanel() { Spacing = 8 };
 
-        var urlBox = new TextBox() { Header = "URL", Text = Url };
+        var targetNameBox = new TextBox() { Header = "Target Name", Text = Name };
         var usernameBox = new TextBox() { Header = "Username", Text = Username };
         var passwordBox = new PasswordBox() { Header = "New Password (Optional)" };
 
-        urlBox.TextChanged += InputChanged;
+        targetNameBox.TextChanged += InputChanged;
         usernameBox.TextChanged += InputChanged;
+        passwordBox.PasswordChanged += PasswordChanged;
 
-        sp.Children.Add(urlBox);
+        sp.Children.Add(targetNameBox);
         sp.Children.Add(usernameBox);
         sp.Children.Add(passwordBox);
         cd.Content = sp;
@@ -290,14 +325,21 @@ internal partial class WindowsCredential : ObservableObject
 
         var result = await cd.ShowAsync();
         if (result == ContentDialogResult.Primary)
-            UpdateWindowsCredential(urlBox.Text, usernameBox.Text, passwordBox.Password);
+            UpdateWindowsCredential(targetNameBox.Text, usernameBox.Text, passwordBox.Password);
 
         void InputChanged(object sender, TextChangedEventArgs e) => ValidateInputFields();
+        void PasswordChanged(object sender, RoutedEventArgs e) => ValidateInputFields();
 
-        void ValidateInputFields() =>
+        void ValidateInputFields()
+        {
+            bool targetChanged = !string.Equals(Name, targetNameBox.Text, StringComparison.OrdinalIgnoreCase);
+            bool requiresPassword = targetChanged && !IsPasswordAvailable;
+            passwordBox.Header = requiresPassword ? "New Password (Required)" : "New Password (Optional)";
             cd.IsPrimaryButtonEnabled =
-                !string.IsNullOrWhiteSpace(urlBox.Text) &&
-                !string.IsNullOrWhiteSpace(usernameBox.Text);
+                !string.IsNullOrWhiteSpace(targetNameBox.Text) &&
+                !string.IsNullOrWhiteSpace(usernameBox.Text) &&
+                (!requiresPassword || !string.IsNullOrEmpty(passwordBox.Password));
+        }
     }
 
     private unsafe void UpdateWindowsCredential(string newTargetName, string? newUsername, string newPassword)
@@ -305,40 +347,57 @@ internal partial class WindowsCredential : ObservableObject
         if (!PInvoke.CredRead(Name, Type, out var credential))
             return;
 
-        try
+        using (credential)
         {
+            CREDENTIALW* existing = (CREDENTIALW*)credential.DangerousGetHandle();
+            if (existing == null)
+                return;
+
             using StringPtr targetNamePtr = newTargetName;
             using StringPtr usernamePtr = newUsername ?? string.Empty;
             using StringPtr passwordPtr = newPassword;
 
-            CREDENTIALW updatedCredential = new()
-            {
-                TargetName = new(targetNamePtr.GetChars()),
-                UserName = new(usernamePtr.GetChars()),
-                CredentialBlob = (byte*)passwordPtr.GetChars(),
-                CredentialBlobSize = (uint)(newPassword.Length * sizeof(char)),
-                Persist = Persist
-                    ? CRED_PERSIST.CRED_PERSIST_LOCAL_MACHINE
-                    : CRED_PERSIST.CRED_PERSIST_SESSION
-            };
+            bool sameTarget = string.Equals(Name, newTargetName, StringComparison.OrdinalIgnoreCase);
+            uint writeFlags = 0u;
 
-            if (PInvoke.CredWrite(in updatedCredential, 0))
+            // Start from the existing struct to preserve Type, Persist (including Enterprise), Comment, TargetAlias, Attributes, and existing password blob.
+            CREDENTIALW updatedCredential = *existing;
+            updatedCredential.TargetName = new(targetNamePtr.GetChars());
+            updatedCredential.UserName = new(usernamePtr.GetChars());
+
+            if (!string.IsNullOrEmpty(newPassword))
             {
-                if (Name != newTargetName)
+                updatedCredential.CredentialBlob = (byte*)passwordPtr.GetChars();
+                updatedCredential.CredentialBlobSize = (uint)(newPassword.Length * sizeof(char));
+            }
+            else if (existing->CredentialBlobSize == 0)
+            {
+                if (!sameTarget)
+                    return;
+
+                // CRED_PRESERVE_CREDENTIAL_BLOB preserves an unreadable LSASS secret when updating in place.
+                writeFlags = 1u;
+            }
+
+            if (PInvoke.CredWrite(in updatedCredential, writeFlags))
+            {
+                if (!sameTarget)
                     PInvoke.CredDelete(Name, Type);
 
                 Url = CredentialManagerViewModel.ExtractTargetWithRegex(newTargetName);
                 Username = newUsername;
                 Name = newTargetName;
+                if (!string.IsNullOrEmpty(newPassword))
+                {
+                    IsPasswordAvailable = true;
+                    if (IsPasswordDisplayed)
+                        Password = newPassword;
+                }
                 LastWritten = DateTime.Now.ToString((IFormatProvider?)null);
 
                 _owner.RefreshDisplayedWindowsCredentials(
                     _owner.WindowsCredentialSearchQuery);
             }
-        }
-        finally
-        {
-            credential?.Dispose();
         }
     }
 }
@@ -356,6 +415,72 @@ internal partial class CredentialManagerViewModel : ObservableObject
     [ObservableProperty] public partial string WindowsCredentialSearchQuery { get; set; } = string.Empty;
 
     public bool IsAuthenticated { get; set; }
+
+    public async Task<bool> AuthenticateUserAsync(string prompt)
+    {
+        if (IsAuthenticated)
+            return true;
+
+        try
+        {
+            var availability = await UserConsentVerifier.CheckAvailabilityAsync();
+            if (availability != UserConsentVerifierAvailability.Available)
+            {
+                if (App.MainWindow?.Content?.XamlRoot is { } xamlRoot)
+                {
+                    var dialog = new ContentDialog
+                    {
+                        Title = "Verification unavailable",
+                        Content = "Windows Hello or device sign-in verification is not configured on this PC, so stored passwords cannot be revealed.",
+                        CloseButtonText = "OK",
+                        XamlRoot = xamlRoot
+                    };
+                    await dialog.ShowAsync();
+                }
+
+                return false;
+            }
+
+            var result = await UserConsentVerifier.RequestVerificationAsync(prompt);
+            if (result != UserConsentVerificationResult.Verified)
+                return false;
+
+            IsAuthenticated = true;
+
+            if (App.MainWindow != null)
+            {
+                unsafe
+                {
+                    PInvoke.SetWindowDisplayAffinity(
+                        new((void*)App.MainWindow.GetWindowHandle()),
+                        WINDOW_DISPLAY_AFFINITY.WDA_MONITOR);
+                }
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public void ClearSecrets()
+    {
+        IsAuthenticated = false;
+
+        foreach (var cred in WebCredentials)
+        {
+            cred.Password = string.Empty;
+            cred.IsPasswordDisplayed = false;
+        }
+
+        foreach (var cred in WindowsCredentials)
+        {
+            cred.Password = string.Empty;
+            cred.IsPasswordDisplayed = false;
+        }
+    }
 
     public void ReloadState()
     {
@@ -459,7 +584,8 @@ internal partial class CredentialManagerViewModel : ObservableObject
             {
                 Url = urlBox.Text,
                 Username = usernameBox.Text,
-                Password = passwordBox.Password,
+                Password = string.Empty,
+                IsPasswordAvailable = true,
                 PasswordCredential = credential
             };
 
@@ -542,7 +668,8 @@ internal partial class CredentialManagerViewModel : ObservableObject
                 Name = targetName,
                 Url = ExtractTargetWithRegex(targetName),
                 Username = username,
-                Password = password,
+                Password = string.Empty,
+                IsPasswordAvailable = !string.IsNullOrEmpty(password),
                 Type = cred.Type,
                 Persist = true,
                 LastWritten = DateTime.Now.ToString((IFormatProvider?)null)
@@ -562,21 +689,14 @@ internal partial class CredentialManagerViewModel : ObservableObject
 
             foreach (var cred in credentialList)
             {
-                var credItem = new WebCredential(this);
-
-                try
+                var credItem = new WebCredential(this)
                 {
-                    cred.RetrievePassword();
-                    credItem.Password = cred.Password;
-                }
-                catch
-                {
-                    credItem.IsPasswordAvailable = false;
-                }
-
-                credItem.Url = cred.Resource;
-                credItem.Username = cred.UserName;
-                credItem.PasswordCredential = cred;
+                    Url = cred.Resource,
+                    Username = cred.UserName,
+                    Password = string.Empty,
+                    IsPasswordAvailable = true,
+                    PasswordCredential = cred
+                };
                 credentialsList.Add(credItem);
             }
         }
@@ -608,23 +728,10 @@ internal partial class CredentialManagerViewModel : ObservableObject
 
                 CREDENTIALW c = *p;
 
-                string password = string.Empty;
-                bool isPasswordAvailable = false;
-
-                if (c.CredentialBlob != null && c.CredentialBlobSize > 0)
-                {
-                    int byteCount = checked((int)c.CredentialBlobSize);
-
-                    if (byteCount % sizeof(char) == 0)
-                    {
-                        password = new string(
-                            (char*)c.CredentialBlob,
-                            0,
-                            byteCount / sizeof(char));
-
-                        isPasswordAvailable = true;
-                    }
-                }
+                bool isPasswordAvailable =
+                    c.CredentialBlob != null &&
+                    c.CredentialBlobSize > 0 &&
+                    c.CredentialBlobSize % sizeof(char) == 0;
 
                 string targetName = c.TargetName.ToString();
 
@@ -640,7 +747,7 @@ internal partial class CredentialManagerViewModel : ObservableObject
                             : TryGetFileTime(c.LastWritten),
                     Type = c.Type,
                     Name = targetName,
-                    Password = password,
+                    Password = string.Empty,
                     IsPasswordAvailable = isPasswordAvailable
                 });
             }

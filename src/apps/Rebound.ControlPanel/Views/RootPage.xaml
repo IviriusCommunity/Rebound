@@ -366,7 +366,7 @@
                                 <StackPanel>
                                     <PersonPicture Width="64" Height="64">
                                         <PersonPicture.ProfilePicture>
-                                            <BitmapImage UriSource="{x:Bind UserPicturePath, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
+                                            <BitmapImage DecodePixelWidth="128" UriSource="{x:Bind UserPicturePath, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
                                         </PersonPicture.ProfilePicture>
                                     </PersonPicture>
                                     <TextBlock
@@ -410,7 +410,7 @@
                     </Button.Flyout>
                     <PersonPicture Width="24" Height="24">
                         <PersonPicture.ProfilePicture>
-                            <BitmapImage UriSource="{x:Bind UserPicturePath, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
+                            <BitmapImage DecodePixelWidth="64" UriSource="{x:Bind UserPicturePath, Mode=OneWay, Converter={StaticResource StringToUriConverter}}" />
                         </PersonPicture.ProfilePicture>
                     </PersonPicture>
                 </Button>

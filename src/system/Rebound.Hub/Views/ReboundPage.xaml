@@ -29,13 +29,11 @@
                     <SolidColorBrush x:Key="RepairButtonBackgroundBrush" Color="#ba6000" />
                     <SolidColorBrush x:Key="RepairButtonBackgroundPointerOverBrush" Color="#cc7110" />
                     <SolidColorBrush x:Key="RepairButtonBackgroundPressedBrush" Color="#ad5a00" />
-                    <ImageSource x:Key="HeroImage">/Assets/Backgrounds/WallpaperLight.png</ImageSource>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="RepairButtonBackgroundBrush" Color="#ffa600" />
                     <SolidColorBrush x:Key="RepairButtonBackgroundPointerOverBrush" Color="#ffad42" />
                     <SolidColorBrush x:Key="RepairButtonBackgroundPressedBrush" Color="#de9b45" />
-                    <ImageSource x:Key="HeroImage">/Assets/Backgrounds/WallpaperDark.png</ImageSource>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <Style x:Key="AccentSplitButtonStyle" TargetType="SplitButton">

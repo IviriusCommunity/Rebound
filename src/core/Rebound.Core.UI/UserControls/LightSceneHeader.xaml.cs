@@ -105,6 +105,8 @@ public sealed partial class LightSceneHeader : UserControl
     private Compositor? _compositor;
     private ContainerVisual? _sceneRoot;
     private bool _initialized;
+    private bool _isLoaded;
+    private int _loadGeneration;
 
     private readonly List<IDisposable> _resources = [];
 
@@ -152,17 +154,31 @@ public sealed partial class LightSceneHeader : UserControl
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _isLoaded = true;
+        var generation = ++_loadGeneration;
+        InitializeScene();
+
         var wallpaper = await STAThread.RunOnSTAThread(() =>
         {
-            string w = string.Empty;
 #pragma warning disable CA1031 // Do not catch general exception types
-            try { w = UserInformation.GetWallpaperPath()!; } catch { }
+            try { return UserInformation.GetWallpaperPath(); }
+            catch { return null; }
 #pragma warning restore CA1031 // Do not catch general exception types
-            return w;
         }).ConfigureAwait(true);
 
-        if (wallpaper != null) WallpaperSurface.Source = new BitmapImage(new Uri(wallpaper));
-        InitializeScene();
+        if (!_isLoaded || generation != _loadGeneration)
+            return;
+
+        if (!string.IsNullOrWhiteSpace(wallpaper) &&
+            File.Exists(wallpaper) &&
+            Uri.TryCreate(wallpaper, UriKind.Absolute, out var uri))
+        {
+            WallpaperSurface.Source = new BitmapImage(uri) { DecodePixelWidth = 640 };
+        }
+        else
+        {
+            WallpaperSurface.Source = null;
+        }
     }
 
     private void InitializeScene()
@@ -212,7 +228,11 @@ public sealed partial class LightSceneHeader : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        _isLoaded = false;
+        _loadGeneration++;
         UnhookRendering();
+
+        WallpaperSurface.Source = null;
 
         ElementCompositionPreview.SetElementChildVisual(CompositionHost, null);
         _sceneRoot?.Children.RemoveAll();
@@ -433,11 +453,11 @@ public sealed partial class LightSceneHeader : UserControl
     private void CreateDimOverlay()
     {
         var linearGradientBrush = _compositor!.CreateLinearGradientBrush();
-        var stop1 = _compositor.CreateColorGradientStop();
+        var stop1 = Track(_compositor.CreateColorGradientStop());
         stop1.Color = Colors.Black;
         stop1.Offset = 0.5f;
         linearGradientBrush.ColorStops.Add(stop1);
-        var stop2 = _compositor.CreateColorGradientStop();
+        var stop2 = Track(_compositor.CreateColorGradientStop());
         stop2.Color = Color.FromArgb(0, 0, 0, 0);
         stop2.Offset = 0.75f;
         linearGradientBrush.ColorStops.Add(stop2);
@@ -575,7 +595,7 @@ public sealed partial class LightSceneHeader : UserControl
     {
         foreach (var visual in _loopingVisuals)
         {
-            var controller = visual.TryGetAnimationController("Opacity");
+            using var controller = visual.TryGetAnimationController("Opacity");
             if (controller is null)
                 continue;
 
@@ -641,19 +661,19 @@ public sealed partial class LightSceneHeader : UserControl
         _cursor = new Vector2((float)p.X, (float)p.Y);
 
         if (!_hasPointer)
+        {
+            _hasPointer = true;
             SetLoopsRunning(true);
-
-        _hasPointer = true;
+            _cursorGlow.Opacity = 1f;
+            _dim.Opacity = CursorDim;
+            _flare.Opacity = 1f;
+        }
 
         // Set directly every move: no animation sits between the pointer and the glow.
         _cursorGlow.Offset = new Vector3(
             _cursor.X - CursorGlowSize / 2f,
             _cursor.Y - CursorGlowSize / 2f,
             0f);
-
-        _cursorGlow.Opacity = 1f;
-        _dim.Opacity = CursorDim;
-        _flare.Opacity = 1f;
 
         _flareFocusTarget = _cursor;
         _beamHalfLengthTarget = GetBeamHalfLength((float)RootGrid.ActualWidth);
