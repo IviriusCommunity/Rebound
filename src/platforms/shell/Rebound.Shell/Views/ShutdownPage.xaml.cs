@@ -30,7 +30,7 @@ public sealed partial class ShutdownDialog : Page
     private static async Task<BitmapImage?> GetUserPictureAsync()
     {
         var picturePath = UserInformation.GetUserPicturePath();
-        if (!string.IsNullOrEmpty(picturePath)) return new BitmapImage(new Uri(picturePath));
+        if (!string.IsNullOrEmpty(picturePath)) return new BitmapImage { DecodePixelWidth = 64, UriSource = new Uri(picturePath) };
         else return null;
     }
 
