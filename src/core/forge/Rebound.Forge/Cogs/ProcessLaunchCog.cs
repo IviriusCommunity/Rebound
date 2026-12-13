@@ -128,11 +128,11 @@ public class ProcessLaunchCog : IConfirmationPromptCog
             "ProcessLaunchCog LaunchProcess", 
             $"Initiating launch of target: {LaunchTarget.Target} (Type: {LaunchTarget.TargetType})");
 
-        // Ask for confirmation if required
-        if (RequiresUserConfirmation)
+        // Ask for confirmation if required and a UI subscriber is attached
+        if (RequiresUserConfirmation && OnConfirmationRequested is { } confirmationHandler)
         {
             var args = new ConfirmationPromptEventArgs();
-            OnConfirmationRequested?.Invoke(this, args);
+            confirmationHandler.Invoke(this, args);
 
             bool confirmed;
 
@@ -152,7 +152,7 @@ public class ProcessLaunchCog : IConfirmationPromptCog
                     "ProcessLaunchCog LaunchProcess",
                     "User confirmation cancelled by operation cancellation.",
                     LogMessageSeverity.Warning);
-                return new CogOperationResult(false, "OPERATION_CANCELLED", false, true);
+                return new CogOperationResult(false, "OPERATION_CANCELLED", false, false);
             }
 
             ReboundLogger.WriteToLog(
@@ -160,7 +160,7 @@ public class ProcessLaunchCog : IConfirmationPromptCog
                 $"User confirmation received: {(confirmed ? "confirmed" : "denied")}");
 
             if (!confirmed)
-                return new CogOperationResult(false, "USER_ABORTED", false, true);
+                return new CogOperationResult(false, "USER_ABORTED", false, false);
         }
 
         return LaunchTarget.TargetType switch
@@ -186,7 +186,7 @@ public class ProcessLaunchCog : IConfirmationPromptCog
                 "ProcessLaunchCog LaunchExecutable",
                 "Launch cancelled by operation cancellation.",
                 LogMessageSeverity.Warning);
-            return Task.FromResult(new CogOperationResult(false, "OPERATION_CANCELLED", false, true));
+            return Task.FromResult(new CogOperationResult(false, "OPERATION_CANCELLED", false, false));
         }
 
         // Check if the target is a valid string
@@ -209,24 +209,32 @@ public class ProcessLaunchCog : IConfirmationPromptCog
             return Task.FromResult(new CogOperationResult(false, "FILE_NOT_FOUND", true, true));
         }
 
-        // Try as admin directly
-        if (RequiresElevation && TryShellExecute(LaunchTarget.Target, elevate: true))
+        if (RequiresElevation)
+        {
+            if (TryShellExecute(LaunchTarget.Target, elevate: true, out int elevatedError))
+                return Task.FromResult(new CogOperationResult(true, null, true, true));
+
+            if (elevatedError == 1223)
+                return Task.FromResult(new CogOperationResult(false, "USER_ABORTED", false, false));
+
+            return Task.FromResult(new CogOperationResult(false, "LAUNCH_FAILED", true, true));
+        }
+
+        if (TryShellExecute(LaunchTarget.Target, elevate: false, out int normalError))
             return Task.FromResult(new CogOperationResult(true, null, true, true));
 
-        else
+        if (normalError == 740)
         {
-            // Try shell execute as user first
-            if (TryShellExecute(LaunchTarget.Target, elevate: false))
-                return Task.FromResult(new CogOperationResult(true, null, true, true));
-
             ReboundLogger.WriteToLog(
                 "ProcessLaunchCog LaunchExecutable",
-                "Normal launch failed, retrying elevated.",
+                "Normal launch requires elevation, retrying elevated.",
                 LogMessageSeverity.Warning);
 
-            // If it doesn't work, retry as admin
-            if (TryShellExecute(LaunchTarget.Target, elevate: true))
+            if (TryShellExecute(LaunchTarget.Target, elevate: true, out int retryError))
                 return Task.FromResult(new CogOperationResult(true, null, true, true));
+
+            if (retryError == 1223)
+                return Task.FromResult(new CogOperationResult(false, "USER_ABORTED", false, false));
         }
 
         ReboundLogger.WriteToLog(
@@ -247,7 +255,7 @@ public class ProcessLaunchCog : IConfirmationPromptCog
                 "ProcessLaunchCog LaunchPackage",
                 "Launch cancelled by operation cancellation.",
                 LogMessageSeverity.Warning);
-            return Task.FromResult(new CogOperationResult(false, "OPERATION_CANCELLED", false, true));
+            return Task.FromResult(new CogOperationResult(false, "OPERATION_CANCELLED", false, false));
         }
 
         try
@@ -266,7 +274,7 @@ public class ProcessLaunchCog : IConfirmationPromptCog
                 "ProcessLaunchCog LaunchPackage",
                 "Launch cancelled by operation cancellation.",
                 LogMessageSeverity.Warning);
-            return Task.FromResult(new CogOperationResult(false, "OPERATION_CANCELLED", false, true));
+            return Task.FromResult(new CogOperationResult(false, "OPERATION_CANCELLED", false, false));
         }
         catch (Exception ex)
         {
@@ -286,8 +294,9 @@ public class ProcessLaunchCog : IConfirmationPromptCog
     const uint SEE_MASK_NOCLOSEPROCESS = 0x00000040;
     const uint SEE_MASK_FLAG_NO_UI = 0x00000400;
 
-    private static unsafe bool TryShellExecute(string path, bool elevate)
+    private static unsafe bool TryShellExecute(string path, bool elevate, out int errorCode)
     {
+        errorCode = 0;
         using StringPtr pathPtr = path;
         using StringPtr runasPtr = "runas";
 
@@ -302,16 +311,17 @@ public class ProcessLaunchCog : IConfirmationPromptCog
 
         if (!TerraFX.Interop.Windows.Windows.ShellExecuteExW(&sei))
         {
-            LogShellError(Marshal.GetLastWin32Error(), elevate);
+            errorCode = Marshal.GetLastWin32Error();
+            LogShellError(errorCode, elevate);
             return false;
         }
 
         if (sei.hProcess != HANDLE.NULL)
             TerraFX.Interop.Windows.Windows.CloseHandle(sei.hProcess);
 
-            ReboundLogger.WriteToLog(
-                "ProcessLaunchCog TryShellExecute",
-                $"ShellExecute {(elevate ? "elevated" : "normal")} succeeded for path: {path}");
+        ReboundLogger.WriteToLog(
+            "ProcessLaunchCog TryShellExecute",
+            $"ShellExecute {(elevate ? "elevated" : "normal")} succeeded for path: {path}");
         return true;
     }
 

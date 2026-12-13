@@ -237,6 +237,11 @@ public partial class Mod : ObservableObject, IDisposable
     public event EventHandler<ModConfirmationPromptEventArgs>? OnConfirmationRequested;
 
     private readonly SemaphoreSlim _operationLock = new(1, 1);
+    private int _isOperating;
+    private int _suppressVariantChanged;
+
+    // Tracks mods currently executing on the async call chain to prevent circular dependency deadlocks.
+    private static readonly AsyncLocal<HashSet<Guid>?> ActiveModChain = new();
 
     // Captured on construction from whatever thread creates Mod (expected to be the UI thread).
     // Used to post property updates back to the STA UI thread without taking a hard dependency
@@ -250,13 +255,33 @@ public partial class Mod : ObservableObject, IDisposable
 
     async partial void OnSelectedVariantIndexChanged(int value)
     {
+        if (Volatile.Read(ref _suppressVariantChanged) != 0 || Volatile.Read(ref _isOperating) != 0)
+            return;
+
         if (value < 0 || value >= Variants.Count) return;
 
         var result = await UpdateIntegrityAsync();
         SetOnUiThread(() =>
         {
+            if (Volatile.Read(ref _isOperating) != 0) return;
             IsInstalled = result.Installed;
             IsIntact = result.Intact;
+        });
+    }
+
+    private void SetSelectedVariantIndexSilently(int index)
+    {
+        SetOnUiThread(() =>
+        {
+            Interlocked.Increment(ref _suppressVariantChanged);
+            try
+            {
+                SelectedVariantIndex = index;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _suppressVariantChanged);
+            }
         });
     }
 
@@ -309,19 +334,45 @@ public partial class Mod : ObservableObject, IDisposable
     /// </remarks>
     private async Task RunTask(bool install, CancellationToken cancellationToken)
     {
+        var previousChain = ActiveModChain.Value;
+        if (Id is { } currentId && previousChain is not null && previousChain.Contains(currentId))
+        {
+            ReboundLogger.WriteToLog(
+                "Mod RunTask",
+                $"Detected circular dependency involving {Name} ({currentId}); skipping re-entrant operation.",
+                LogMessageSeverity.Warning);
+            return;
+        }
+
         await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        Interlocked.Exchange(ref _isOperating, 1);
+
+        var nextChain = previousChain is null ? new HashSet<Guid>() : new HashSet<Guid>(previousChain);
+        if (Id is { } activeId)
+            nextChain.Add(activeId);
+        ActiveModChain.Value = nextChain;
 
         try
         {
-            // Resolve which variant to operate on
-            if (SelectedVariantIndex < 0 || SelectedVariantIndex >= Variants.Count)
+            if (Variants.Count == 0)
+            {
+                ReboundLogger.WriteToLog(
+                    "Mod RunTask",
+                    $"Cannot {(install ? "install" : "uninstall")} {Name} - no variants defined.");
+                return;
+            }
+
+            // Resolve target variant index locally so we never race against UI-thread async Post.
+            int targetVariantIndex = SelectedVariantIndex;
+            if (targetVariantIndex < 0 || targetVariantIndex >= Variants.Count)
             {
                 if (install)
                 {
                     ReboundLogger.WriteToLog(
                         "Mod RunTask",
                         $"No variant selected for {Name}, defaulting to first variant for installation.");
-                    SetOnUiThread(() => SelectedVariantIndex = 0);
+                    targetVariantIndex = 0;
+                    SetSelectedVariantIndexSilently(0);
                 }
                 else
                 {
@@ -333,7 +384,7 @@ public partial class Mod : ObservableObject, IDisposable
 
                     for (int i = 0; i < Variants.Count; i++)
                     {
-                        var (installed, _) = await RetrieveIntegrityStatusForModVariantAsync(Variants[i])
+                        var (installed, _) = await RetrieveIntegrityStatusForModVariantAsync(Variants[i], updateLoadingState: false)
                             .ConfigureAwait(false);
 
                         if (installed)
@@ -354,11 +405,12 @@ public partial class Mod : ObservableObject, IDisposable
                         return;
                     }
 
-                    SetOnUiThread(() => SelectedVariantIndex = installedVariantIndex);
+                    targetVariantIndex = installedVariantIndex;
+                    SetSelectedVariantIndexSilently(installedVariantIndex);
                 }
             }
 
-            var selectedVariant = Variants[SelectedVariantIndex];
+            var selectedVariant = Variants[targetVariantIndex];
 
             // Handle dependencies / dependents
             if (install)
@@ -366,12 +418,14 @@ public partial class Mod : ObservableObject, IDisposable
             else
                 await UninstallDependentAsync(selectedVariant).ConfigureAwait(false);
 
-            var orderedVariants = Variants
-                .Where(v => v.Id != selectedVariant.Id)
-                .Append(selectedVariant);
+            var selectedCogIds = new HashSet<Guid>(selectedVariant.Cogs.Select(c => c.CogId));
 
-            // Iterate over all variants: apply the selected one, remove all others
-        loop_variant: foreach (var variant in orderedVariants)
+            IEnumerable<ModVariant> orderedVariants = install
+                ? Variants.Where(v => v.Id != selectedVariant.Id).Append(selectedVariant)
+                : [selectedVariant];
+
+            // Iterate over variants: when installing, remove other installed variants first (skipping shared cogs), then apply selected.
+            foreach (var variant in orderedVariants)
             {
                 if (variant.Cogs is null || variant.Cogs.Count == 0)
                 {
@@ -382,16 +436,30 @@ public partial class Mod : ObservableObject, IDisposable
                 }
 
                 bool isSelectedVariant = variant.Id == selectedVariant.Id;
+                bool isApplying = install && isSelectedVariant;
 
-                // Pre-calculate total non-ignorable cog count for progress tracking.
-                // We check GetStatusAsync upfront for ignorable detection where possible,
-                // but for simplicity we count all cogs and skip ignorable results at runtime.
-                int totalCogs = variant.Cogs.Count;
+                if (!isSelectedVariant)
+                {
+                    var (otherInstalled, _) = await RetrieveIntegrityStatusForModVariantAsync(variant, updateLoadingState: false)
+                        .ConfigureAwait(false);
+                    if (!otherInstalled)
+                        continue;
+                }
+
+                // Kill target processes before removing cogs in reverse order so locked files/packages can be removed.
+                var cogsToRun = isApplying
+                    ? variant.Cogs.ToList()
+                    : variant.Cogs
+                        .Where(c => c is ProcessKillCog)
+                        .Concat(variant.Cogs.Where(c => c is not ProcessKillCog).Reverse())
+                        .ToList();
+
+                int totalCogs = cogsToRun.Count;
                 int progress = 0;
 
                 ReboundLogger.WriteToLog(
                     "Mod RunTask",
-                    $"{(install ? "Installing" : "Uninstalling")} {Name} (variant: {variant.Name}, cogs: {totalCogs})...");
+                    $"{(isApplying ? "Installing" : "Uninstalling")} {Name} (variant: {variant.Name}, cogs: {totalCogs})...");
 
                 SetOnUiThread(() =>
                 {
@@ -401,22 +469,33 @@ public partial class Mod : ObservableObject, IDisposable
                 });
 
                 // Track which cogs have been successfully applied in this pass so we can revert them on failure.
-                // Only relevant during installation of the selected variant.
                 var appliedCogs = new List<ICog>();
 
-                foreach (var cog in variant.Cogs)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
+                bool haltedByFailure = false;
 
-                    // Wire up the consent event before invoking the cog, so any
-                    // user confirmation prompt is forwarded up to the Mod level.
+                foreach (var cog in cogsToRun)
+                {
+                    // When switching variants, preserve cogs shared with the target variant.
+                    if (install && !isSelectedVariant && selectedCogIds.Contains(cog.CogId))
+                    {
+                        SetOnUiThread(() => Progress = ++progress);
+                        continue;
+                    }
+
                     EventHandler<ConfirmationPromptEventArgs>? cogConsentHandler = null;
-                    if (cog is IConfirmationPromptCog confirmationCog)
+                    if (cog is IConfirmationPromptCog confirmationCog && OnConfirmationRequested is not null)
                     {
                         cogConsentHandler = (_, cogArgs) =>
                         {
-                            var modArgs = new ModConfirmationPromptEventArgs(cog.GetType().Name, cogArgs);
-                            OnConfirmationRequested?.Invoke(this, modArgs);
+                            if (OnConfirmationRequested is { } handler)
+                            {
+                                var modArgs = new ModConfirmationPromptEventArgs(cog.GetType().Name, cogArgs);
+                                handler.Invoke(this, modArgs);
+                            }
+                            else
+                            {
+                                cogArgs.UserResponse.TrySetResult(cog is not PackageCog);
+                            }
                         };
                         confirmationCog.OnConfirmationRequested += cogConsentHandler;
                     }
@@ -424,14 +503,16 @@ public partial class Mod : ObservableObject, IDisposable
                     CogOperationResult result;
                     try
                     {
-                        result = install && isSelectedVariant
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        result = isApplying
                             ? await cog.ApplyAsync(cancellationToken).ConfigureAwait(false)
                             : await cog.RemoveAsync(cancellationToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException)
                     {
                         // Cancellation during install: revert already-applied cogs
-                        if (install && isSelectedVariant)
+                        if (isApplying)
                         {
                             ReboundLogger.WriteToLog(
                                 "Mod RunTask",
@@ -461,7 +542,7 @@ public partial class Mod : ObservableObject, IDisposable
                     if (result.Success)
                     {
                         // Track for potential rollback on a later failure
-                        if (install && isSelectedVariant)
+                        if (isApplying)
                             appliedCogs.Add(cog);
 
                         SetOnUiThread(() => Progress = ++progress);
@@ -478,9 +559,11 @@ public partial class Mod : ObservableObject, IDisposable
                             $"Cog '{cog.CogName}' failed with error '{result.Error}' and SafeToContinue=false. Reverting {appliedCogs.Count} cog(s).",
                             LogMessageSeverity.Error);
 
-                        if (install && isSelectedVariant)
+                        if (isApplying)
                             await RevertAppliedCogsAsync(appliedCogs).ConfigureAwait(false);
-                        break loop_variant;
+
+                        haltedByFailure = true;
+                        break;
                     }
                     else
                     {
@@ -493,6 +576,9 @@ public partial class Mod : ObservableObject, IDisposable
                         SetOnUiThread(() => Progress = ++progress);
                     }
                 }
+
+                if (haltedByFailure)
+                    break;
             }
 
             await UpdateIntegrityAsync().ConfigureAwait(false);
@@ -518,6 +604,9 @@ public partial class Mod : ObservableObject, IDisposable
         }
         finally
         {
+            ActiveModChain.Value = previousChain;
+            Interlocked.Exchange(ref _isOperating, 0);
+
             SetOnUiThread(() =>
             {
                 IsLoading = false;
@@ -539,6 +628,9 @@ public partial class Mod : ObservableObject, IDisposable
         for (int i = appliedCogs.Count - 1; i >= 0; i--)
         {
             var cog = appliedCogs[i];
+            if (cog is ProcessKillCog or ProcessLaunchCog)
+                continue;
+
             try
             {
                 ReboundLogger.WriteToLog(
@@ -609,9 +701,10 @@ public partial class Mod : ObservableObject, IDisposable
     /// Queries the integrity of a specific variant by calling <see cref="ICog.GetStatusAsync"/>
     /// on each of its non-ignorable cogs.
     /// </summary>
-    private async Task<(bool Installed, bool Intact)> RetrieveIntegrityStatusForModVariantAsync(ModVariant variant)
+    private async Task<(bool Installed, bool Intact)> RetrieveIntegrityStatusForModVariantAsync(ModVariant variant, bool updateLoadingState = true)
     {
-        SetOnUiThread(() => IsLoading = true);
+        if (updateLoadingState)
+            SetOnUiThread(() => IsLoading = true);
 
         try
         {
@@ -631,12 +724,15 @@ public partial class Mod : ObservableObject, IDisposable
 
             if (total == 0)
             {
-                SetOnUiThread(() =>
+                if (updateLoadingState)
                 {
-                    IsInstalled = false;
-                    IsIntact = true;
-                    IsLoading = false;
-                });
+                    SetOnUiThread(() =>
+                    {
+                        IsInstalled = false;
+                        IsIntact = true;
+                        IsLoading = false;
+                    });
+                }
                 return (false, true);
             }
 
@@ -645,12 +741,15 @@ public partial class Mod : ObservableObject, IDisposable
             bool installed = installedCount > 0;
             bool intact = installedCount == 0 || installedCount == total;
 
-            SetOnUiThread(() =>
+            if (updateLoadingState)
             {
-                IsInstalled = installed;
-                IsIntact = intact;
-                IsLoading = false;
-            });
+                SetOnUiThread(() =>
+                {
+                    IsInstalled = installed;
+                    IsIntact = intact;
+                    IsLoading = false;
+                });
+            }
 
             ReboundLogger.WriteToLog(
                 "Mod RetrieveIntegrity",
@@ -666,7 +765,8 @@ public partial class Mod : ObservableObject, IDisposable
                 LogMessageSeverity.Error,
                 ex);
 
-            SetOnUiThread(() => IsLoading = false);
+            if (updateLoadingState)
+                SetOnUiThread(() => IsLoading = false);
             return (false, false);
         }
     }
@@ -736,9 +836,7 @@ public partial class Mod : ObservableObject, IDisposable
     /// </summary>
     private async Task UninstallDependentAsync(ModVariant variant)
     {
-        if (variant is null) return;
-
-        Guid? currentModId = Id;
+        if (variant is null || Id is not { } currentModId) return;
 
         ReboundLogger.WriteToLog(
             "Mod UninstallDependent",
@@ -746,18 +844,20 @@ public partial class Mod : ObservableObject, IDisposable
 
         var allMods = GetAllCatalogMods();
 
-        var dependentMods = allMods
-            .Where(mod =>
-                mod.SelectedVariantIndex >= 0 &&
-                mod.SelectedVariantIndex < mod.Variants.Count &&
-                mod.Variants[mod.SelectedVariantIndex].Dependencies.Contains(currentModId ?? Guid.Empty))
+        var candidateDependents = allMods
+            .Where(mod => mod.Id != currentModId && mod.Variants.Any(v => v.Dependencies.Contains(currentModId)))
             .ToList();
 
-        foreach (var dependentMod in dependentMods)
+        foreach (var dependentMod in candidateDependents)
         {
             try
             {
-                if (dependentMod.Id == currentModId)
+                // Only uninstall if the dependent mod's actually installed variant depends on this mod.
+                var (dependentInstalled, _, resolvedIdx) = await dependentMod.UpdateIntegrityInternalAsync().ConfigureAwait(false);
+                if (!dependentInstalled || resolvedIdx < 0 || resolvedIdx >= dependentMod.Variants.Count)
+                    continue;
+
+                if (!dependentMod.Variants[resolvedIdx].Dependencies.Contains(currentModId))
                     continue;
 
                 ReboundLogger.WriteToLog(
@@ -788,52 +888,88 @@ public partial class Mod : ObservableObject, IDisposable
     [RelayCommand]
     public async Task<(bool Installed, bool Intact)> UpdateIntegrityAsync()
     {
+        var (installed, intact, _) = await UpdateIntegrityInternalAsync().ConfigureAwait(false);
+        return (installed, intact);
+    }
+
+    private async Task<(bool Installed, bool Intact, int ResolvedVariantIndex)> UpdateIntegrityInternalAsync()
+    {
+        bool keepLoading = Volatile.Read(ref _isOperating) != 0;
         try
         {
-            if (SelectedVariantIndex == -1)
+            if (Variants.Count == 0)
+                return (false, true, -1);
+
+            int currentIndex = SelectedVariantIndex;
+            if (currentIndex < 0 || currentIndex >= Variants.Count)
             {
                 List<int> corruptIndices = [];
 
-                foreach (var variant in Variants)
+                for (int i = 0; i < Variants.Count; i++)
                 {
-                    var (installed, intact) = await RetrieveIntegrityStatusForModVariantAsync(variant)
+                    var variant = Variants[i];
+                    var (installed, intact) = await RetrieveIntegrityStatusForModVariantAsync(variant, updateLoadingState: !keepLoading)
                         .ConfigureAwait(false);
 
                     if (installed && !intact)
-                        corruptIndices.Add(Variants.IndexOf(variant));
+                        corruptIndices.Add(i);
 
                     if (installed && intact)
                     {
-                        SetOnUiThread(() => SelectedVariantIndex = Variants.IndexOf(variant));
-                        return (true, true);
+                        SetSelectedVariantIndexSilently(i);
+                        SetOnUiThread(() =>
+                        {
+                            IsInstalled = true;
+                            IsIntact = true;
+                            if (!keepLoading) IsLoading = false;
+                            CanOpen = variant.Launchers.Count > 0;
+                            OpenCommand.NotifyCanExecuteChanged();
+                        });
+                        return (true, true, i);
                     }
                 }
 
                 if (corruptIndices.Count > 0)
                 {
                     int firstCorrupt = corruptIndices[0];
-                    SetOnUiThread(() => SelectedVariantIndex = firstCorrupt);
-                    return (true, false);
+                    SetSelectedVariantIndexSilently(firstCorrupt);
+                    SetOnUiThread(() =>
+                    {
+                        IsInstalled = true;
+                        IsIntact = false;
+                        if (!keepLoading) IsLoading = false;
+                        CanOpen = false;
+                        OpenCommand.NotifyCanExecuteChanged();
+                    });
+                    return (true, false, firstCorrupt);
                 }
 
-                SetOnUiThread(() => SelectedVariantIndex = 0);
-                return (false, true);
+                SetSelectedVariantIndexSilently(0);
+                SetOnUiThread(() =>
+                {
+                    IsInstalled = false;
+                    IsIntact = true;
+                    if (!keepLoading) IsLoading = false;
+                    CanOpen = false;
+                    OpenCommand.NotifyCanExecuteChanged();
+                });
+                return (false, true, 0);
             }
 
-            var selectedVariant = Variants[SelectedVariantIndex];
-            var (installed1, intact1) = await RetrieveIntegrityStatusForModVariantAsync(selectedVariant)
+            var selectedVariant = Variants[currentIndex];
+            var (installed1, intact1) = await RetrieveIntegrityStatusForModVariantAsync(selectedVariant, updateLoadingState: !keepLoading)
                 .ConfigureAwait(false);
 
             SetOnUiThread(() =>
             {
                 IsInstalled = installed1;
                 IsIntact = intact1;
-                IsLoading = false;
+                if (!keepLoading) IsLoading = false;
                 CanOpen = installed1 && intact1 && selectedVariant.Launchers.Count > 0;
                 OpenCommand.NotifyCanExecuteChanged();
             });
 
-            return (installed1, intact1);
+            return (installed1, intact1, currentIndex);
         }
         catch (Exception ex)
         {
@@ -843,8 +979,9 @@ public partial class Mod : ObservableObject, IDisposable
                 LogMessageSeverity.Error,
                 ex);
 
-            SetOnUiThread(() => IsLoading = false);
-            return (false, false);
+            if (!keepLoading)
+                SetOnUiThread(() => IsLoading = false);
+            return (false, false, -1);
         }
     }
 

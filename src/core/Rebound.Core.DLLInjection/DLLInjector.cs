@@ -112,7 +112,33 @@ public static class DLLInjectionAPI
     // One live monitor per DLL (not one for the whole process).
     private static readonly ConcurrentDictionary<string, byte> ActiveMonitors = new(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly ConcurrentDictionary<string, (long LastWriteTicks, long Length, ushort Machine)> DllMachineCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly uint CurrentSessionId = ResolveCurrentSessionId();
+
+    private static readonly ushort HostMachine = RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.X64 => 0x8664,
+        Architecture.Arm64 => 0xAA64,
+        _ => 0
+    };
+
+    private static readonly nint CachedLoadLibraryW = ResolveLoadLibraryW();
+
     private static readonly SemaphoreSlim InjectionSemaphore = new(8);
+
+    private static uint ResolveCurrentSessionId() =>
+        PInvoke.ProcessIdToSessionId((uint)System.Environment.ProcessId, out uint sid) ? sid : 0;
+
+    private static nint ResolveLoadLibraryW()
+    {
+        if (NativeLibrary.TryLoad("kernel32.dll", out nint handle) &&
+            NativeLibrary.TryGetExport(handle, "LoadLibraryW", out nint export))
+        {
+            return export;
+        }
+        return 0;
+    }
 
     private static readonly HashSet<string> DefaultExcludedProcesses =
     [
@@ -280,7 +306,7 @@ public static class DLLInjectionAPI
         }
         finally
         {
-            if (snap != HANDLE.Null)
+            if ((nint)snap is not (0 or -1))
                 _ = PInvoke.CloseHandle(snap);
         }
         return ret;
@@ -295,6 +321,7 @@ public static class DLLInjectionAPI
         HashSet<string> exclusions,
         Dictionary<int, ObservedProcess> tracked,
         bool discoveredAfterStart,
+        bool retainClaim,
         CancellationToken ct,
         ProcessSnapshot snapshot,
         List<Task>? workers = null)
@@ -332,6 +359,15 @@ public static class DLLInjectionAPI
                 continue;
             }
 
+            // Skip processes outside our session before OpenProcess to avoid cross-session injection and PPL churn.
+            if (!PInvoke.ProcessIdToSessionId((uint)entry.Pid, out uint sessionId) ||
+                sessionId == 0 ||
+                (CurrentSessionId != 0 && sessionId != CurrentSessionId))
+            {
+                tracked[entry.Pid] = new ObservedProcess(entry.ExeName, null, null);
+                continue;
+            }
+
             var identity = ObserveProcess((uint)entry.Pid, entry.ExeName);
             if (identity is null)
                 continue;
@@ -343,7 +379,9 @@ public static class DLLInjectionAPI
             string capturedName = entry.ExeName;
             ulong? creationTime = identity.CreationTime;
             var worker = Task.Run(
-                () => InjectWithRetryAsync((uint)capturedPid, capturedName, dllPath, discoveredAfterStart, ct, creationTime),
+                () => InjectWithRetryAsync(
+                    (uint)capturedPid, capturedName, dllPath, exclusions,
+                    discoveredAfterStart, retainClaim, ct, creationTime, capturedName),
                 ct);
             workers?.Add(worker);
         }
@@ -358,8 +396,8 @@ public static class DLLInjectionAPI
         try
         {
             ScanOnce(Path.GetFullPath(dllPath), NormalizeTargets(targetProcesses),
-                BuildExclusionSet(excludedProcesses), tracked, false, CancellationToken.None,
-                new ProcessSnapshot(EnumerateProcesses()));
+                BuildExclusionSet(excludedProcesses), tracked, discoveredAfterStart: false,
+                retainClaim: false, CancellationToken.None, new ProcessSnapshot(EnumerateProcesses()));
         }
         finally { foreach (var process in tracked.Values) process.Dispose(); }
     }
@@ -411,7 +449,7 @@ public static class DLLInjectionAPI
             _path = path;
             _subscription = SharedProcessMonitor.Subscribe(snapshot =>
             {
-                ScanOnce(path, targets, exclusions, _tracked, !_firstPass, _cancellation.Token, snapshot, _workers);
+                ScanOnce(path, targets, exclusions, _tracked, !_firstPass, retainClaim: true, _cancellation.Token, snapshot, _workers);
                 _firstPass = false;
             }, pollMs);
         }
@@ -431,6 +469,7 @@ public static class DLLInjectionAPI
                     if (string.Equals(key.dllPath, _path, StringComparison.OrdinalIgnoreCase))
                         InjectionClaims.TryRemove(key, out _);
                 ActiveMonitors.TryRemove(_path, out _);
+                DllMachineCache.TryRemove(_path, out _);
             }
         }
     }
@@ -470,10 +509,18 @@ public static class DLLInjectionAPI
 
     /// <summary>
     /// Injects into one process, retrying while it is still starting up.
-    /// Brand-new processes get a long retry window; processes that were already running get a few tries.
+    /// Brand-new processes get a retry window; processes that were already running get a few tries.
     /// </summary>
     private static async Task InjectWithRetryAsync(
-        uint pid, string exeName, string dllPath, bool isNewProcess, CancellationToken ct, ulong? creationTime = null)
+        uint pid,
+        string exeName,
+        string dllPath,
+        HashSet<string>? exclusions,
+        bool isNewProcess,
+        bool retainClaim,
+        CancellationToken ct,
+        ulong? creationTime = null,
+        string? expectedExeName = null)
     {
         var key = (pid, dllPath);
 
@@ -483,6 +530,7 @@ public static class DLLInjectionAPI
         int maxAttempts = isNewProcess ? 100 : 3;
         var delay = TimeSpan.FromMilliseconds(isNewProcess ? 100 : 500);
         string? lastReason = null;
+        bool keepClaim = false;
 
         try
         {
@@ -497,7 +545,7 @@ public static class DLLInjectionAPI
                     try
                     {
                         ct.ThrowIfCancellationRequested();
-                        (result, reason) = TryInjectOnce(pid, dllPath, 5_000, creationTime);
+                        (result, reason) = TryInjectOnce(pid, dllPath, 5_000, creationTime, expectedExeName, exclusions);
                     }
                     finally { InjectionSemaphore.Release(); }
                 }
@@ -505,6 +553,7 @@ public static class DLLInjectionAPI
                 switch (result)
                 {
                     case InjectResult.Success:
+                        keepClaim = retainClaim;
                         ReboundLogger.WriteToLog(
                             "DLL injection",
                             $"Injected '{Path.GetFileName(dllPath)}' into {exeName} ({pid}) on attempt {attempt}.",
@@ -512,13 +561,14 @@ public static class DLLInjectionAPI
                         return;
 
                     case InjectResult.AlreadyLoaded:
+                        keepClaim = retainClaim;
                         return;
 
                     case InjectResult.Exited:
-                        InjectionClaims.TryRemove(key, out _);
                         return;
 
                     case InjectResult.Skip:
+                        keepClaim = retainClaim;
                         ReboundLogger.WriteToLog(
                             "DLL injection",
                             $"Skipped {exeName} ({pid}): {reason}",
@@ -549,6 +599,11 @@ public static class DLLInjectionAPI
                 LogMessageSeverity.Message,
                 ex);
         }
+        finally
+        {
+            if (!keepClaim)
+                InjectionClaims.TryRemove(key, out _);
+        }
     }
 
     /// <summary>
@@ -560,11 +615,13 @@ public static class DLLInjectionAPI
             return;
 
         int pid = proc.Id;
+        string? expectedExeName = null;
         string exeName;
 
         try
         {
             exeName = proc.ProcessName + ".exe";
+            expectedExeName = exeName;
         }
         catch
         {
@@ -575,12 +632,31 @@ public static class DLLInjectionAPI
             return;
 
         using var cts = new CancellationTokenSource(injectTimeoutMs);
-        await InjectWithRetryAsync((uint)pid, exeName, dllPath, isNewProcess: false, cts.Token).ConfigureAwait(false);
+        await InjectWithRetryAsync(
+            (uint)pid, exeName, dllPath, DefaultExcludedProcesses,
+            isNewProcess: false, retainClaim: false, cts.Token,
+            creationTime: null, expectedExeName: expectedExeName).ConfigureAwait(false);
     }
 
     private static (InjectResult Result, string? Reason) TryInjectOnce(
-        uint pid, string dllPath, uint timeoutMs, ulong? creationTime = null)
+        uint pid,
+        string dllPath,
+        uint timeoutMs,
+        ulong? creationTime = null,
+        string? expectedExeName = null,
+        HashSet<string>? exclusions = null)
     {
+        if (pid <= 4 || pid == (uint)System.Environment.ProcessId)
+            return (InjectResult.Skip, "system or self process");
+
+        // Filter cross-session and session 0 processes before OpenProcess to avoid cross-session injection and PPL churn.
+        if (!PInvoke.ProcessIdToSessionId(pid, out uint sessionId) ||
+            sessionId == 0 ||
+            (CurrentSessionId != 0 && sessionId != CurrentSessionId))
+        {
+            return (InjectResult.Skip, "session 0 or other session process");
+        }
+
         var raw = PInvoke.OpenProcess(
             PROCESS_ACCESS_RIGHTS.PROCESS_CREATE_THREAD
                 | PROCESS_ACCESS_RIGHTS.PROCESS_VM_OPERATION
@@ -593,8 +669,11 @@ public static class DLLInjectionAPI
         if (raw == 0)
         {
             int error = Marshal.GetLastWin32Error();
-            return (error == 5 ? InjectResult.Skip : error == 87 ? InjectResult.Exited : InjectResult.Retry,
-                $"OpenProcess failed (error {error})");
+            if (error == 87) // ERROR_INVALID_PARAMETER (process already exited)
+                return (InjectResult.Exited, null);
+            if (error == 5) // ERROR_ACCESS_DENIED (PPL / protected process)
+                return (InjectResult.Skip, "OpenProcess access denied (protected process)");
+            return (InjectResult.Retry, $"OpenProcess failed (error {error})");
         }
 
         using var hProcess = new SafeProcessHandle(raw, true);
@@ -613,23 +692,34 @@ public static class DLLInjectionAPI
         if (PendingRemoteLoad.IsPending(pid))
             return (InjectResult.Retry, "previous remote load is still pending");
 
-        if (PInvoke.ProcessIdToSessionId(pid, out var sessionId))
+        // Guard against PID reuse into an excluded or different process after OpenProcess.
+        string? actualExeName = TryGetProcessImageFileName(hProcess);
+        if (actualExeName is not null)
         {
-            if (sessionId == 0)
-                return (InjectResult.Skip, "session 0 process");
+            if (DefaultExcludedProcesses.Contains(actualExeName) ||
+                (exclusions is not null && exclusions.Contains(actualExeName)))
+            {
+                return (InjectResult.Skip, $"excluded process '{actualExeName}'");
+            }
+
+            if (!string.IsNullOrEmpty(expectedExeName) &&
+                !string.Equals(actualExeName, expectedExeName, StringComparison.OrdinalIgnoreCase))
+            {
+                return (InjectResult.Exited, $"PID reused by '{actualExeName}'");
+            }
         }
 
         ushort targetMachine = GetTargetMachine(hProcess);
-        ushort dllMachine = ReadDllMachine(dllPath);
+        ushort dllMachine = ReadDllMachineCached(dllPath);
 
         if (dllMachine == 0) return (InjectResult.Skip, "invalid DLL image");
         if (targetMachine == 0) return (InjectResult.Retry, "process architecture unavailable");
 
-        if (targetMachine != 0 && dllMachine != 0 &&
-            targetMachine != dllMachine)
+        if (targetMachine != dllMachine ||
+            (HostMachine != 0 && targetMachine != HostMachine))
         {
             string reason =
-                $"architecture mismatch (process 0x{targetMachine:X4}, DLL 0x{dllMachine:X4})";
+                $"architecture mismatch (process 0x{targetMachine:X4}, DLL 0x{dllMachine:X4}, host 0x{HostMachine:X4})";
             return (InjectResult.Skip, reason);
         }
 
@@ -644,17 +734,21 @@ public static class DLLInjectionAPI
         if (!modules.Contains("kernel32.dll"))
             return (InjectResult.Retry, "kernel32 is not loaded yet");
 
-        // Before injecting the desired DLL, the MinHook-Detours runtime
-        // must be injected first in order for the DLL in question to load.
-        var libPath = Path.Combine(Path.GetDirectoryName(dllPath)!,
-            RuntimeInformation.ProcessArchitecture == Architecture.X64 ? "minhook-detours.x64.Release.dll" :
-            RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "minhook-detours.ARM64.Release.dll" : 
-            throw new NotImplementedException());
+        // Before injecting the desired DLL, ensure the MinHook-Detours runtime
+        // is loaded once in the target process.
+        var libName = RuntimeInformation.ProcessArchitecture == Architecture.X64
+            ? "minhook-detours.x64.Release.dll"
+            : RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+                ? "minhook-detours.ARM64.Release.dll"
+                : throw new NotImplementedException();
 
-        if (!modules.Contains(Path.GetFileName(libPath)))
+        if (!modules.Contains(libName))
         {
+            var libPath = Path.Combine(Path.GetDirectoryName(dllPath)!, libName);
             var (okLib, errorReasonLib) = InjectCore(hProcess, libPath, timeoutMs);
-            if (!okLib) return (InjectResult.Retry, errorReasonLib);
+
+            if (!okLib)
+                return (InjectResult.Retry, errorReasonLib);
         }
 
         // After injecting the required lib, inject the requested DLL itself
@@ -663,6 +757,24 @@ public static class DLLInjectionAPI
         return ok
             ? (InjectResult.Success, null)
             : (InjectResult.Retry, errorReason);
+    }
+
+    private static unsafe string? TryGetProcessImageFileName(SafeHandle hProcess)
+    {
+        const int bufferLength = 512;
+        char* buffer = stackalloc char[bufferLength];
+        uint length = PInvoke.GetModuleFileNameEx(
+            new HANDLE(hProcess.DangerousGetHandle()),
+            default(HMODULE),
+            new PWSTR(buffer),
+            (uint)bufferLength);
+
+        if (length == 0 || length >= bufferLength - 1)
+            return null;
+
+        var span = new ReadOnlySpan<char>(buffer, (int)length);
+        int sep = span.LastIndexOfAny('\\', '/');
+        return sep >= 0 ? new string(span[(sep + 1)..]) : new string(span);
     }
 
     private static ushort GetTargetMachine(SafeHandle hProcess)
@@ -681,6 +793,35 @@ public static class DLLInjectionAPI
         }
     }
 
+    private static ushort ReadDllMachineCached(string dllPath)
+    {
+        try
+        {
+            var info = new FileInfo(dllPath);
+            if (!info.Exists)
+                return 0;
+
+            long ticks = info.LastWriteTimeUtc.Ticks;
+            long length = info.Length;
+
+            if (DllMachineCache.TryGetValue(dllPath, out var cached) &&
+                cached.LastWriteTicks == ticks &&
+                cached.Length == length)
+            {
+                return cached.Machine;
+            }
+
+            ushort machine = ReadDllMachine(dllPath);
+            if (machine != 0 && ActiveMonitors.ContainsKey(dllPath))
+                DllMachineCache[dllPath] = (ticks, length, machine);
+            return machine;
+        }
+        catch
+        {
+            return ReadDllMachine(dllPath);
+        }
+    }
+
     private static ushort ReadDllMachine(string dllPath)
     {
         try
@@ -689,8 +830,13 @@ public static class DLLInjectionAPI
                 dllPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new BinaryReader(fs);
 
+            if (fs.Length < 0x40)
+                return 0;
+
             fs.Seek(0x3C, SeekOrigin.Begin);
             int peHeaderOffset = reader.ReadInt32();
+            if (peHeaderOffset < 0 || peHeaderOffset + 6 > fs.Length)
+                return 0;
 
             fs.Seek(peHeaderOffset, SeekOrigin.Begin);
 
@@ -711,10 +857,7 @@ public static class DLLInjectionAPI
     /// </summary>
     private unsafe static HashSet<string>? TryGetModuleNames(SafeHandle hProcess)
     {
-        using var handle = new SafeProcessHandle(hProcess.DangerousGetHandle(), false);
-        uint pid = PInvoke.GetProcessId(handle);
-
-        Span<nint> modules = stackalloc nint[64];
+        Span<nint> modules = stackalloc nint[256];
 
         for (int pass = 0; pass < 2; pass++)
         {
@@ -724,7 +867,6 @@ public static class DLLInjectionAPI
                 out var needed,
                 ENUM_PROCESS_MODULES_EX_FLAGS.LIST_MODULES_ALL))
             {
-                int error = Marshal.GetLastWin32Error();
                 return null;
             }
 
@@ -742,29 +884,24 @@ public static class DLLInjectionAPI
                 continue;
             }
 
-            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            char[] buffer = new char[2048];
+            var names = new HashSet<string>(count, StringComparer.OrdinalIgnoreCase);
+            const int bufferLength = 512;
+            char* pBuffer = stackalloc char[bufferLength];
 
-            fixed (char* pBuffer = buffer)
+            for (int i = 0; i < count; i++)
             {
-                for (int i = 0; i < count; i++)
-                {
-                    uint length = PInvoke.GetModuleFileNameEx(
-                        new(hProcess.DangerousGetHandle()),
-                        (HMODULE)modules[i],
-                        new PWSTR(pBuffer),
-                        (uint)buffer.Length);
+                uint length = PInvoke.GetModuleFileNameEx(
+                    new(hProcess.DangerousGetHandle()),
+                    (HMODULE)modules[i],
+                    new PWSTR(pBuffer),
+                    (uint)bufferLength);
 
-                    if (length == 0)
-                        continue;
+                if (length == 0 || length >= bufferLength - 1)
+                    continue;
 
-                    if (length >= buffer.Length)
-                        continue;
-
-                    string fullPath = new(buffer, 0, (int)length);
-                    string name = Path.GetFileName(fullPath);
-                    names.Add(name);
-                }
+                var span = new ReadOnlySpan<char>(pBuffer, (int)length);
+                int sep = span.LastIndexOfAny('\\', '/');
+                names.Add(sep >= 0 ? new string(span[(sep + 1)..]) : new string(span));
             }
 
             return names;
@@ -776,8 +913,7 @@ public static class DLLInjectionAPI
     private static unsafe (bool Ok, string? Error) InjectCore(
         SafeProcessHandle hProcess, string dllPath, uint waitTimeoutMs)
     {
-        using var kernel32 = PInvoke.GetModuleHandle("kernel32.dll");
-        nint loadLibraryW = kernel32.IsInvalid ? 0 : PInvoke.GetProcAddress(kernel32, "LoadLibraryW");
+        nint loadLibraryW = CachedLoadLibraryW;
 
         if (loadLibraryW == 0)
             return (false, "LoadLibraryW address not found");
@@ -840,9 +976,16 @@ public static class DLLInjectionAPI
             $"threadExitCode=0x{threadExitCode:X8}",
             LogMessageSeverity.Message);
 
-        return threadExitCode == 0
-            ? (false, "remote LoadLibraryW returned 0")
-            : (true, null);
+        if (threadExitCode != 0)
+            return (true, null);
+
+        // On 64-bit Windows, GetExitCodeThread truncates the HMODULE to 32 bits;
+        // verify whether the DLL loaded at a 4 GiB-aligned address before failing.
+        var postModules = TryGetModuleNames(hProcess);
+        if (postModules is not null && postModules.Contains(Path.GetFileName(dllPath)))
+            return (true, null);
+
+        return (false, "remote LoadLibraryW returned 0");
     }
 
     /// <summary>

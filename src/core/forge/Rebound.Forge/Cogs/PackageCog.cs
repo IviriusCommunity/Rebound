@@ -178,12 +178,15 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
     /// <inheritdoc/>
     private async Task<CogStatus> GetStatusAsyncImpl(bool forceRead = false)
     {
-        // FollowConfiguration only suppresses install/remove operations, not status checks.
-        // We always want to know whether the package is actually present on the system.
         try
         {
+            if (!forceRead && DoPackageManagementOn == PackageManagementTriggeredOn.Remove)
+                return new(CogState.Ignorable, "Package management is configured for removal only.");
+
             var pm = new PackageManager();
-            var sid = WindowsIdentity.GetCurrent().User?.Value;
+            string? sid;
+            using (var identity = WindowsIdentity.GetCurrent())
+                sid = identity.User?.Value;
 
             if (sid is null)
             {
@@ -194,8 +197,6 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 return new(CogState.Unknown, "Missing SID.");
             }
 
-            // Retrieve any of the installed packages for the current user that match the target package family name.
-            // If any are found, we consider the package installed.
             var installed = pm
                 .FindPackagesForUser(sid, Target.PackageFamilyName)
                 .Any();
@@ -204,7 +205,8 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 "PackageCog GetStatus",
                 $"Status check for {Target.PackageFamilyName}: {(installed ? "Installed" : "Not installed")}.");
 
-            if (SettingsManager.GetValue("ManageStoreApps", "rebound", false) == false
+            if (DoPackageManagementOn == PackageManagementTriggeredOn.FollowConfiguration
+                && SettingsManager.GetValue("ManageStoreApps", "rebound", false) == false
                 && Target.TargetType == PackageTargetType.Store && !forceRead)
             {
                 ReboundLogger.WriteToLog(
@@ -230,14 +232,26 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
     {
         try
         {
+            if (string.IsNullOrWhiteSpace(Target.TargetPath) ||
+                !Uri.TryCreate(Target.TargetPath, UriKind.Absolute, out var packageUri) ||
+                !packageUri.IsFile ||
+                !File.Exists(packageUri.LocalPath))
+            {
+                ReboundLogger.WriteToLog(
+                    "PackageCog ApplyLocal",
+                    $"Invalid or missing local package path: {Target.TargetPath}.",
+                    LogMessageSeverity.Error);
+                return new(false, "INVALID_LOCAL_PACKAGE", false);
+            }
+
             ReboundLogger.WriteToLog(
                 "PackageCog ApplyLocal", 
-                $"Installing local package from: {Target.TargetPath}.");
+                $"Installing local package from: {packageUri.LocalPath}.");
 
             var pm = new PackageManager();
             var op = pm.AddPackageByUriAsync(
-                new Uri(Target.TargetPath!), // Technically supports URLs if needed
-                new AddPackageOptions { AllowUnsigned = true });
+                packageUri,
+                new AddPackageOptions { AllowUnsigned = false });
 
             op.Progress += (_, progress) =>
                 ReboundLogger.WriteToLog(
@@ -290,7 +304,9 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 $"Uninstalling local package: {Target.PackageFamilyName}.");
 
             var pm = new PackageManager();
-            var sid = WindowsIdentity.GetCurrent().User?.Value;
+            string? sid;
+            using (var identity = WindowsIdentity.GetCurrent())
+                sid = identity.User?.Value;
 
             if (sid is null)
             {
@@ -301,9 +317,9 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 return new(false, "NO_SID", false);
             }
 
-            var packages = pm.FindPackagesForUser(sid, Target.PackageFamilyName);
+            var packages = pm.FindPackagesForUser(sid, Target.PackageFamilyName).ToList();
 
-            // Remove each package for the current user (there can be multiple for a single family)
+            // Remove all versions in the family before polling family-level unregistration.
             foreach (var package in packages)
             {
                 var result = await pm.RemovePackageAsync(package.Id.FullName).AsTask(cancellationToken).ConfigureAwait(false);
@@ -317,15 +333,15 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                         result.ExtendedErrorCode);
                     return new(false, result.ErrorText, false);
                 }
+            }
 
-                // Wait up to 2 seconds for the package to become unregistered.
+            if (packages.Count > 0)
+            {
                 var stillRegistered = true;
 
                 for (var i = 0; i < 8; i++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-
-                    await Task.Delay(250, cancellationToken).ConfigureAwait(false);
 
                     stillRegistered = pm
                         .FindPackagesForUser(sid, Target.PackageFamilyName)
@@ -333,6 +349,8 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
 
                     if (!stillRegistered)
                         break;
+
+                    await Task.Delay(250, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (stillRegistered)
@@ -384,16 +402,22 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 "PackageCog ApplyStore", 
                 $"Starting Store install for product ID: {Target.StoreProductId}.");
 
-            // Store context really wants UI for the purchase flow, so we have to initialize it with the current window handle.
-            // It's meant for purchase confirmation dialogs and such, but it seems to be required even if the product is already owned and just needs to be installed.
-            // Users might see a flashing window specifically for the purchase confirmation prompt regardless of whether they already own the product or not, but unfortunately there's no way around it that I could find.
-            // It seems to be a Windows bug. Not surprising.
             var ctx = StoreContext.GetDefault();
-            InitializeWithWindow.Initialize(ctx, Process.GetCurrentProcess().MainWindowHandle);
+            using (var currentProcess = Process.GetCurrentProcess())
+                InitializeWithWindow.Initialize(ctx, currentProcess.MainWindowHandle);
 
             var products = await ctx.GetStoreProductsAsync(new List<string>() { "Application" }, new List<string>() { Target.StoreProductId! })
                 .AsTask(cancellationToken)
                 .ConfigureAwait(true);
+
+            if (products.Products is null || products.Products.Count == 0)
+            {
+                ReboundLogger.WriteToLog(
+                    "PackageCog ApplyStore",
+                    $"Store product '{Target.StoreProductId}' was not found.",
+                    LogMessageSeverity.Error);
+                return new(false, "PRODUCT_NOT_FOUND", false);
+            }
 
             var product = products.Products.First().Value;
 
@@ -483,7 +507,8 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 return new(true, null, true, true);
             }
 
-            if (!SettingsManager.GetValue("ManageStoreApps", "rebound", false))
+            if (DoPackageManagementOn == PackageManagementTriggeredOn.FollowConfiguration &&
+                !SettingsManager.GetValue("ManageStoreApps", "rebound", false))
             {
                 if (SettingsManager.GetValue("DoNotAskAgain_PackageCog", "rebound", false))
                 {
@@ -494,39 +519,51 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                     return new(true, null, true, true);
                 }
 
-                var args = new ConfirmationPromptEventArgs();
-                OnConfirmationRequested?.Invoke(this, args);
-
-                bool confirmed;
-
-                try
+                if (RequiresUserConfirmation)
                 {
-                    confirmed = await args.UserResponse.Task
-                        .WaitAsync(cancellationToken)
-                        .ConfigureAwait(true);
+                    var handler = OnConfirmationRequested;
+                    if (handler is null)
+                    {
+                        ReboundLogger.WriteToLog(
+                            "PackageCog RemoveStore",
+                            $"No confirmation handler subscribed and Store package management is disabled. Skipping uninstall for {Target.StoreProductId}.");
+                        return new(true, null, true, true);
+                    }
+
+                    var args = new ConfirmationPromptEventArgs();
+                    handler.Invoke(this, args);
+
+                    bool confirmed;
+
+                    try
+                    {
+                        confirmed = await args.UserResponse.Task
+                            .WaitAsync(cancellationToken)
+                            .ConfigureAwait(true);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return new(false, "OPERATION_CANCELLED", false, true);
+                    }
+
+                    bool changeSetting = SettingsManager.GetValue(
+                        "DoNotAskAgain_PackageCog", "rebound", false);
+
+                    if (changeSetting)
+                        SettingsManager.SetValue("ManageStoreApps", "rebound", confirmed);
+
+                    if (!confirmed)
+                        return new(false, "USER_DECLINED", true, true);
                 }
-                catch (OperationCanceledException)
-                {
-                    return new(false, "OPERATION_CANCELLED", false, true);
-                }
-
-                bool changeSetting = SettingsManager.GetValue(
-                    "DoNotAskAgain_PackageCog", "rebound", false);
-
-                if (changeSetting)
-                    SettingsManager.SetValue("ManageStoreApps", "rebound", confirmed);
-
-                if (!confirmed)
-                    return new(false, "USER_DECLINED", true, true);
             }
 
             ReboundLogger.WriteToLog(
                 "PackageCog RemoveStore",
                 $"Starting Store uninstall for product ID: {Target.StoreProductId}.");
 
-            // StoreContext requires a window handle even for uninstall operations. Why? No idea
             var ctx = StoreContext.GetDefault();
-            InitializeWithWindow.Initialize(ctx, Process.GetCurrentProcess().MainWindowHandle);
+            using (var currentProcess = Process.GetCurrentProcess())
+                InitializeWithWindow.Initialize(ctx, currentProcess.MainWindowHandle);
 
             var result = await ctx
                 .UninstallStorePackageByStoreIdAsync(Target.StoreProductId)

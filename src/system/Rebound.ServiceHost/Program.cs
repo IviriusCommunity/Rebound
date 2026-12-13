@@ -23,12 +23,19 @@ internal static class Program
         ComWrappersSupport.InitializeComWrappers();
 
         // Unlock the System Composition Engine via LimitedAccessFeatures
-        var featureId = "com.microsoft.windows.composition.engine";
-        var code = "26ef12c7-bf7e-4fa7-ac71-9665b27be6f7";
-        var token = FeatureTokenGenerator.GenerateTokenFromFeatureId(featureId, code);
-        var attestation = FeatureTokenGenerator.GenerateAttestation(featureId);
+        try
+        {
+            var featureId = "com.microsoft.windows.composition.engine";
+            var code = "26ef12c7-bf7e-4fa7-ac71-9665b27be6f7";
+            var token = FeatureTokenGenerator.GenerateTokenFromFeatureId(featureId, code);
+            var attestation = FeatureTokenGenerator.GenerateAttestation(featureId);
 
-        var accessResult = LimitedAccessFeatures.TryUnlockFeature(featureId, token, attestation);
+            _ = LimitedAccessFeatures.TryUnlockFeature(featureId, token, attestation);
+        }
+        catch
+        {
+            // LimitedAccessFeatures requires package identity; skip when running unpackaged.
+        }
 
         // If experimental system compositor support is requested, enable it
         if (File.Exists(Path.Combine(Variables.ReboundDataFolder, "use_system_compositor")))

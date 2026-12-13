@@ -106,15 +106,17 @@ public class ProcessKillCog : IConfirmationPromptCog
 
     private async Task<CogOperationResult> KillProcess(CancellationToken cancellationToken = default)
     {
+        int currentPid = Environment.ProcessId;
         bool targetExists = false;
 
-        // First iteration through all processes to check if the target process is running
-        var firstIterationProcesses = Process.GetProcesses().ToList();
-        foreach (var process in firstIterationProcesses)
+        var firstIterationProcesses = Process.GetProcessesByName(ProcessName);
+        try
         {
-            if (process.ProcessName == ProcessName)
+            foreach (var process in firstIterationProcesses)
             {
-                // Found a process with the target name, log it and set the flag
+                if (process.Id == currentPid)
+                    continue;
+
                 ReboundLogger.WriteToLog(
                     "ProcessKillCog KillProcess",
                     $"Found process {process.ProcessName} (PID {process.Id})");
@@ -122,8 +124,12 @@ public class ProcessKillCog : IConfirmationPromptCog
                 break;
             }
         }
+        finally
+        {
+            foreach (var process in firstIterationProcesses)
+                process.Dispose();
+        }
 
-        // If there's no processes, return immediately since there's nothing to do anyway
         if (!targetExists)
         {
             ReboundLogger.WriteToLog(
@@ -132,16 +138,14 @@ public class ProcessKillCog : IConfirmationPromptCog
             return new CogOperationResult(true, null, true);
         }
 
-        var args = new ConfirmationPromptEventArgs();
         bool confirmed;
 
-        // Check if the action requires user confirmation
-        if (RequiresUserConfirmation)
+        // Only await confirmation when a UI handler is actually subscribed to avoid deadlocking headless repair/rollback.
+        if (RequiresUserConfirmation && OnConfirmationRequested is { } confirmationHandler)
         {
-            // Fire the event for the UI to catch
-            OnConfirmationRequested?.Invoke(this, args);
+            var args = new ConfirmationPromptEventArgs();
+            confirmationHandler.Invoke(this, args);
 
-            // Wait for the UI to respond with the user's decision
             try
             {
                 confirmed = await args.UserResponse.Task
@@ -153,52 +157,56 @@ public class ProcessKillCog : IConfirmationPromptCog
                 return new CogOperationResult(false, "OPERATION_CANCELLED", false);
             }
         }
-        // Otherwise, proceed directly
-        else confirmed = true;
-
-        // If confirmed, proceed to kill the processes
-        if (confirmed)
+        else
         {
-            // Second iteration through all processes to check if the target process is running
-            var secondIterationProcesses = Process.GetProcesses().ToList();
+            confirmed = true;
+        }
+
+        if (!confirmed)
+            return new CogOperationResult(false, "USER_ABORTED", false);
+
+        bool allKilled = true;
+        var secondIterationProcesses = Process.GetProcessesByName(ProcessName);
+        try
+        {
             foreach (var process in secondIterationProcesses)
             {
                 if (cancellationToken.IsCancellationRequested)
                     return new CogOperationResult(false, "OPERATION_CANCELLED", false);
 
-                if (process.ProcessName == ProcessName)
+                if (process.Id == currentPid)
+                    continue;
+
+                ReboundLogger.WriteToLog(
+                    "ProcessKillCog KillProcess",
+                    $"Killing process {process.ProcessName} (PID {process.Id})");
+                try
                 {
-                    // Found a process with the target name, kill it immediately and log the action
+                    process.Kill();
+                }
+                catch (Exception ex)
+                {
+                    allKilled = false;
                     ReboundLogger.WriteToLog(
                         "ProcessKillCog KillProcess",
-                        $"Killing process {process.ProcessName} (PID {process.Id})");
-                    try
-                    {
-                        process.Kill();
-                    }
-                    catch (Exception ex)
-                    {
-                        // Log the exception but continue trying to kill other processes
-                        ReboundLogger.WriteToLog(
-                            "ProcessKillCog KillProcess",
-                            $"Failed to kill process {process.ProcessName} (PID {process.Id}): {ex.Message}",
-                            LogMessageSeverity.Error,
-                            ex);
-
-                        return new CogOperationResult(false, "FAILED_TO_KILL_TASK", false);
-                    }
+                        $"Failed to kill process {process.ProcessName} (PID {process.Id}): {ex.Message}",
+                        LogMessageSeverity.Error,
+                        ex);
                 }
             }
-
-            // Give the system time to release file locks
-            await Task.Delay(500, cancellationToken).ConfigureAwait(true);
-
-            return new CogOperationResult(true, null, true);
+        }
+        finally
+        {
+            foreach (var process in secondIterationProcesses)
+                process.Dispose();
         }
 
-        // If not confirmed, return a failure result indicating the operation was aborted
-        else
-            return new CogOperationResult(false, "USER_ABORTED", false);
+        if (!allKilled)
+            return new CogOperationResult(false, "FAILED_TO_KILL_TASK", false);
 
+        // Give the system time to release file locks
+        await Task.Delay(500, cancellationToken).ConfigureAwait(false);
+
+        return new CogOperationResult(true, null, true);
     }
 }

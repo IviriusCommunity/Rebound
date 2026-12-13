@@ -49,6 +49,14 @@ target_link_libraries(ReboundForgeHooksLauncher PRIVATE
     OneCoreUAP
 )
 
+if(MSVC)
+    target_compile_options(ReboundForgeHooksLauncher PRIVATE /GS)
+    target_link_options(ReboundForgeHooksLauncher PRIVATE /DYNAMICBASE /NXCOMPAT)
+    if(ARCH STREQUAL "x64")
+        target_link_options(ReboundForgeHooksLauncher PRIVATE /CETCOMPAT)
+    endif()
+endif()
+
 set_target_properties(ReboundForgeHooksLauncher PROPERTIES
     OUTPUT_NAME "Rebound.Forge.Hooks.Launcher.${ARCH}"
     PREFIX ""

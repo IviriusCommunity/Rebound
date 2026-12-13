@@ -9,6 +9,35 @@ namespace Rebound.Forge.Engines;
 
 public static class ServiceHostEngine
 {
+    private const string ServiceHostProcessName = "Rebound.ServiceHost";
+    private const string ServiceHostPackageFamilyName = "Rebound.ServiceHost_rcz2tbwv5qzb8";
+
+    private static bool IsServiceHostRunningInCurrentSession(out Process? runningProcess)
+    {
+        runningProcess = null;
+        int currentSessionId;
+        using (var current = Process.GetCurrentProcess())
+            currentSessionId = current.SessionId;
+
+        var processes = Process.GetProcessesByName(ServiceHostProcessName);
+        foreach (var proc in processes)
+        {
+            try
+            {
+                if (runningProcess is null && proc.SessionId == currentSessionId)
+                {
+                    runningProcess = proc;
+                    continue;
+                }
+            }
+            catch
+            {
+            }
+            proc.Dispose();
+        }
+        return runningProcess is not null;
+    }
+
     /// <summary>
     /// Periodically checks if Rebound Service Host is alive and launches it if not.
     /// </summary>
@@ -16,18 +45,31 @@ public static class ServiceHostEngine
     {
         while (true)
         {
-            if (!Process.GetProcesses().Any(p => p.ProcessName == "Rebound.ServiceHost"))
+            if (IsServiceHostRunningInCurrentSession(out var running))
+            {
+                using (running)
+                {
+                    try
+                    {
+                        running!.WaitForExit(5000);
+                    }
+                    catch
+                    {
+                        Thread.Sleep(2000);
+                    }
+                }
+            }
+            else
             {
                 try
                 {
-                    ApplicationLaunchEngine.LaunchApp("Rebound.ServiceHost_rcz2tbwv5qzb8");
+                    ApplicationLaunchEngine.LaunchApp(ServiceHostPackageFamilyName);
                 }
                 catch
                 {
-
                 }
+                Thread.Sleep(2000);
             }
-            Thread.Sleep(2000);
         }
     }
 
@@ -39,18 +81,20 @@ public static class ServiceHostEngine
     /// </returns>
     public static bool StartServiceHost()
     {
-        if (!Process.GetProcesses().Any(p => p.ProcessName == "Rebound.ServiceHost"))
+        if (IsServiceHostRunningInCurrentSession(out var running))
         {
-            try
-            {
-                ApplicationLaunchEngine.LaunchApp("Rebound.ServiceHost_rcz2tbwv5qzb8");
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+            running?.Dispose();
+            return true;
         }
-        else return true;
+
+        try
+        {
+            ApplicationLaunchEngine.LaunchApp(ServiceHostPackageFamilyName);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

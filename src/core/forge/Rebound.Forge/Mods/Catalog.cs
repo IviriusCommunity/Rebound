@@ -100,8 +100,8 @@ public partial class Catalog : ObservableObject
                         [
                             new ProcessKillCog()
                             {
-                                ProcessName = "Rebound Shell",
-                                RequiresElevation = false,
+                                ProcessName = "Rebound.Shell",
+                                RequiresElevation = true,
                                 CogId = new("743b5100-09db-4e57-94ff-d8f04b79c0fd"),
                                 CogName = "Rebound Shell Process Killer",
                                 RequiresUserConfirmation = false
@@ -393,7 +393,7 @@ public partial class Catalog : ObservableObject
                             new ProgramAssociationCog()
                             {
                                 CogName = "Rebound System Configuration Program Association",
-                                CogId = new("c5b8e2f1-7d49-4a63-9f20-6e3d1b85a704"),
+                                CogId = new("4a7e91d3-8c62-4b50-a1e4-3f2b6d90c817"),
                                 OriginalExecutable = "msconfig.exe",
                                 Target = new ProgramAssociationTarget(
                                     ProgramAssociationType.URI,
@@ -415,7 +415,7 @@ public partial class Catalog : ObservableObject
             new()
             {
                 Name = "ClearType Text Tuner",
-                Id = new("f4a7c291-3e65-48b0-9d12-6c8e5f31a704"),
+                Id = new("b2d9f418-6e73-4c51-9a84-5d1e7f32c906"),
                 Description = "Replacement for the cttune.exe application.",
                 Icon = "ms-appx:///Assets/ReboundApps/ClearType.ico",
                 Category = ModCategory.SystemAdministration,
@@ -425,14 +425,14 @@ public partial class Catalog : ObservableObject
                     new()
                     {
                         Name = "Default",
-                        Id = new("7b2d5e83-1a49-46c0-8f35-9e6a4c21d708"),
+                        Id = new("9e4a1c75-3b82-4d60-8f29-6c3d5a18e407"),
                         Dependencies = [new("80439df9-6cca-4d5e-89f8-96c10f4e6c59"), new("d889389f-ec76-4ca6-93c8-318abe1e853c")],
                         Cogs =
                         [
                             new ProgramAssociationCog()
                             {
                                 CogName = "Rebound ClearType Text Tuner Program Association",
-                                CogId = new("e9c3b6a1-5d72-4f08-a294-7c1e8b53d640"),
+                                CogId = new("7d1c8e43-2f95-4a67-b310-8e5a2c64f912"),
                                 OriginalExecutable = "cttune.exe",
                                 Target = new ProgramAssociationTarget(
                                     ProgramAssociationType.URI,
@@ -954,7 +954,7 @@ public partial class Catalog : ObservableObject
                                 CogId = new("c7856ce9-587b-4851-a388-ee8446e2bfba"),
                                 Path = Variables.ReboundStartMenuFolder,
                                 PersistAfterRemoving = false,
-                                RequiresElevation = false,
+                                RequiresElevation = true,
                                 LockBehindAdmin = false
                             },
                             new TaskFolderCog()
@@ -983,6 +983,7 @@ public partial class Catalog : ObservableObject
                     {
                         Name = "Default",
                         Id = new("c6ce0751-7500-4d8d-9f9a-d564054bec6c"),
+                        Dependencies = [new("569a252d-86c2-4cfc-aa33-25c4a49623b8")], // Environment
                         Cogs =
                         [
                             new FileCopyCog()
@@ -1023,6 +1024,11 @@ public partial class Catalog : ObservableObject
                     {
                         Name = "Default",
                         Id = new("e0acb7fb-2681-4c7f-b921-38a8b40100a9"),
+                        Dependencies =
+                        [
+                            new("569a252d-86c2-4cfc-aa33-25c4a49623b8"), // Environment
+                            new("4e6c6105-6ae8-4ca0-8247-180f893604b1")  // MinHook-Detours
+                        ],
                         Cogs =
                         [
                             new ProcessKillCog()
@@ -1094,7 +1100,7 @@ public partial class Catalog : ObservableObject
                     {
                         CogName = "Rebound Hub Process Kill",
                         CogId = new("24a06efd-06e1-45e2-a30c-22f9516add5f"),
-                        ProcessName = "Rebound Hub",
+                        ProcessName = "Rebound.Hub",
                         RequiresElevation = true,
                         KillOn = ProcessKillOn.Remove
                     },

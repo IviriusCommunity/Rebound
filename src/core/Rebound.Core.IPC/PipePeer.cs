@@ -81,6 +81,13 @@ internal static class PipePeer
         }
     }
 
+    internal static unsafe string GetAppContainerSid(SafeAccessTokenHandle token) =>
+        ReadTokenData(token, 31, data =>
+        {
+            nint sidPtr = *(nint*)data;
+            return sidPtr == 0 ? string.Empty : new SecurityIdentifier(sidPtr).Value;
+        });
+
     internal static unsafe ulong GetAuthenticationId(SafeAccessTokenHandle token)
     {
         TOKEN_STATISTICS data;

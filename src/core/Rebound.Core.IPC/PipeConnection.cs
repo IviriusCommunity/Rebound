@@ -1,8 +1,10 @@
 ﻿// Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
+using System.ComponentModel;
 using System.IO.Pipes;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
 using System.Text;
@@ -32,14 +34,21 @@ public interface IPipeConnection
 
 public sealed class PipeConnection : IPipeConnection, IDisposable
 {
+    private const int MaxMessageLength = 64 * 1024;
+    private const int ErrorAccessDenied = 5;
+    private const int ErrorInsufficientBuffer = 122;
+
     internal NamedPipeServerStream Stream { get; }
     public int ProcessId { get; }
-    private readonly SafeFileHandle _clientProcess;
-    private static readonly int[] ComparedTokenFields = [12, 20, 21, 29];
+    private readonly SafeFileHandle? _clientProcess;
+    private static readonly int[] ComparedTokenFields = [12, 20, 21, 26, 29];
     private static readonly int[] ComparedGroupFields = [2, 11, 30];
 
-    private readonly object _writeLock = new();
-    private bool _disposed;
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private int _disposed;
+    private int _userVerified;
+
+    internal bool IsUserVerified => Volatile.Read(ref _userVerified) != 0;
 
     /// <summary>
     /// Gets the full file system path to the executable associated with the current process.
@@ -54,12 +63,44 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
     /// <param name="pid">The process identifier (PID) associated with the connected client.</param>
     /// <param name="exePath">The file system path to the executable of the connected process, or null if not available.</param>
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="stream"/> is null.</exception>
-    internal PipeConnection(NamedPipeServerStream stream, int pid, string? exePath, SafeFileHandle clientProcess)
+    internal PipeConnection(NamedPipeServerStream stream, int pid, string? exePath, SafeFileHandle? clientProcess, bool userVerified = true)
     {
         Stream = stream ?? throw new ArgumentNullException(nameof(stream));
         ProcessId = pid;
         ExecutablePath = exePath;
         _clientProcess = clientProcess;
+        _userVerified = userVerified ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Verifies client user SID via pipe impersonation after the first read when OpenProcessToken
+    /// returned ERROR_ACCESS_DENIED (for example, an elevated client connecting to a medium-integrity host).
+    /// </summary>
+    internal bool VerifyDeferredUser()
+    {
+        if (IsUserVerified) return true;
+        SecurityIdentifier? currentUser;
+        using (var current = WindowsIdentity.GetCurrent())
+            currentUser = current.User;
+        if (currentUser is null) return false;
+
+        bool matched = false;
+        try
+        {
+            Stream.RunAsClient(() =>
+            {
+                using var peer = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+                matched = peer.User is not null && peer.User == currentUser;
+            });
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (matched)
+            Volatile.Write(ref _userVerified, 1);
+        return matched;
     }
 
     /// <summary>
@@ -69,7 +110,9 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
     /// </summary>
     public SafeAccessTokenHandle OpenClientToken()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (_clientProcess is null)
+            throw new Win32Exception(ErrorAccessDenied);
         SafeAccessTokenHandle? token = PipePeer.OpenToken(_clientProcess, PipePeer.TokenQuery | PipePeer.TokenDuplicate);
         try
         {
@@ -96,13 +139,17 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
                         throw new UnauthorizedAccessException("Pipe and process token groups differ.");
                 }
 
-                // SessionId, Elevation, HasRestrictions, IsAppContainer.
+                // SessionId, Elevation, HasRestrictions, UIAccess, IsAppContainer.
                 foreach (int informationClass in ComparedTokenFields)
                 {
                     if (PipePeer.GetTokenValue(peer.AccessToken, informationClass) !=
                         PipePeer.GetTokenValue(token, informationClass))
                         throw new UnauthorizedAccessException("Pipe and process token restrictions differ.");
                 }
+
+                if (PipePeer.GetTokenValue(token, 29) != 0 &&
+                    PipePeer.GetAppContainerSid(peer.AccessToken) != PipePeer.GetAppContainerSid(token))
+                    throw new UnauthorizedAccessException("Pipe and process AppContainer SIDs differ.");
             });
             var result = token;
             token = null;
@@ -114,7 +161,7 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
         }
     }
 
-    internal static unsafe PipeConnection? TryCreate(NamedPipeServerStream stream)
+    internal static unsafe PipeConnection? TryCreate(NamedPipeServerStream stream, AccessLevel accessLevel)
     {
         if (!PInvoke.GetNamedPipeClientProcessId(stream.SafePipeHandle, out uint pid) ||
             pid == 0 ||
@@ -128,26 +175,45 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
         // QUERY_LIMITED_INFORMATION works across bitness and does not require
         // access to the peer's modules or virtual memory.
         SafeFileHandle? process = PInvoke.OpenProcess_SafeHandle(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        int openError = process.IsInvalid ? Marshal.GetLastPInvokeError() : 0;
         try
         {
             if (process.IsInvalid)
-                return null;
+            {
+                if (openError != ErrorAccessDenied || accessLevel != AccessLevel.Everyone)
+                    return null;
 
-            using var token = PipePeer.OpenToken(process, PipePeer.TokenQuery);
-            using var peer = new WindowsIdentity(token.DangerousGetHandle());
-            using var current = WindowsIdentity.GetCurrent();
-            if (peer.User is null || peer.User != current.User)
-                return null;
+                if (!PInvoke.GetNamedPipeClientProcessId(stream.SafePipeHandle, out uint deferredPid) || deferredPid != pid)
+                    return null;
+
+                return new PipeConnection(stream, checked((int)pid), exePath: null, clientProcess: null, userVerified: false);
+            }
+
+            bool userVerified = false;
+            try
+            {
+                using var token = PipePeer.OpenToken(process, PipePeer.TokenQuery);
+                using var peer = new WindowsIdentity(token.DangerousGetHandle());
+                using var current = WindowsIdentity.GetCurrent();
+                if (peer.User is null || peer.User != current.User)
+                    return null;
+                userVerified = true;
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorAccessDenied)
+            {
+                // Medium-integrity hosts cannot open tokens of elevated peers; verify via RunAsClient on first read.
+                userVerified = false;
+            }
 
             // Recheck the endpoint after opening the process.
             if (!PInvoke.GetNamedPipeClientProcessId(stream.SafePipeHandle, out uint confirmedPid) || confirmedPid != pid)
                 return null;
 
-            var path = new char[32768];
-            uint size = (uint)path.Length;
-            if (!PInvoke.QueryFullProcessImageName(process, 0, path, ref size))
+            string? exePath = QueryProcessImagePath(process);
+            if (exePath is null)
                 return null;
-            var connection = new PipeConnection(stream, checked((int)pid), new string(path, 0, (int)size), process);
+
+            var connection = new PipeConnection(stream, checked((int)pid), exePath, process, userVerified);
             process = null; // Ownership transferred to the connection.
             return connection;
         }
@@ -155,6 +221,23 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
         {
             process?.Dispose();
         }
+    }
+
+    private static unsafe string? QueryProcessImagePath(SafeFileHandle process)
+    {
+        Span<char> stackPath = stackalloc char[512];
+        uint size = (uint)stackPath.Length;
+        if (PInvoke.QueryFullProcessImageName(process, 0, stackPath, ref size))
+            return new string(stackPath[..(int)size]);
+
+        if (Marshal.GetLastPInvokeError() != ErrorInsufficientBuffer)
+            return null;
+
+        var heapPath = new char[32768];
+        size = (uint)heapPath.Length;
+        return PInvoke.QueryFullProcessImageName(process, 0, heapPath, ref size)
+            ? new string(heapPath, 0, (int)size)
+            : null;
     }
 
     /// <summary>
@@ -168,14 +251,42 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
     /// <exception cref="ArgumentNullException">Thrown if <paramref name="message"/> is null.</exception>
     public void WriteMessage(string message)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(message);
+        if (message.Contains('\n', StringComparison.Ordinal))
+            throw new ArgumentException("IPC messages cannot contain newline characters.", nameof(message));
 
         var payload = Encoding.UTF8.GetBytes(message + "\n");
-        lock (_writeLock)
+        _writeLock.Wait();
+        try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            // Omit Stream.Flush() because FlushFileBuffers blocks indefinitely on PLM-suspended UWP clients.
             Stream.Write(payload, 0, payload.Length);
-            Stream.Flush();
+        }
+        finally
+        {
+            try { _writeLock.Release(); } catch (ObjectDisposedException) { }
+        }
+    }
+
+    internal async Task WriteMessageAsync(string message, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        ArgumentNullException.ThrowIfNull(message);
+        if (message.Contains('\n', StringComparison.Ordinal))
+            throw new ArgumentException("IPC messages cannot contain newline characters.", nameof(message));
+
+        var payload = Encoding.UTF8.GetBytes(message + "\n");
+        await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            await Stream.WriteAsync(payload.AsMemory(), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            try { _writeLock.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
@@ -191,9 +302,9 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
     /// <exception cref="ObjectDisposedException">Thrown if the connection has been disposed.</exception>
     public string? ReadMessage()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
-        var sb = new StringBuilder();
+        using var bytes = new MemoryStream();
         var buffer = new byte[1];
 
         try
@@ -205,11 +316,12 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
                 {
                     return null; // disconnected
                 }
-                if (buffer[0] == '\n') break; // end of message
-                sb.Append((char)buffer[0]);
+                if (buffer[0] == (byte)'\n') break; // end of message
+                if (bytes.Length >= MaxMessageLength)
+                    return null;
+                bytes.WriteByte(buffer[0]);
             }
-            var message = sb.ToString();
-            return message;
+            return Encoding.UTF8.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
         }
         catch
         {
@@ -224,9 +336,9 @@ public sealed class PipeConnection : IPipeConnection, IDisposable
     /// perform other cleanup operations. After calling <see cref="Dispose"/>, the object should not be used.</remarks>
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         try { Stream.Dispose(); } catch { }
-        _clientProcess.Dispose();
+        _clientProcess?.Dispose();
+        _writeLock.Dispose();
     }
 }

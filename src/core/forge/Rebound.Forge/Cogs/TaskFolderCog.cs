@@ -37,6 +37,9 @@ public class TaskFolderCog : ICog
     /// </summary>
     public required string TaskFolderName { get; set; }
 
+    private const int HResultFileNotFound = unchecked((int)0x80070002);
+    private const int HResultPathNotFound = unchecked((int)0x80070003);
+
     /// <inheritdoc/>
     public unsafe Task<CogOperationResult> ApplyAsync(CancellationToken cancellationToken = default)
     {
@@ -44,23 +47,22 @@ public class TaskFolderCog : ICog
         {
             HRESULT hr;
 
-            using StringPtr pszRoot = "\\";
-            using StringPtr pszFolder = TaskFolderName;
+            using var pszRoot = new StringPtr("\\", NativeStringEncoding.BStr);
+            using var pszFolder = new StringPtr(TaskFolderName, NativeStringEncoding.BStr);
 
             ReboundLogger.WriteToLog(
                 "TaskFolderCog Apply",
                 "Apply started for TaskFolderCog with folder name: " + TaskFolderName);
 
-            using ObjectPtr<Guid> iid = ITaskService.IID_Guid;
             var clsid = Guid.Parse("0F87369F-A4E5-4CFC-BD3E-73E6154572DD");
 
             hr = PInvoke.CoCreateInstance(
                 in clsid,
                 null,
                 CLSCTX.CLSCTX_INPROC_SERVER,
-                out ITaskService* service);
+                out ITaskService* rawService);
 
-            if (hr.Failed || service is null)
+            if (hr.Failed || rawService is null)
             {
                 ReboundLogger.WriteToLog(
                     "TaskFolderCog Apply",
@@ -69,15 +71,26 @@ public class TaskFolderCog : ICog
                 return Task.FromResult(new CogOperationResult(false, "TASK_SERVICE_NOT_CREATED", false, false));
             }
 
-            service->Connect(new(), new(), new(), new());
+            using ComPtr<ITaskService> service = default;
+            service.Attach(rawService);
+
+            hr = service.Get()->Connect(new(), new(), new(), new());
+            if (hr.Failed)
+            {
+                ReboundLogger.WriteToLog(
+                    "TaskFolderCog Apply",
+                    $"Failed to connect to Task Scheduler. HRESULT=0x{hr.Value:X}",
+                    LogMessageSeverity.Error);
+                return Task.FromResult(new CogOperationResult(false, "TASK_SERVICE_CONNECT_FAILED", false, false));
+            }
 
             ReboundLogger.WriteToLog(
                 "TaskFolderCog Apply",
                 "Connected to Task Scheduler successfully.");
 
             using ComPtr<ITaskFolder> rootFolder = default;
-            hr = service->GetFolder(new BSTR(pszRoot.GetChars()), rootFolder.GetAddressOf());
-            if (hr.Failed)
+            hr = service.Get()->GetFolder(new BSTR(pszRoot.GetChars()), rootFolder.GetAddressOf());
+            if (hr.Failed || rootFolder.Get() is null)
             {
                 ReboundLogger.WriteToLog(
                     "TaskFolderCog Apply",
@@ -87,7 +100,7 @@ public class TaskFolderCog : ICog
             }
 
             using ComPtr<ITaskFolder> reboundFolder = default;
-            hr = service->GetFolder(new BSTR(pszFolder.GetChars()), reboundFolder.GetAddressOf());
+            hr = service.Get()->GetFolder(new BSTR(pszFolder.GetChars()), reboundFolder.GetAddressOf());
             if (hr.Failed || reboundFolder.Get() is null)
             {
                 ReboundLogger.WriteToLog(
@@ -128,23 +141,22 @@ public class TaskFolderCog : ICog
         {
             HRESULT hr;
 
-            using StringPtr pszRoot = "\\";
-            using StringPtr pszFolder = TaskFolderName;
+            using var pszRoot = new StringPtr("\\", NativeStringEncoding.BStr);
+            using var pszFolder = new StringPtr(TaskFolderName, NativeStringEncoding.BStr);
 
             ReboundLogger.WriteToLog(
                 "TaskFolderCog Remove",
                 "Remove started for TaskFolderCog with folder name: " + TaskFolderName);
 
-            using ObjectPtr<Guid> iid = ITaskService.IID_Guid;
             var clsid = Guid.Parse("0F87369F-A4E5-4CFC-BD3E-73E6154572DD");
 
             hr = PInvoke.CoCreateInstance(
                 in clsid,
                 null,
                 CLSCTX.CLSCTX_INPROC_SERVER,
-                out ITaskService* service);
+                out ITaskService* rawService);
 
-            if (hr.Failed || service is null)
+            if (hr.Failed || rawService is null)
             {
                 ReboundLogger.WriteToLog(
                     "TaskFolderCog Remove",
@@ -153,15 +165,26 @@ public class TaskFolderCog : ICog
                 return Task.FromResult(new CogOperationResult(false, "TASK_SERVICE_NOT_CREATED", false, false));
             }
 
-            service->Connect(new(), new(), new(), new());
+            using ComPtr<ITaskService> service = default;
+            service.Attach(rawService);
+
+            hr = service.Get()->Connect(new(), new(), new(), new());
+            if (hr.Failed)
+            {
+                ReboundLogger.WriteToLog(
+                    "TaskFolderCog Remove",
+                    $"Failed to connect to Task Scheduler. HRESULT=0x{hr.Value:X}",
+                    LogMessageSeverity.Error);
+                return Task.FromResult(new CogOperationResult(false, "TASK_SERVICE_CONNECT_FAILED", false, false));
+            }
             
             ReboundLogger.WriteToLog(
                 "TaskFolderCog Remove",
                 "Connected to Task Scheduler.");
 
             using ComPtr<ITaskFolder> rootFolder = default;
-            hr = service->GetFolder(new BSTR(pszRoot.GetChars()), rootFolder.GetAddressOf());
-            if (hr.Failed)
+            hr = service.Get()->GetFolder(new BSTR(pszRoot.GetChars()), rootFolder.GetAddressOf());
+            if (hr.Failed || rootFolder.Get() is null)
             {
                 ReboundLogger.WriteToLog(
                     "TaskFolderCog Remove",
@@ -171,7 +194,7 @@ public class TaskFolderCog : ICog
             }
 
             using ComPtr<ITaskFolder> reboundFolder = default;
-            hr = service->GetFolder(new BSTR(pszFolder.GetChars()), reboundFolder.GetAddressOf());
+            hr = service.Get()->GetFolder(new BSTR(pszFolder.GetChars()), reboundFolder.GetAddressOf());
             if (hr.Failed || reboundFolder.Get() is null)
             {
                 ReboundLogger.WriteToLog(
@@ -181,7 +204,15 @@ public class TaskFolderCog : ICog
             }
             else
             {
-                rootFolder.Get()->DeleteFolder(new BSTR(pszFolder.GetChars()), new());
+                hr = rootFolder.Get()->DeleteFolder(new BSTR(pszFolder.GetChars()), 0);
+                if (hr.Failed && hr.Value is not (HResultFileNotFound or HResultPathNotFound))
+                {
+                    ReboundLogger.WriteToLog(
+                        "TaskFolderCog Remove",
+                        $"Failed to remove task folder. HRESULT=0x{hr.Value:X}",
+                        LogMessageSeverity.Error);
+                    return Task.FromResult(new CogOperationResult(false, "FOLDER_DELETE_FAILED", false, false));
+                }
                 ReboundLogger.WriteToLog(
                     "TaskFolderCog Remove",
                     "Task folder removed.");
@@ -208,23 +239,21 @@ public class TaskFolderCog : ICog
         {
             HRESULT hr;
 
-            using StringPtr pszRoot = "\\";
-            using StringPtr pszFolder = TaskFolderName;
+            using var pszFolder = new StringPtr(TaskFolderName, NativeStringEncoding.BStr);
 
             ReboundLogger.WriteToLog(
                 "TaskFolderCog GetStatus",
                 "GetStatus started for TaskFolderCog with folder name: " + TaskFolderName);
 
-            using ObjectPtr<Guid> iid = ITaskService.IID_Guid;
             var clsid = Guid.Parse("0F87369F-A4E5-4CFC-BD3E-73E6154572DD");
 
             hr = PInvoke.CoCreateInstance(
                 in clsid,
                 null,
                 CLSCTX.CLSCTX_INPROC_SERVER,
-                out ITaskService* service);
+                out ITaskService* rawService);
 
-            if (hr.Failed || service is null)
+            if (hr.Failed || rawService is null)
             {
                 ReboundLogger.WriteToLog(
                     "TaskFolderCog GetStatus",
@@ -233,16 +262,32 @@ public class TaskFolderCog : ICog
                 return Task.FromResult(new CogStatus(CogState.Unknown, "Could not create Task Service instance."));
             }
 
-            service->Connect(new(), new(), new(), new());
+            using ComPtr<ITaskService> service = default;
+            service.Attach(rawService);
+
+            hr = service.Get()->Connect(new(), new(), new(), new());
+            if (hr.Failed)
+            {
+                ReboundLogger.WriteToLog(
+                    "TaskFolderCog GetStatus",
+                    $"Failed to connect to Task Scheduler. HRESULT=0x{hr.Value:X}",
+                    LogMessageSeverity.Error);
+                return Task.FromResult(new CogStatus(CogState.Unknown, "Could not connect to Task Scheduler."));
+            }
 
             ReboundLogger.WriteToLog(
                 "TaskFolderCog GetStatus",
                 "Connected to Task Scheduler.");
 
             using ComPtr<ITaskFolder> reboundFolder = default;
-            hr = service->GetFolder(new BSTR(pszFolder.GetChars()), reboundFolder.GetAddressOf());
+            hr = service.Get()->GetFolder(new BSTR(pszFolder.GetChars()), reboundFolder.GetAddressOf());
             if (hr.Failed || reboundFolder.Get() is null)
-                return Task.FromResult(new CogStatus(CogState.Unknown, "Task folder not found."));
+            {
+                if (hr.Value is HResultFileNotFound or HResultPathNotFound)
+                    return Task.FromResult(new CogStatus(CogState.NotInstalled, "Task folder not found."));
+
+                return Task.FromResult(new CogStatus(CogState.Unknown, $"Failed to query task folder (0x{hr.Value:X})."));
+            }
 
             return Task.FromResult(new CogStatus(CogState.Installed, "Task folder found."));
         }

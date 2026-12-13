@@ -48,6 +48,14 @@ target_link_libraries(ReboundForgeHooksRun PRIVATE
     "${MINHOOK_DETOURS_LIB}"
 )
 
+if(MSVC)
+    target_compile_options(ReboundForgeHooksRun PRIVATE /GS)
+    target_link_options(ReboundForgeHooksRun PRIVATE /DYNAMICBASE /NXCOMPAT)
+    if(ARCH STREQUAL "x64")
+        target_link_options(ReboundForgeHooksRun PRIVATE /CETCOMPAT)
+    endif()
+endif()
+
 set_target_properties(ReboundForgeHooksRun PROPERTIES
     OUTPUT_NAME "Rebound.Forge.Hooks.Run.${ARCH}"
     PREFIX ""

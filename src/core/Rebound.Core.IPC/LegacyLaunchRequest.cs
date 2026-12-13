@@ -63,6 +63,10 @@ public sealed record LegacyLaunchRequest(string ExecutablePath, string Arguments
                 !target.Equals(fullPath, StringComparison.OrdinalIgnoreCase))
                 continue;
 
+            if (name.Equals("rundll32.exe", StringComparison.OrdinalIgnoreCase) &&
+                !arguments.Trim().Equals("sysdm.cpl,EditEnvironmentVariables", StringComparison.OrdinalIgnoreCase))
+                return false;
+
             if (arguments.Contains('\0', StringComparison.Ordinal) || fullPath.Length + arguments.Length + 4 > 32767)
                 return false;
             request = new(fullPath, arguments);

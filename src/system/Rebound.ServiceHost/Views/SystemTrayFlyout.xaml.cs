@@ -24,5 +24,5 @@ internal sealed partial class SystemTrayFlyout : DesktopFlyout
 
     [RelayCommand]
     public static void ExitRebound()
-        => Application.Current.Exit();
+        => App.Shutdown();
 }

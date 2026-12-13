@@ -54,7 +54,22 @@ public static class LegacyReboundRemover
         {
             try
             {
-                key.DeleteSubKeyTree(executable, throwOnMissingSubKey: false);
+                bool shouldDeleteEmptyKey = false;
+                using (var subKey = key.OpenSubKey(executable, writable: true))
+                {
+                    if (subKey is null)
+                        continue;
+
+                    if (subKey.GetValue("Debugger") is string debugger &&
+                        debugger.Contains("Rebound", StringComparison.OrdinalIgnoreCase))
+                    {
+                        subKey.DeleteValue("Debugger", throwOnMissingValue: false);
+                        shouldDeleteEmptyKey = subKey.ValueCount == 0 && subKey.SubKeyCount == 0;
+                    }
+                }
+
+                if (shouldDeleteEmptyKey)
+                    key.DeleteSubKey(executable, throwOnMissingSubKey: false);
             }
             catch { }
         }
@@ -62,18 +77,33 @@ public static class LegacyReboundRemover
 
     private static void KillProcesses()
     {
+        int currentPid = Environment.ProcessId;
         foreach (var processName in ProcessesToKill)
         {
+            Process[] processes;
             try
             {
-                var processes = Process.GetProcessesByName(processName);
-                foreach (var proc in processes)
+                processes = Process.GetProcessesByName(processName);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (var proc in processes)
+            {
+                using (proc)
                 {
-                    proc.Kill(true); // true = kill entire process tree
-                    proc.WaitForExit(5000); // wait up to 5 seconds for exit
+                    try
+                    {
+                        if (proc.Id == currentPid)
+                            continue;
+                        proc.Kill(true);
+                        proc.WaitForExit(5000);
+                    }
+                    catch { }
                 }
             }
-            catch { }
         }
     }
 

@@ -42,6 +42,7 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
     private readonly AccessLevel _accessLevel = accessLevel;
     private readonly ConcurrentDictionary<string, PipeConnection> _connections = new();
     private readonly ConcurrentDictionary<NamedPipeServerStream, byte> _listeners = new();
+    private readonly ThreadSafePathCollection _whitelistedPaths = new();
     private const int MaxMessageLength = 64 * 1024;
     private volatile bool _running;
     private int _connectionCounter;
@@ -61,7 +62,42 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
     /// <remarks>The returned list contains absolute paths that are considered safe or allowed by
     /// the application. Modifying the contents of this list affects which paths are treated as whitelisted. This
     /// property is read-only; to change the set of whitelisted paths, modify the list directly.</remarks>
-    public Collection<string> WhitelistedPaths { get; } = [];
+    public Collection<string> WhitelistedPaths => _whitelistedPaths;
+
+    private sealed class ThreadSafePathCollection : Collection<string>
+    {
+        private readonly Lock _gate = new();
+
+        public string[] Snapshot()
+        {
+            lock (_gate)
+            {
+                var copy = new string[Count];
+                CopyTo(copy, 0);
+                return copy;
+            }
+        }
+
+        protected override void InsertItem(int index, string item)
+        {
+            lock (_gate) base.InsertItem(index, item);
+        }
+
+        protected override void SetItem(int index, string item)
+        {
+            lock (_gate) base.SetItem(index, item);
+        }
+
+        protected override void RemoveItem(int index)
+        {
+            lock (_gate) base.RemoveItem(index);
+        }
+
+        protected override void ClearItems()
+        {
+            lock (_gate) base.ClearItems();
+        }
+    }
 
     /// <summary>
     /// Starts the host asynchronously, enabling it to begin accepting incoming connections.
@@ -126,6 +162,19 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
             pending = CreateListener(true);
             while (_running)
             {
+                if (pending is null)
+                {
+                    try
+                    {
+                        pending = CreateListener(false);
+                    }
+                    catch (IOException) when (_running)
+                    {
+                        await Task.Delay(250).ConfigureAwait(false);
+                        continue;
+                    }
+                }
+
                 await pending.WaitForConnectionAsync().ConfigureAwait(false);
                 if (!_running)
                     break;
@@ -133,7 +182,15 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
                 // Keep an owned listener alive before the connected stream can be
                 // rejected/disposed. Otherwise an idle gap permits pipe squatting.
                 var connected = pending;
-                pending = CreateListener(false);
+                pending = null;
+                try
+                {
+                    pending = CreateListener(false);
+                }
+                catch (IOException) when (_running)
+                {
+                    // At the OS 255-instance ceiling; existing instances keep the pipe owned until one closes.
+                }
                 _ = HandleClientAsync(connected);
             }
         }
@@ -166,7 +223,16 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
             new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
             PipeAccessRights.FullControl, AccessControlType.Deny));
         security.AddAccessRule(new PipeAccessRule(
-            user, PipeAccessRights.FullControl, AccessControlType.Allow));
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        // PipeDirection.InOut maps GENERIC_WRITE to include CreateNewInstance; ownership is enforced by FirstPipeInstance.
+        security.AddAccessRule(new PipeAccessRule(
+            user,
+            PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance,
+            AccessControlType.Allow));
         return security;
     }
 
@@ -186,13 +252,13 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
         PipeConnection? connection = null;
         try
         {
-            connection = PipeConnection.TryCreate(server);
+            connection = PipeConnection.TryCreate(server, _accessLevel);
             if (connection is null || !IsClientAllowed(connection))
             {
                 Debug.WriteLine($"[PipeHost] Rejected client on '{_pipeName}'.");
                 connection?.Dispose();
                 _listeners.TryRemove(server, out _);
-                await server.DisposeAsync().ConfigureAwait(true);
+                await server.DisposeAsync().ConfigureAwait(false);
                 return;
             }
         }
@@ -201,29 +267,51 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
             Debug.WriteLine($"[PipeHost] Client identification failed: {ex.Message}");
             connection?.Dispose();
             _listeners.TryRemove(server, out _);
-            await server.DisposeAsync().ConfigureAwait(true);
+            await server.DisposeAsync().ConfigureAwait(false);
             return;
         }
 
         var key = $"{connection.ProcessId}_{Interlocked.Increment(ref _connectionCounter)}";
-        if (!_connections.TryAdd(key, connection))
+        bool registered = false;
+        if (connection.IsUserVerified)
         {
-            _listeners.TryRemove(server, out _);
-            connection.Dispose();
-            return;
+            if (!_connections.TryAdd(key, connection))
+            {
+                _listeners.TryRemove(server, out _);
+                connection.Dispose();
+                return;
+            }
+            registered = true;
         }
 
         try
         {
             var buffer = new byte[4096];
-            var sb = new StringBuilder();
+            var utf8 = new UTF8Encoding(false, true);
+            using var messageBytes = new MemoryStream();
 
             while (_running && server.IsConnected)
             {
-                int n = await server.ReadAsync(buffer.AsMemory()).ConfigureAwait(true);
+                int n = await server.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
 
                 if (n == 0)
                     break;
+
+                if (!connection.IsUserVerified)
+                {
+                    if (!connection.VerifyDeferredUser())
+                    {
+                        Debug.WriteLine($"[PipeHost] Rejected unverified elevated client on '{_pipeName}'.");
+                        return;
+                    }
+
+                    if (!registered)
+                    {
+                        if (!_connections.TryAdd(key, connection))
+                            return;
+                        registered = true;
+                    }
+                }
 
                 for (int i = 0; i < n; i++)
                 {
@@ -231,8 +319,16 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
 
                     if (b == (byte)'\n')
                     {
-                        var message = sb.ToString();
-                        sb.Clear();
+                        string message;
+                        try
+                        {
+                            message = utf8.GetString(messageBytes.GetBuffer(), 0, (int)messageBytes.Length);
+                        }
+                        catch (DecoderFallbackException)
+                        {
+                            return;
+                        }
+                        messageBytes.SetLength(0);
 
                         try
                         {
@@ -242,9 +338,9 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
                     }
                     else
                     {
-                        if (sb.Length >= MaxMessageLength)
+                        if (messageBytes.Length >= MaxMessageLength)
                             return;
-                        sb.Append((char)b);
+                        messageBytes.WriteByte(b);
                     }
                 }
             }
@@ -255,7 +351,8 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
         }
         finally
         {
-            _connections.TryRemove(key, out _);
+            if (registered)
+                _connections.TryRemove(key, out _);
             _listeners.TryRemove(server, out _);
             connection.Dispose();
         }
@@ -263,10 +360,10 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
 
     private bool IsClientAllowed(PipeConnection connection) => _accessLevel switch
     {
-        AccessLevel.Everyone => true, // User and session were checked by TryCreate.
+        AccessLevel.Everyone => true, // User and session were checked by TryCreate or deferred to first read.
         AccessLevel.CurrentProcess => connection.ProcessId == Environment.ProcessId,
         AccessLevel.ModWhitelist => connection.ExecutablePath is not null &&
-            WhitelistedPaths.Any(path => Path.IsPathFullyQualified(path) &&
+            _whitelistedPaths.Snapshot().Any(path => Path.IsPathFullyQualified(path) &&
                 string.Equals(Path.GetFullPath(path), connection.ExecutablePath,
                     StringComparison.OrdinalIgnoreCase)),
         _ => false
@@ -280,13 +377,44 @@ public sealed class PipeHost(string pipeName, AccessLevel accessLevel = AccessLe
     /// <param name="message">The message to broadcast to all connected clients. Cannot be null.</param>
     public void Broadcast(string message)
     {
-        foreach (var connection in _connections.Values)
+        ArgumentNullException.ThrowIfNull(message);
+        if (message.Contains('\n', StringComparison.Ordinal))
+            throw new ArgumentException("IPC messages cannot contain newline characters.", nameof(message));
+
+        var entries = _connections.ToArray();
+        if (entries.Length == 0) return;
+
+        var tasks = new List<Task>(entries.Length);
+        foreach (var kvp in entries)
         {
-            try
+            if (!kvp.Value.IsUserVerified)
+                continue;
+            tasks.Add(SendBroadcastEntryAsync(kvp.Key, kvp.Value, message));
+        }
+
+        if (tasks.Count == 0) return;
+
+        try
+        {
+            Task.WhenAll(tasks).Wait(TimeSpan.FromMilliseconds(1500));
+        }
+        catch { }
+    }
+
+    private async Task SendBroadcastEntryAsync(string key, PipeConnection connection, string message)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1000));
+        try
+        {
+            await connection.WriteMessageAsync(message, cts.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (_connections.TryRemove(key, out var removed))
             {
-                connection.WriteMessage(message);
+                _listeners.TryRemove(removed.Stream, out _);
+                removed.Dispose();
             }
-            catch { }
         }
     }
 
