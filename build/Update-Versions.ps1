@@ -50,22 +50,26 @@ function Update-CsprojThreePartVersion {
 
     $content = Get-Content $ProjectFile -Raw
 
+    $updated = $content
     $tags = @('AssemblyVersion', 'Version', 'FileVersion')
 
     foreach ($tag in $tags) {
-        if ($content -notmatch "<$tag>[^<]*</$tag>") {
+        if ($updated -notmatch "<$tag>[^<]*</$tag>") {
             throw "Required <$tag> element not found in $ProjectFile"
         }
 
-        $content = [Regex]::Replace(
-            $content,
+        $escapedVersion = $threePartVersion.Replace('$', '$$')
+        $updated = [Regex]::Replace(
+            $updated,
             "<$tag>[^<]*</$tag>",
-            "<$tag>$threePartVersion</$tag>"
+            "<$tag>$escapedVersion</$tag>"
         )
     }
 
-    [System.IO.File]::WriteAllText($ProjectFile, $content)
-    Write-Info "Updated $(Split-Path $ProjectFile -Leaf) to version $threePartVersion"
+    if ($content -ne $updated) {
+        [System.IO.File]::WriteAllText($ProjectFile, $updated)
+        Write-Info "Updated $(Split-Path $ProjectFile -Leaf) to version $threePartVersion"
+    }
 }
 
 function Update-AppxManifestVersion {
@@ -87,10 +91,11 @@ function Update-AppxManifestVersion {
         throw "Version attribute in <Identity> tag not found or format changed"
     }
 
+    $escapedVersion = $fourPartVersion.Replace('$', '$$')
     $updated = [Regex]::Replace(
         $content,
         $pattern,
-        "`${1}$fourPartVersion`${2}"
+        "`${1}$escapedVersion`${2}"
     )
 
     if ($content -ne $updated) {
@@ -129,17 +134,35 @@ try {
         throw "ReboundVersion field not found or format changed"
     }
 
-    $updated = [Regex]::Replace($content, $pattern, "`$1$newVersion`$3")
-    [System.IO.File]::WriteAllText($targetFile, $updated)
+    $escapedNewVersion = $newVersion.Replace('$', '$$')
+    $updated = [Regex]::Replace(
+        $content,
+        $pattern,
+        "`${1}$escapedNewVersion`${3}"
+    )
+    if ($content -ne $updated) {
+        [System.IO.File]::WriteAllText($targetFile, $updated)
+    }
     Write-Success "Updated to: $newVersion"
 
     # Update .csproj files
     Write-Step "Updating .csproj versions"
     
     $csprojFiles = @(
+        "eng/Rebound.Installer/Rebound.Installer.csproj",
         "src/apps/Rebound.About/Rebound.About.csproj",
         "src/apps/Rebound.Cleanup/Rebound.Cleanup.csproj",
         "src/apps/Rebound.ControlPanel/Rebound.ControlPanel.csproj",
+        "src/core/Rebound.Core/Rebound.Core.csproj",
+        "src/core/Rebound.Core.DLLInjection/Rebound.Core.DLLInjection.csproj",
+        "src/core/Rebound.Core.ICC/Rebound.Core.ICC.csproj",
+        "src/core/Rebound.Core.IPC/Rebound.Core.IPC.csproj",
+        "src/core/Rebound.Core.Native/Rebound.Core.Native.csproj",
+        "src/core/Rebound.Core.Storage/Rebound.Core.Storage.csproj",
+        "src/core/Rebound.Core.SystemInformation/Rebound.Core.SystemInformation.csproj",
+        "src/core/Rebound.Core.UI/Rebound.Core.UI.csproj",
+        "src/core/Rebound.External.Files/Rebound.External.Files.csproj",
+        "src/core/forge/Rebound.Forge/Rebound.Forge.csproj",
         "src/platforms/shell/Rebound.Shell/Rebound.Shell.csproj",
         "src/system/Rebound.Hub/Rebound.Hub.csproj",
         "src/system/Rebound.ServiceHost/Rebound.ServiceHost.csproj"
