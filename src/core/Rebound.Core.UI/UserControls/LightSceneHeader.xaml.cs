@@ -595,7 +595,7 @@ public sealed partial class LightSceneHeader : UserControl
     {
         foreach (var visual in _loopingVisuals)
         {
-            using var controller = visual.TryGetAnimationController("Opacity");
+            var controller = visual.TryGetAnimationController("Opacity");
             if (controller is null)
                 continue;
 
