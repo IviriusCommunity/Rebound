@@ -128,6 +128,11 @@
 		<Content Update="Assets\**\*">
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 		</Content>
+
+		<Content Include="..\..\..\THIRD_PARTY_NOTICES.md">
+			<Link>THIRD_PARTY_NOTICES.md</Link>
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
 	</ItemGroup>
 
 	<!-- Project references -->
