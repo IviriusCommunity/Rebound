@@ -18,6 +18,9 @@
                 <MicaBackdrop />
             </SystemBackdropElement.SystemBackdrop>
         </SystemBackdropElement>
-        <Frame x:Name="RootFrame" Loaded="RootFrame_Loaded" />
+        <Frame
+            x:Name="RootFrame"
+            x:FieldModifier="public"
+            Loaded="RootFrame_Loaded" />
     </Grid>
 </winuiex:WindowEx>

@@ -8,11 +8,15 @@ using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Rebound.Core;
 using Rebound.Core.UI;
 using Rebound.Forge;
 using System;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using Windows.UI.Text;
+
+#pragma warning disable CA1031 // Do not catch general exception types
 
 namespace Rebound.Hub.Views;
 
@@ -36,60 +40,54 @@ internal partial class VariantSettingsConverter : IValueConverter
 
 internal partial class ModToTasksListConverter_Page : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
+    public object? Convert(object value, Type targetType, object parameter, string language)
+        => value is Mod mod ? BuildTasksList(mod) : null;
+
+    internal static TextBlock BuildTasksList(Mod mod)
     {
-        if (value is Mod mod)
+        TextBlock tb = new()
         {
-            TextBlock tb = new()
-            {
-                TextWrapping = TextWrapping.WrapWholeWords,
-                Margin = new(0, 0, 24, 24),
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
+            TextWrapping = TextWrapping.WrapWholeWords,
+            Margin = new(0, 0, 24, 24),
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
 
-            tb.Inlines.Add(new Run()
-            {
-                Text = "This mod does the following:\n",
-                FontWeight = FontWeights.SemiBold
-            });
+        if (mod.SelectedVariantIndex >= 0 && mod.SelectedVariantIndex < mod.Variants.Count)
+        {
+            var selectedVariant = mod.Variants[mod.SelectedVariantIndex];
+            bool firstLine = true;
 
-            // Check if a variant is selected
-            if (mod.SelectedVariantIndex >= 0 && mod.SelectedVariantIndex < mod.Variants.Count)
+            if (mod.Variants.Count > 1)
             {
-                var selectedVariant = mod.Variants[mod.SelectedVariantIndex];
-
-                // Add variant name if there are multiple variants
-                if (mod.Variants.Count > 1)
-                {
-                    tb.Inlines.Add(new Run()
-                    {
-                        Text = $"\n[{selectedVariant.Name}]\n",
-                        FontStyle = FontStyle.Italic,
-                    });
-                }
-
-                // List all cogs from the selected variant
-                foreach (var cog in selectedVariant.Cogs)
-                {
-                    tb.Inlines.Add(new Run()
-                    {
-                        Text = $"\n•   {cog.CogDescription}",
-                    });
-                }
-            }
-            else
-            {
-                // No variant selected - show a placeholder message
                 tb.Inlines.Add(new Run()
                 {
-                    Text = "\n(No variant selected)",
+                    Text = $"[{selectedVariant.Name}]\n",
                     FontStyle = FontStyle.Italic,
                 });
+                firstLine = false;
             }
 
-            return tb;
+            foreach (var cog in selectedVariant.Cogs)
+            {
+                tb.Inlines.Add(new Run()
+                {
+                    Text = firstLine
+                        ? $"\u2022   {cog.CogDescription}"
+                        : $"\n\u2022   {cog.CogDescription}",
+                });
+                firstLine = false;
+            }
         }
-        else return null;
+        else
+        {
+            tb.Inlines.Add(new Run()
+            {
+                Text = "(No variant selected)",
+                FontStyle = FontStyle.Italic,
+            });
+        }
+
+        return tb;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, string language)
@@ -159,80 +157,163 @@ internal partial class ModSettingTemplateSelector : DataTemplateSelector
 internal sealed partial class ModPage : Page
 {
     public Mod? Mod { get; private set; }
-    private bool isLoaded = false;
-    private bool isNavigated = false;
+    private bool _isLoaded;
+    private bool _isNavigated;
+    private bool _isActive;
+    private bool _isSubscribed;
 
     public ModPage()
     {
         InitializeComponent();
+        Unloaded += ModPage_Unloaded;
+    }
+
+    private void AttachModHandler()
+    {
+        if (Mod != null && !_isSubscribed)
+        {
+            Mod.PropertyChanged += Mod_PropertyChanged;
+            _isSubscribed = true;
+        }
+    }
+
+    private void DetachModHandler()
+    {
+        if (Mod != null && _isSubscribed)
+        {
+            Mod.PropertyChanged -= Mod_PropertyChanged;
+            _isSubscribed = false;
+        }
+    }
+
+    private void Mod_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Mod.SelectedVariantIndex))
+        {
+            if (DispatcherQueue.HasThreadAccess)
+                UpdateSettings();
+            else
+                DispatcherQueue.TryEnqueue(UpdateSettings);
+        }
     }
 
     private void ItemsControl_Loaded(object sender, RoutedEventArgs e)
     {
-        isLoaded = true;
+        _isLoaded = true;
+        AttachModHandler();
         TryUpdateSettings();
-
-        if (Mod != null)
-        {
-            Mod.PropertyChanged += (s, args) =>
-            {
-                if (args.PropertyName == nameof(Mod.SelectedVariantIndex))
-                {
-                    UpdateSettings();
-                }
-            };
-        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
 
+        DetachModHandler();
+        _isActive = true;
+        _isNavigated = false;
+
         if (e?.Parameter is Mod mod)
         {
             Mod = mod;
             DataContext = Mod;
-            await Mod.UpdateIntegrityAsync().ConfigureAwait(false);
-            isNavigated = true;
+            AttachModHandler();
+
+            try
+            {
+                await Task.Run(mod.UpdateIntegrityAsync).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "ModPage",
+                    $"Failed to update integrity for {mod.Name}.",
+                    LogMessageSeverity.Error,
+                    ex);
+            }
+
+            if (!_isActive || !ReferenceEquals(Mod, mod))
+                return;
+
+            _isNavigated = true;
             TryUpdateSettings();
         }
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        _isActive = false;
+        DetachModHandler();
+    }
+
+    private void ModPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _isActive = false;
+        _isLoaded = false;
+        DetachModHandler();
+    }
+
     private void TryUpdateSettings()
     {
-        // Only update when both conditions are met
-        if (isLoaded && isNavigated)
+        if (_isLoaded && _isNavigated)
         {
             UpdateSettings();
         }
     }
 
-    private async void UpdateSettings()
+    private void UpdateSettings()
     {
-        if (Mod == null) return;
+        if (!_isActive || Mod == null)
+            return;
 
-        // Small delay to ensure visual tree is ready
-        await Task.Delay(50);
-
-        DispatcherQueue.TryEnqueue(() =>
+        var tasksPresenter = FindTasksPresenterInVisualTree(Content);
+        if (tasksPresenter != null)
         {
-            var itemsControl = FindItemsControlInVisualTree(Content);
-            var progressRing = FindProgressRingInVisualTree(Content);
+            tasksPresenter.Content = ModToTasksListConverter_Page.BuildTasksList(Mod);
+        }
 
-            if (itemsControl != null && progressRing != null)
+        var itemsControl = FindItemsControlInVisualTree(Content);
+        var progressRing = FindProgressRingInVisualTree(Content);
+
+        if (itemsControl != null && progressRing != null)
+        {
+            progressRing.Visibility = Visibility.Visible;
+            itemsControl.Visibility = Visibility.Collapsed;
+
+            if (Mod.SelectedVariantIndex >= 0 && Mod.SelectedVariantIndex < Mod.Variants.Count)
             {
-                progressRing.Visibility = Visibility.Visible;
-                itemsControl.Visibility = Visibility.Collapsed;
-
-                if (Mod.SelectedVariantIndex >= 0 && Mod.SelectedVariantIndex < Mod.Variants.Count)
-                {
-                    itemsControl.ItemsSource = Mod.Variants[Mod.SelectedVariantIndex].Settings;
-                }
-
-                itemsControl.Visibility = Visibility.Visible;
-                progressRing.Visibility = Visibility.Collapsed;
+                itemsControl.ItemsSource = Mod.Variants[Mod.SelectedVariantIndex].Settings;
             }
-        });
+            else
+            {
+                itemsControl.ItemsSource = null;
+            }
+
+            itemsControl.Visibility = Visibility.Visible;
+            progressRing.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private ContentPresenter? FindTasksPresenterInVisualTree(DependencyObject? parent)
+    {
+        if (parent == null) return null;
+
+        int childCount = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < childCount; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+
+            if (child is ContentPresenter presenter && presenter.Tag is "TasksPresenter")
+            {
+                return presenter;
+            }
+
+            var result = FindTasksPresenterInVisualTree(child);
+            if (result != null)
+                return result;
+        }
+
+        return null;
     }
 
     private ItemsControl? FindItemsControlInVisualTree(DependencyObject? parent)

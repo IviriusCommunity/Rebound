@@ -838,7 +838,7 @@
                             <SplitButton
                                 Grid.Column="2"
                                 Width="160"
-                                Command="{x:Bind app:App.ReboundService.ToggleReboundCommand}"
+                                Command="{x:Bind app:App.ReboundService.DisableReboundCommand}"
                                 IsEnabled="{x:Bind app:App.ReboundService.IsLoading, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon FontSize="16" Glyph="&#xEC91;" />
@@ -915,7 +915,7 @@
                             <Button
                                 Grid.Column="2"
                                 Width="160"
-                                Command="{x:Bind app:App.ReboundService.ToggleReboundCommand}"
+                                Command="{x:Bind app:App.ReboundService.EnableReboundCommand}"
                                 IsEnabled="{x:Bind app:App.ReboundService.IsLoading, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
                                 Style="{StaticResource AccentButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -980,7 +980,7 @@
                                             <FontIcon Glyph="&#xE8C8;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
-                                    <MenuFlyoutItem Command="{x:Bind app:App.ReboundService.ToggleReboundCommand}" Text="Uninstall">
+                                    <MenuFlyoutItem Command="{x:Bind app:App.ReboundService.DisableReboundCommand}" Text="Uninstall">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xEC91;" />
                                         </MenuFlyoutItem.Icon>

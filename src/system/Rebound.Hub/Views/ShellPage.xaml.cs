@@ -48,8 +48,10 @@ internal sealed partial class ShellPage : Page
 
     // Store all catalog mod related nav items and search results separately for toggling
     private readonly List<SearchResult> _catalogSearchResults = new();
-    private readonly List<NavigationViewItem> _catalogNavItems = new(); 
+    private readonly List<NavigationViewItem> _catalogNavItems = new();
     private readonly List<NavigationViewItem> _categoryItems = new();
+    private object? _currentNavigationParameter;
+    private string _lastUserQuery = string.Empty;
 
     public ShellPage()
     {
@@ -139,7 +141,10 @@ internal sealed partial class ShellPage : Page
             if (e.PropertyName == nameof(App.ReboundService.IsReboundEnabled))
             {
                 var enabled = App.ReboundService.IsReboundEnabled;
-                ToggleCatalogMods(enabled);
+                if (DispatcherQueue.HasThreadAccess)
+                    ToggleCatalogMods(enabled);
+                else
+                    DispatcherQueue.TryEnqueue(() => ToggleCatalogMods(enabled));
             }
         };
 
@@ -149,8 +154,74 @@ internal sealed partial class ShellPage : Page
 
     public void NavigateTo(Type pageType, object? parameter = null)
     {
-        if (MainFrame.CurrentSourcePageType != pageType || (MainFrame.Content is ModPage modPage && modPage.Mod != parameter))
-            MainFrame.Navigate(pageType, parameter);
+        if (MainFrame.CurrentSourcePageType == pageType &&
+            (pageType != typeof(ModPage) ||
+             (MainFrame.Content is ModPage modPage
+                 ? ReferenceEquals(modPage.Mod, parameter)
+                 : ReferenceEquals(_currentNavigationParameter, parameter))))
+        {
+            return;
+        }
+
+        _currentNavigationParameter = parameter;
+        MainFrame.Navigate(pageType, parameter);
+    }
+
+    private void SelectModNavItem(Mod mod)
+    {
+        var ancestors = new Stack<NavigationViewItem>();
+        if (FindNavItemByContent(NavigationViewControl.MenuItems, mod.Name ?? string.Empty, out var navItem, ancestors) && navItem != null)
+        {
+            foreach (var ancestor in ancestors)
+                ancestor.IsExpanded = true;
+
+            NavigationViewControl.SelectedItem = navItem;
+        }
+    }
+
+    internal void NavigateToMod(Mod mod)
+    {
+        SelectModNavItem(mod);
+        NavigateTo(typeof(ModPage), mod);
+    }
+
+    internal void NavigateByRoute(string route)
+    {
+        var trimmed = route.Trim('/', '\\', ' ');
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Equals("home", StringComparison.OrdinalIgnoreCase))
+        {
+            NavigationViewControl.SelectedItem = HomeItem;
+            NavigateTo(typeof(HomePage));
+            return;
+        }
+
+        if (trimmed.Equals("rebound", StringComparison.OrdinalIgnoreCase))
+        {
+            NavigationViewControl.SelectedItem = ReboundItem;
+            NavigateTo(typeof(ReboundPage));
+            return;
+        }
+
+        if (trimmed.Equals("settings", StringComparison.OrdinalIgnoreCase))
+        {
+            NavigationViewControl.SelectedItem = NavigationViewControl.SettingsItem;
+            NavigateTo(typeof(SettingsPage));
+            return;
+        }
+
+        var modQuery = trimmed.StartsWith("mod/", StringComparison.OrdinalIgnoreCase)
+            ? trimmed[4..]
+            : trimmed;
+        modQuery = Uri.UnescapeDataString(modQuery);
+
+        var mod = Catalog.Mods.FirstOrDefault(m =>
+            string.Equals(m.Name, modQuery, StringComparison.OrdinalIgnoreCase) ||
+            (m.Id.HasValue && string.Equals(m.Id.Value.ToString(), modQuery, StringComparison.OrdinalIgnoreCase)));
+
+        if (mod != null)
+        {
+            NavigateToMod(mod);
+        }
     }
 
     private void ToggleCatalogMods(bool isEnabled)
@@ -172,6 +243,11 @@ internal sealed partial class ShellPage : Page
                 if (!SearchResults.Contains(searchResult))
                     SearchResults.Add(searchResult);
             }
+
+            if (MainFrame.Content is ModPage { Mod: { } activeMod })
+            {
+                SelectModNavItem(activeMod);
+            }
         }
         else
         {
@@ -186,6 +262,12 @@ internal sealed partial class ShellPage : Page
             {
                 SearchResults.Remove(searchResult);
             }
+
+            if (MainFrame.CurrentSourcePageType == typeof(ModPage))
+            {
+                NavigationViewControl.SelectedItem = ReboundItem;
+                NavigateTo(typeof(ReboundPage));
+            }
         }
 
         Suggestions.Clear();
@@ -195,6 +277,7 @@ internal sealed partial class ShellPage : Page
 
     private async void ShellPage_Loaded(object sender, RoutedEventArgs e)
     {
+        _ = App.ReboundService.EnsureInitializedAsync();
         await CheckForUpdates();
     }
 
@@ -204,15 +287,16 @@ internal sealed partial class ShellPage : Page
         {
             if (NetworkHelper.Instance.ConnectionInformation.ConnectionType != ConnectionType.Unknown)
             {
-                using var client = new HttpClient();
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
                 var url = "https://ivirius.com/reboundhubversion.txt";
                 var webContent = await client.GetStringAsync(new Uri(url));
 
-                DispatcherQueue.TryEnqueue(() =>
+                if (TryParseReboundVersion(webContent, out var remoteVersion) &&
+                    TryParseReboundVersion(Variables.ReboundVersion, out var currentVersion) &&
+                    remoteVersion! > currentVersion!)
                 {
-                    if (Variables.ReboundVersion != webContent)
-                        UpdateItem.Visibility = Visibility.Visible;
-                });
+                    DispatcherQueue.TryEnqueue(() => UpdateItem.Visibility = Visibility.Visible);
+                }
             }
         }
         catch (Exception ex)
@@ -220,6 +304,54 @@ internal sealed partial class ShellPage : Page
             ReboundLogger.WriteToLog(
                 "ShellPage Check For Updates",
                 "Failed to check for updates.",
+                LogMessageSeverity.Error,
+                ex);
+        }
+    }
+
+    private static bool TryParseReboundVersion(string? raw, out Version? version)
+    {
+        version = null;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        var trimmed = raw.Trim();
+        if (trimmed.Contains('\n', StringComparison.Ordinal) ||
+            trimmed.Contains('\r', StringComparison.Ordinal) ||
+            trimmed.Contains('<', StringComparison.Ordinal) ||
+            trimmed.Length > 128)
+        {
+            return false;
+        }
+
+        var spaceIndex = trimmed.IndexOf(' ', StringComparison.Ordinal);
+        var token = spaceIndex >= 0 ? trimmed[..spaceIndex] : trimmed;
+
+        if (token.StartsWith('v') || token.StartsWith('V'))
+            token = token[1..];
+
+        if (!Version.TryParse(token, out var parsed))
+            return false;
+
+        version = new Version(
+            parsed.Major,
+            parsed.Minor,
+            parsed.Build < 0 ? 0 : parsed.Build,
+            parsed.Revision < 0 ? 0 : parsed.Revision);
+        return true;
+    }
+
+    private static async Task LaunchExternalUriAsync(string uri)
+    {
+        try
+        {
+            await Launcher.LaunchUriAsync(new Uri(uri));
+        }
+        catch (Exception ex)
+        {
+            ReboundLogger.WriteToLog(
+                "ShellPage",
+                $"Failed to launch URI '{uri}'.",
                 LogMessageSeverity.Error,
                 ex);
         }
@@ -244,10 +376,10 @@ internal sealed partial class ShellPage : Page
                     NavigateTo(typeof(ReboundPage));
                     break;
                 case "Update":
-                    Launcher.LaunchUriAsync(new Uri("https://ivirius.com/download/rebound/")).AsTask().Wait();
+                    _ = LaunchExternalUriAsync("https://ivirius.com/download/rebound/");
                     break;
                 case "Feedback":
-                    Launcher.LaunchUriAsync(new Uri("https://ivirius.com/contact/")).AsTask().Wait();
+                    _ = LaunchExternalUriAsync("https://ivirius.com/contact/");
                     break;
                 default:
                     var mod = Catalog.Mods.FirstOrDefault(m => m.Name == tag);
@@ -260,34 +392,82 @@ internal sealed partial class ShellPage : Page
         }
     }
 
+    private void NavigateToSearchResult(SearchResult result)
+    {
+        if (result.PageType == null)
+            return;
+
+        if (result.Parameter is Mod mod)
+        {
+            NavigateToMod(mod);
+            return;
+        }
+
+        NavigateTo(result.PageType, result.Parameter);
+
+        if (result.PageType == typeof(SettingsPage))
+        {
+            NavigationViewControl.SelectedItem = NavigationViewControl.SettingsItem;
+            return;
+        }
+
+        var ancestors = new Stack<NavigationViewItem>();
+        if (FindNavItemByContent(NavigationViewControl.MenuItems, result.Title, out var navItem, ancestors) && navItem != null)
+        {
+            foreach (var ancestor in ancestors)
+                ancestor.IsExpanded = true;
+
+            NavigationViewControl.SelectedItem = navItem;
+        }
+    }
+
     private void AutoSuggestBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        if (args.SelectedItem is SearchResult result && result.PageType != null)
+        if (args.SelectedItem is not SearchResult result)
         {
-            NavigateTo(result.PageType, result.Parameter);
+            sender.Text = _lastUserQuery;
+            return;
+        }
 
-            if (result.Parameter is Mod mod)
+        sender.Text = result.PageType == null ? _lastUserQuery : result.Title;
+    }
+
+    private void AutoSuggestBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is SearchResult chosen)
+        {
+            if (chosen.PageType == null)
             {
-                var ancestors = new Stack<NavigationViewItem>();
-                if (FindNavItemByContent(NavigationViewControl.MenuItems, mod.Name, out var navItem, ancestors) && navItem != null)
-                {
-                    foreach (var ancestor in ancestors)
-                        ancestor.IsExpanded = true;
-
-                    NavigationViewControl.SelectedItem = navItem;
-                }
+                sender.Text = _lastUserQuery;
+                return;
             }
-            else
-            {
-                var ancestors = new Stack<NavigationViewItem>();
-                if (FindNavItemByContent(NavigationViewControl.MenuItems, result.Title, out var navItem, ancestors) && navItem != null)
-                {
-                    foreach (var ancestor in ancestors)
-                        ancestor.IsExpanded = true;
 
-                    NavigationViewControl.SelectedItem = navItem;
-                }
-            }
+            NavigateToSearchResult(chosen);
+            return;
+        }
+
+        var query = args.QueryText?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(query))
+            return;
+
+        var exactMatch = SearchResults.FirstOrDefault(r =>
+            r.PageType != null && string.Equals(r.Title, query, StringComparison.OrdinalIgnoreCase));
+
+        if (exactMatch != null)
+        {
+            NavigateToSearchResult(exactMatch);
+            return;
+        }
+
+        string[] tokens = query.ToUpperInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        var match = SearchResults.FirstOrDefault(r =>
+            r.PageType != null &&
+            !string.IsNullOrEmpty(r.Title) &&
+            tokens.All(t => r.Title.Contains(t, StringComparison.InvariantCultureIgnoreCase)));
+
+        if (match != null)
+        {
+            NavigateToSearchResult(match);
         }
     }
 
@@ -318,7 +498,7 @@ internal sealed partial class ShellPage : Page
     }
 
     // Overload for FindNavItemByContent without ancestors stack (returns the found item)
-    private bool FindNavItemByContent(IEnumerable<object> items, string content, out NavigationViewItem foundItem)
+    private bool FindNavItemByContent(IEnumerable<object> items, string content, out NavigationViewItem? foundItem)
     {
         var ancestors = new Stack<NavigationViewItem>();
         return FindNavItemByContent(items, content, out foundItem, ancestors);
@@ -329,7 +509,8 @@ internal sealed partial class ShellPage : Page
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
             return;
 
-        string query = sender.Text?.Trim() ?? string.Empty;
+        _lastUserQuery = sender.Text ?? string.Empty;
+        string query = _lastUserQuery.Trim();
 
         List<SearchResult> suitableItems;
 

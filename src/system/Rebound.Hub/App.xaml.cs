@@ -4,12 +4,16 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.Windows.AppLifecycle;
 using Rebound.Core;
 using Rebound.Core.UI;
 using Rebound.Core.UI.Windowing;
 using Rebound.Hub.ViewModels;
+using Rebound.Hub.Views;
 using System;
 using System.IO;
+using Windows.ApplicationModel.Activation;
 using Windows.UI;
 using WinUIEx;
 
@@ -23,7 +27,7 @@ public partial class App : Application
 
     public App() => InitializeComponent();
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
         UnhandledException += (s, e) =>
         {
@@ -40,12 +44,68 @@ public partial class App : Application
         SingleInstanceAppService.Launch();
     }
 
-    private async void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
+    internal static string? PendingProtocolRoute { get; set; }
+
+    private void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
     {
+        var route = ExtractProtocolRoute(e);
+
         if (MainWindow != null)
-            MainWindow.DispatcherQueue.TryEnqueue(MainWindow.Activate);
+        {
+            MainWindow.DispatcherQueue.TryEnqueue(() =>
+            {
+                if (MainWindow.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+                    presenter.Restore();
+
+                MainWindow.BringToFront();
+                MainWindow.Activate();
+
+                if (!string.IsNullOrEmpty(route))
+                    NavigateToRoute(route);
+            });
+        }
         else
+        {
+            if (!string.IsNullOrEmpty(route))
+                PendingProtocolRoute = route;
+
             CreateMainWindow();
+        }
+    }
+
+    private static string? ExtractProtocolRoute(SingleInstanceLaunchEventArgs e)
+    {
+        if (e.ActivationArguments.Kind != ExtendedActivationKind.Protocol ||
+            e.ActivationArguments.Data is not IProtocolActivatedEventArgs protocolArgs ||
+            protocolArgs.Uri is null)
+        {
+            return null;
+        }
+
+        var uri = protocolArgs.Uri;
+        var host = uri.Host?.Trim('/') ?? string.Empty;
+        var path = uri.AbsolutePath?.Trim('/') ?? string.Empty;
+
+        if (string.IsNullOrEmpty(host))
+            return path;
+
+        return string.IsNullOrEmpty(path) ? host : $"{host}/{path}";
+    }
+
+    private static void NavigateToRoute(string route)
+    {
+        var shellPage = (MainWindow as global::Rebound.Hub.MainWindow)?.RootFrame.Content as ShellPage
+            ?? (MainWindow?.Content as Frame)?.Content as ShellPage;
+
+        if (shellPage is not null)
+        {
+            PendingProtocolRoute = null;
+            shellPage.NavigateByRoute(route);
+        }
+        else
+        {
+            PendingProtocolRoute = route;
+        }
     }
 
     public static void CreateMainWindow()

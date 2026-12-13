@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
+using Rebound.Core;
 using Rebound.Forge;
 using Rebound.Hub.Cards;
 
@@ -13,9 +14,10 @@ using System;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 
-
 using Windows.System;
 using Windows.UI;
+
+#pragma warning disable CA1031 // Do not catch general exception types
 
 namespace Rebound.Hub.Views;
 
@@ -218,39 +220,80 @@ internal sealed partial class HomePage : Page
         },
     ];
 
+    private static bool _legacyCheckCompleted;
+
     public HomePage() => InitializeComponent();
 
     private async void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        await App.ReboundService.LoadModsStatesAsync().ConfigureAwait(true);
-        await App.ReboundService.InitializeAsync().ConfigureAwait(true);
-        await App.ReboundService.CheckForUpdatesAsync().ConfigureAwait(true);
-
-        if (LegacyReboundRemover.OldReboundExists())
+        try
         {
-            var dialog = new ContentDialog
+            await App.ReboundService.EnsureInitializedAsync().ConfigureAwait(true);
+
+            if (_legacyCheckCompleted)
+                return;
+
+            _legacyCheckCompleted = true;
+
+            if (LegacyReboundRemover.OldReboundExists())
             {
-                Title = "Old Rebound Installation Detected",
-                Content = "An old installation of Rebound was detected on your system. In order to proceed, please remove the old installation.",
-                PrimaryButtonText = "Remove Old Rebound",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = XamlRoot
-            };
-            var result = await dialog.ShowAsync();
-            switch (result)
-            {
-                case ContentDialogResult.Primary:
-                    LegacyReboundRemover.DeleteOldRebound();
-                    break;
-                case ContentDialogResult.None:
-                    Application.Current.Exit();
-                    break;
+                await App.ReboundService.DialogLock.WaitAsync().ConfigureAwait(true);
+                try
+                {
+                    var xamlRoot = XamlRoot ?? App.MainWindow?.Content?.XamlRoot;
+                    if (xamlRoot is null)
+                        return;
+
+                    var dialog = new ContentDialog
+                    {
+                        Title = "Old Rebound Installation Detected",
+                        Content = "An old installation of Rebound was detected on your system. In order to proceed, please remove the old installation.",
+                        PrimaryButtonText = "Remove Old Rebound",
+                        CloseButtonText = "Cancel",
+                        DefaultButton = ContentDialogButton.Primary,
+                        XamlRoot = xamlRoot
+                    };
+                    var result = await dialog.ShowAsync();
+                    switch (result)
+                    {
+                        case ContentDialogResult.Primary:
+                            LegacyReboundRemover.DeleteOldRebound();
+                            break;
+                        case ContentDialogResult.None:
+                            Application.Current.Exit();
+                            break;
+                    }
+                }
+                finally
+                {
+                    App.ReboundService.DialogLock.Release();
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            ReboundLogger.WriteToLog(
+                "HomePage",
+                "Failed during HomePage initialization.",
+                LogMessageSeverity.Error,
+                ex);
         }
     }
 
     [RelayCommand]
     public static async Task LaunchAsync(string uri)
-        => await Launcher.LaunchUriAsync(new(uri));
+    {
+        try
+        {
+            await Launcher.LaunchUriAsync(new(uri));
+        }
+        catch (Exception ex)
+        {
+            ReboundLogger.WriteToLog(
+                "HomePage",
+                $"Failed to launch URI '{uri}'.",
+                LogMessageSeverity.Error,
+                ex);
+        }
+    }
 }

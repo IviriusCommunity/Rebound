@@ -367,7 +367,9 @@
                                     HorizontalAlignment="Stretch"
                                     IsClosable="False"
                                     IsOpen="True">
-                                    <ContentPresenter Content="{x:Bind Converter={StaticResource ModToTasksListConverter}}" />
+                                    <ContentPresenter
+                                        Content="{x:Bind Converter={StaticResource ModToTasksListConverter}}"
+                                        Tag="TasksPresenter" />
                                 </muxc:InfoBar>
                                 <muxc:ProgressRing
                                     Width="32"
