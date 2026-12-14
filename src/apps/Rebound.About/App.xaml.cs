@@ -184,8 +184,9 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
             // Default window size
             if (WindowManager.PersistenceStorage?.TryGetValue("Rebound.About.MainWindow", out _) != true)
             {
-                MainWindow.Width = 520;
-                MainWindow.Height = 740;
+                MainWindow.Width = 500;
+                MainWindow.Height = 764;
+                MainWindow.Move(50, 50);
             }
 
             // Spawn the window
