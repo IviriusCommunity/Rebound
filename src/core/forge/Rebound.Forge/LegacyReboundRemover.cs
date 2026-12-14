@@ -24,13 +24,20 @@ public static class LegacyReboundRemover
 
     public static void DeleteOldRebound()
     {
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var reboundDir = Path.Combine(programFiles, "Rebound");
+        var reboundHubDir = Path.Combine(programFiles, "ReboundHub");
+        var hasLegacyPrograms = Directory.Exists(reboundDir) || Directory.Exists(reboundHubDir);
+
         KillProcesses();
 
-        TryDeleteDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Rebound"));
-        TryDeleteDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "ReboundHub"));
+        TryDeleteDirectory(reboundDir);
+        TryDeleteDirectory(reboundHubDir);
         TryDeleteDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), "Rebound"));
         TryDeleteFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), "Rebound Hub.lnk"));
-        DeleteImageFileExecutionOptions();
+
+        if (hasLegacyPrograms)
+            DeleteImageFileExecutionOptions();
     }
 
     private static void DeleteImageFileExecutionOptions()
@@ -40,7 +47,8 @@ public static class LegacyReboundRemover
             "charmap.exe",
             "control.exe",
             "useraccountcontrolsettings.exe",
-            "winver.exe"
+            "winver.exe",
+            "cleanmgr.exe"
         ];
 
         const string registryPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
@@ -54,22 +62,7 @@ public static class LegacyReboundRemover
         {
             try
             {
-                bool shouldDeleteEmptyKey = false;
-                using (var subKey = key.OpenSubKey(executable, writable: true))
-                {
-                    if (subKey is null)
-                        continue;
-
-                    if (subKey.GetValue("Debugger") is string debugger &&
-                        debugger.Contains("Rebound", StringComparison.OrdinalIgnoreCase))
-                    {
-                        subKey.DeleteValue("Debugger", throwOnMissingValue: false);
-                        shouldDeleteEmptyKey = subKey.ValueCount == 0 && subKey.SubKeyCount == 0;
-                    }
-                }
-
-                if (shouldDeleteEmptyKey)
-                    key.DeleteSubKey(executable, throwOnMissingSubKey: false);
+                key.DeleteSubKeyTree(executable, throwOnMissingSubKey: false);
             }
             catch { }
         }
