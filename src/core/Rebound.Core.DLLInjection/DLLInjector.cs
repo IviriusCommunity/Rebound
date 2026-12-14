@@ -283,11 +283,15 @@ public static class DLLInjectionAPI
     #region Scanning and monitoring
 
     /// <summary>
-    /// Cheap process list (one Toolhelp snapshot, no Process objects).
+    /// Cheap process list (one Toolhelp snapshot, no Process objects), reusing snapshot buffers and unchanged name strings.
     /// </summary>
-    internal static unsafe List<ProcessEntry> EnumerateProcesses()
+    internal static unsafe void PopulateProcessSnapshot(ProcessSnapshot snapshot, Dictionary<int, string>? previousNames)
     {
-        var ret = new List<ProcessEntry>();
+        var entries = snapshot.Entries;
+        var names = snapshot.Names;
+        entries.Clear();
+        names.Clear();
+
         HANDLE snap = HANDLE.Null;
         try
         {
@@ -301,7 +305,28 @@ public static class DLLInjectionAPI
             if (!PInvoke.Process32FirstW(snap, &pe))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
 
-            do ret.Add(new ProcessEntry((int)pe.th32ProcessID, pe.szExeFile.ToString()));
+            do
+            {
+                int pid = (int)pe.th32ProcessID;
+                var rawSpan = new ReadOnlySpan<char>((char*)&pe.szExeFile, 260);
+                int nullIndex = rawSpan.IndexOf('\0');
+                var exeSpan = nullIndex >= 0 ? rawSpan[..nullIndex] : rawSpan;
+
+                string exeName;
+                if (previousNames is not null &&
+                    previousNames.TryGetValue(pid, out var cachedName) &&
+                    exeSpan.Equals(cachedName.AsSpan(), StringComparison.Ordinal))
+                {
+                    exeName = cachedName;
+                }
+                else
+                {
+                    exeName = new string(exeSpan);
+                }
+
+                if (names.TryAdd(pid, exeName))
+                    entries.Add(new ProcessEntry(pid, exeName));
+            }
             while (PInvoke.Process32NextW(snap, &pe));
         }
         finally
@@ -309,7 +334,6 @@ public static class DLLInjectionAPI
             if ((nint)snap is not (0 or -1))
                 _ = PInvoke.CloseHandle(snap);
         }
-        return ret;
     }
 
     /// <summary>
@@ -324,10 +348,12 @@ public static class DLLInjectionAPI
         bool retainClaim,
         CancellationToken ct,
         ProcessSnapshot snapshot,
-        List<Task>? workers = null)
+        List<Task>? workers = null,
+        List<int>? departedBuffer = null)
     {
         // A retained process handle pins its identity, including after exit.
-        List<int>? departed = null;
+        List<int>? departed = departedBuffer;
+        departed?.Clear();
         foreach (var (pid, process) in tracked)
         {
             if (snapshot.Names.TryGetValue(pid, out var name) &&
@@ -336,15 +362,21 @@ public static class DLLInjectionAPI
                 continue;
             (departed ??= []).Add(pid);
         }
-        foreach (int pid in departed ?? [])
+        if (departed is { Count: > 0 })
         {
-            var process = tracked[pid];
-            tracked.Remove(pid);
-            process.Dispose();
-            InjectionClaims.TryRemove(((uint)pid, dllPath), out _);
+            for (int i = 0; i < departed.Count; i++)
+            {
+                int pid = departed[i];
+                var process = tracked[pid];
+                tracked.Remove(pid);
+                process.Dispose();
+                InjectionClaims.TryRemove(((uint)pid, dllPath), out _);
+            }
+            departed.Clear();
         }
 
-        workers?.RemoveAll(task => task.IsCompleted);
+        if (workers is { Count: > 0 })
+            workers.RemoveAll(static task => task.IsCompleted);
         foreach (var entry in snapshot.Entries)
         {
             if (entry.Pid <= 4 || entry.Pid == System.Environment.ProcessId)
@@ -393,11 +425,13 @@ public static class DLLInjectionAPI
     public static void InjectIntoExistingProcesses(string dllPath, Collection<string>? targetProcesses, Collection<string>? excludedProcesses)
     {
         var tracked = new Dictionary<int, ObservedProcess>();
+        var snapshot = new ProcessSnapshot();
+        PopulateProcessSnapshot(snapshot, null);
         try
         {
             ScanOnce(Path.GetFullPath(dllPath), NormalizeTargets(targetProcesses),
                 BuildExclusionSet(excludedProcesses), tracked, discoveredAfterStart: false,
-                retainClaim: false, CancellationToken.None, new ProcessSnapshot(EnumerateProcesses()));
+                retainClaim: false, CancellationToken.None, snapshot);
         }
         finally { foreach (var process in tracked.Values) process.Dispose(); }
     }
@@ -439,6 +473,7 @@ public static class DLLInjectionAPI
         private readonly string _path;
         private readonly CancellationTokenSource _cancellation = new();
         private readonly Dictionary<int, ObservedProcess> _tracked = [];
+        private readonly List<int> _departed = [];
         private readonly List<Task> _workers = [];
         private readonly IDisposable _subscription;
         private bool _firstPass = true;
@@ -449,7 +484,7 @@ public static class DLLInjectionAPI
             _path = path;
             _subscription = SharedProcessMonitor.Subscribe(snapshot =>
             {
-                ScanOnce(path, targets, exclusions, _tracked, !_firstPass, retainClaim: true, _cancellation.Token, snapshot, _workers);
+                ScanOnce(path, targets, exclusions, _tracked, !_firstPass, retainClaim: true, _cancellation.Token, snapshot, _workers, _departed);
                 _firstPass = false;
             }, pollMs);
         }

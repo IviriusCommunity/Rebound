@@ -5,10 +5,13 @@ namespace Rebound.Core.DLLInjection;
 
 internal readonly record struct ProcessEntry(int Pid, string ExeName);
 
-internal sealed class ProcessSnapshot(List<ProcessEntry> entries)
+internal sealed class ProcessSnapshot
 {
-    internal IReadOnlyList<ProcessEntry> Entries { get; } = entries;
-    internal Dictionary<int, string> Names { get; } = entries.ToDictionary(entry => entry.Pid, entry => entry.ExeName);
+    internal List<ProcessEntry> Entries { get; } = new(256);
+    internal Dictionary<int, string> Names { get; private set; } = new(256);
+
+    internal void SwapPreviousNames(ref Dictionary<int, string> previousNames) =>
+        (previousNames, Names) = (Names, previousNames);
 }
 
 /// <summary>One process-list snapshot and one waiting thread, regardless of the number of DLLs.</summary>
@@ -34,6 +37,9 @@ internal static class SharedProcessMonitor
 
     private static void Run()
     {
+        var snapshot = new ProcessSnapshot();
+        var previousNames = new Dictionary<int, string>(256);
+
         while (true)
         {
             lock (Gate)
@@ -44,19 +50,31 @@ internal static class SharedProcessMonitor
             int pollMs = 100;
             try
             {
-                var snapshot = new ProcessSnapshot(DLLInjectionAPI.EnumerateProcesses());
+                DLLInjectionAPI.PopulateProcessSnapshot(snapshot, previousNames);
                 lock (Gate)
                 {
-                    if (Subscriptions.Count > 0) pollMs = Subscriptions.Min(item => item.PollMs);
-                    foreach (var subscription in Subscriptions)
+                    if (Subscriptions.Count > 0)
                     {
-                        try { subscription.Callback(snapshot); }
+                        pollMs = int.MaxValue;
+                        for (int i = 0; i < Subscriptions.Count; i++)
+                        {
+                            int candidate = Subscriptions[i].PollMs;
+                            if (candidate < pollMs)
+                                pollMs = candidate;
+                        }
+                    }
+
+                    for (int i = 0; i < Subscriptions.Count; i++)
+                    {
+                        try { Subscriptions[i].Callback(snapshot); }
                         catch (Exception ex)
                         {
                             ReboundLogger.WriteToLog("DLL injection monitor", "DLL scan failed.", LogMessageSeverity.Warning, ex);
                         }
                     }
                 }
+
+                snapshot.SwapPreviousNames(ref previousNames);
             }
             catch (Exception ex)
             {
