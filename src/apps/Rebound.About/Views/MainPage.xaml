@@ -64,9 +64,7 @@
         <Grid>
             <!--  Fallback background for the expanded layout  -->
             <Grid Visibility="{x:Bind ViewModel.ShowExpandedView, Mode=OneWay}">
-                <Grid
-                    Background="{ThemeResource SystemControlBackgroundAltMediumLowBrush}"
-                    Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}" />
+                <Grid Background="{ThemeResource SystemControlBackgroundAltMediumLowBrush}" Visibility="{x:Bind ViewModel.ShowBlurAndGlow, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}" />
             </Grid>
 
             <!--  Keep the glow and logo in the same coordinate space while resizing.  -->
@@ -266,9 +264,9 @@
                                         Glyph="&#xF167;" />
                                     <StackPanel Grid.Column="2" Spacing="10">
                                         <TextBlock
+                                            x:Uid="MicrosoftWindowsHeading"
                                             Margin="0,-3,0,8"
                                             FontWeight="SemiBold"
-                                            x:Uid="MicrosoftWindowsHeading"
                                             TextWrapping="WrapWholeWords" />
                                         <Grid ColumnSpacing="16" RowSpacing="4">
 
@@ -502,9 +500,9 @@
                                         Glyph="&#xF167;" />
                                     <StackPanel Grid.Column="2" Spacing="10">
                                         <TextBlock
+                                            x:Uid="ReboundHeading"
                                             Margin="0,-3,0,8"
                                             FontWeight="SemiBold"
-                                            x:Uid="ReboundHeading"
                                             TextWrapping="WrapWholeWords" />
                                         <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind core:Variables.ReboundVersion}" />
                                         <TextBlock Text="{x:Bind ViewModel.ReboundText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
@@ -732,7 +730,7 @@
                 Height="320"
                 Margin="0,100,600,0"
                 VerticalAlignment="Top"
-                Image="{x:Bind WallpaperPath, Mode=OneWay, TargetNullValue=''}"
+                Image="{x:Bind WallpaperPath, Mode=OneWay}"
                 Opacity="0.3" />
             <header:HomePageHeaderImage
                 Grid.Row="0"
@@ -741,7 +739,7 @@
                 Margin="600,100,0,0"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
-                Image="{x:Bind WallpaperPath, Mode=OneWay, TargetNullValue=''}"
+                Image="{x:Bind WallpaperPath, Mode=OneWay}"
                 ImageHorizontalAlignment="Right"
                 Opacity="0.3" />
             <Grid
@@ -809,9 +807,9 @@
                                 Glyph="&#xF167;" />
                             <Grid Grid.Column="2">
                                 <TextBlock
+                                    x:Uid="MicrosoftWindowsHeading"
                                     Margin="0,-3,0,8"
                                     FontWeight="SemiBold"
-                                    x:Uid="MicrosoftWindowsHeading"
                                     TextWrapping="WrapWholeWords" />
                                 <ScrollViewer
                                     Margin="0,36,-8,16"
@@ -859,8 +857,8 @@
                                             Grid.Row="4"
                                             TextWrapping="WrapWholeWords" />
                                         <TextBlock
-                                            Grid.Row="5"
                                             x:Uid="PagefileLabel"
+                                            Grid.Row="5"
                                             TextWrapping="WrapWholeWords" />
                                         <TextBlock
                                             x:Uid="DeviceManufacturerLabel"
@@ -1322,9 +1320,9 @@
                                 Glyph="&#xF167;" />
                             <StackPanel Grid.Column="2" Spacing="10">
                                 <TextBlock
+                                    x:Uid="ReboundHeading"
                                     Margin="0,-3,0,8"
                                     FontWeight="SemiBold"
-                                    x:Uid="ReboundHeading"
                                     TextWrapping="WrapWholeWords" />
                                 <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind core:Variables.ReboundVersion}" />
                                 <TextBlock Text="{x:Bind ViewModel.ReboundText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
@@ -1747,6 +1745,9 @@
         </Grid>
 
         <!--  Title bar  -->
-        <TitleBar Grid.RowSpan="2" x:Uid="AboutTitleBar" VerticalAlignment="Top" />
+        <TitleBar
+            x:Uid="AboutTitleBar"
+            Grid.RowSpan="2"
+            VerticalAlignment="Top" />
     </Grid>
 </Page>
