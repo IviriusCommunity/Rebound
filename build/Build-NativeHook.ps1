@@ -1,10 +1,20 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$SourceDirectory)
+param(
+    [Parameter(Mandatory)][string]$SourceDirectory,
+    [ValidateSet('x64','ARM64')][string[]]$Platforms = @('x64','ARM64')
+)
 
 $ErrorActionPreference = 'Stop'
+$isArm64Host = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-$vsMatches = @(& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
-if ($LASTEXITCODE -ne 0 -or $vsMatches.Count -eq 0 -or !$vsMatches[0]) { throw 'Visual Studio C++ build tools were not found.' }
+$requiredComponent = if ($isArm64Host -and ($Platforms -notcontains 'x64')) {
+    'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+}
+else {
+    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+}
+$vsMatches = @(& $vswhere -latest -products '*' -requires $requiredComponent -property installationPath)
+if ($LASTEXITCODE -ne 0 -or $vsMatches.Count -eq 0 -or !$vsMatches[0]) { throw "Visual Studio C++ build tools ($requiredComponent) were not found." }
 $vs = $vsMatches[0]
 $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvarsall.bat'
 $cmake = (Get-Command cmake -ErrorAction SilentlyContinue).Source
@@ -15,9 +25,15 @@ foreach ($tool in @($vcvars, $cmake, $ninja)) {
     if (!(Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Required build tool not found: $tool" }
 }
 
+$archMap = @{
+    'x64'   = @{ Name = 'x64';   VcArch = if ($isArm64Host) { 'arm64_x64' } else { 'x64' } }
+    'ARM64' = @{ Name = 'ARM64'; VcArch = if ($isArm64Host) { 'arm64' } else { 'x64_arm64' } }
+}
+
 Push-Location -LiteralPath $SourceDirectory
 try {
-    foreach ($build in @(@{Name='x64'; VcArch='x64'}, @{Name='ARM64'; VcArch='x64_arm64'})) {
+    foreach ($platform in $Platforms) {
+        $build = $archMap[$platform]
         $directory = "build/$($build.Name)"
         $scriptPath = Join-Path ([IO.Path]::GetTempPath()) "rebound-hook-$([guid]::NewGuid().ToString('N')).cmd"
         try {

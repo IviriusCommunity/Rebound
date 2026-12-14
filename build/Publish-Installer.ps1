@@ -1,9 +1,18 @@
 [CmdletBinding()]
-param([ValidateSet('x64','ARM64')][string]$Platform = 'x64')
+param(
+    [ValidateSet('x64','ARM64')][string]$Platform = 'x64',
+    [string]$OutputDirectory,
+    [ValidateSet('Release','Debug')][string]$Configuration = 'Release'
+)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/..").Path
-$output = Join-Path $root "artifacts/ci/installer/$Platform"
+$output = if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
+    Join-Path $root "artifacts/ci/installer/$Platform"
+}
+else {
+    $OutputDirectory
+}
 $rid = if ($Platform -eq 'ARM64') { 'win-arm64' } else { 'win-x64' }
 $installer = Join-Path $root 'eng/Rebound.Installer'
 foreach ($asset in 'Rebound.Hub.msixbundle','Rebound.Hub.cer') {
@@ -26,7 +35,7 @@ try {
     }
 }
 finally { $archive.Dispose() }
-& dotnet publish (Join-Path $installer 'Rebound.Installer.csproj') -c Release -r $rid `
+& dotnet publish (Join-Path $installer 'Rebound.Installer.csproj') -c $Configuration -r $rid `
     "-p:Platform=$Platform" -p:DebugType=None -p:DebugSymbols=false -o $output
 if ($LASTEXITCODE -ne 0) { throw "Installer publication failed for $Platform." }
 if (!(Test-Path -LiteralPath (Join-Path $output 'Rebound.Installer.exe') -PathType Leaf)) {

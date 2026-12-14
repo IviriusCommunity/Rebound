@@ -1,34 +1,56 @@
 # Distribution builds
 
-Run **Rebound production** in Actions > Run workflow. No inputs or Secrets are
-required. It invokes the same build as pull requests and pushes, on one Windows
-runner: update versions, build the About/Launcher/Run hooks, sign the five app
-bundles and the Hub, then publish the x64 and ARM64 installers.
+Rebound builds from one entry point (`build/Build.ps1`) supporting three targets:
 
-The entire run signs from one password-protected, temporary PFX containing a
-self-signed `CN=Ivirius Community` certificate. The password is passed to MSBuild
-through its environment. The Hub's public `.cer` is embedded in the installer,
-alongside the Hub bundle. The PFX and private key are removed when the build ends.
-A new certificate is created for each run. The installer requests administrator
-access to import the Hub certificate into LocalMachine/TrustedPeople before
-opening App Installer in the requesting user's session.
-The Menus hook remains disabled until it is production ready.
+1. **Easy local EXE installer build** (single command, host architecture only, no tracked file changes)
+2. **EXE installer distribution** (signed `x64` and `ARM64` `Rebound.Installer.exe`)
+3. **Microsoft Store upload bundle** (unsigned multi-arch `x64|ARM64` `Rebound.Hub.msixupload` for Partner Center)
 
-The workflow also tests real x64 deployment: CurrentUser-only trust must fail,
-the native installer's certificate helper must establish LocalMachine trust, and
-all six bundles must install successfully. Test packages and trust are removed
-afterwards. This smoke test requires an administrator and a clean account.
+## Quick local EXE installer build
 
-Download `Rebound-Installer-x64` or `Rebound-Installer-ARM64` from the workflow run;
-each contains one native executable with its architecture-matched Hub bundle.
-`Rebound-Hub` contains the per-architecture Hub bundles and public certificate, and
-`Rebound-Forge-assets` contains the per-architecture component bundles and hooks.
-Artifacts are retained for 14 days. The smoke test invokes the certificate helper
-without opening the interactive installer.
+From any PowerShell prompt on Windows (no Developer Prompt or pre-created `.pfx` needed):
 
-For the same build locally, run `./build/Build.ps1`. Prerequisites: Visual Studio
-2026 with MSVC x64/ARM64 and the Windows 26100 SDK, CMake, Ninja, PowerShell 7 and .NET 10.
-MSBuild must be on PATH and the CommunityToolkit Labs feed configured as in
-`.github/steps/setup_build/action.yml`. Individual package builds accept a
-`-CertificatePath` pointing to the shared PFX through `build/Build-CIPackage.ps1`,
-with its password in the `PackageCertificatePassword` environment variable.
+```powershell
+./build/Build.ps1 -Local
+```
+
+This auto-locates `msbuild.exe` via `vswhere`, builds only your host architecture (`x64` or `ARM64`), skips `Update-Versions.ps1` so tracked files stay clean, generates temporary signing certificates, and outputs:
+
+- `artifacts/local/installer/<arch>/Rebound.Installer.exe`
+
+Prerequisites: Visual Studio 2026 (or 2022) with MSVC C++ tools for your architecture and the Windows 26100 SDK, CMake, Ninja, PowerShell 7, and .NET 10.
+
+## Full distribution build (EXE installers + Microsoft Store `.msixupload`)
+
+```powershell
+./build/Build.ps1 -Target All -Platform All
+```
+
+Or build only the Microsoft Store `.msixupload`:
+
+```powershell
+./build/Build.ps1 -Target Store -Platform All
+```
+
+Optional overrides (or GitHub repository variables `REBOUND_STORE_IDENTITY_NAME`, `REBOUND_STORE_PUBLISHER`, `REBOUND_STORE_PUBLISHER_DISPLAY_NAME`) can override the Store identity stored in `src/system/Rebound.Hub/Package.appxmanifest`.
+
+## Signing model
+
+- **Rebound Hub** uses the Partner Center Store identity (`464IviriusCompany.45256B36D156E` / `CN=91E1A7C5-C41F-4993-AD44-EB2CF692BD6B`).
+  - For EXE/local builds, `Build.ps1` signs `Rebound.Hub.msixbundle` with a temporary self-signed cert matching that publisher and embeds `Rebound.Hub.msixbundle` + `Rebound.Hub.cer` inside `Rebound.Installer.exe`.
+  - For Store builds (`-Target Store` / `All`), `Rebound.Hub` is built unsigned (`UapAppxPackageBuildMode=StoreUpload`) into `artifacts/ci/store/Rebound.Hub.msixupload` for Partner Center signing.
+- **Component packages** (`Rebound.About`, `Rebound.ControlPanel`, `Rebound.Cleanup`, `Rebound.ServiceHost`, `Rebound.Shell`) stay on `CN=Ivirius Community` (`rcz2tbwv5qzb8`) and are signed with a separate temporary certificate. Each bundle exports its matching `.cer` into `Modding/Packages/<arch>/`, and `Rebound.Hub` trusts each component's `.cer` via `CertificateCog` when installing that mod.
+
+## CI verification
+
+Run **Rebound production** in Actions > Run workflow (no Secrets required). CI runs:
+- DLL lifecycle tests (`tests/Rebound.Injection.Tests`)
+- `./build/Build.ps1 -Target All -Platform All`
+- `./build/Test-DistributionInstallation.ps1` (verifies CurrentUser trust fails, `Rebound.Installer.exe --trust-certificate` trusts only the Hub cert, sub-apps require their own `.cer` in `LocalMachine/TrustedPeople`, all 6 bundles deploy cleanly, and `Rebound.Hub.msixupload` contains both `x64` and `arm64` slices with all 5 arch-matched sub-app bundles and `.cer` files)
+
+Artifacts uploaded (14-day retention):
+- `Rebound-Installer-x64` (`Rebound.Installer.exe`)
+- `Rebound-Installer-ARM64` (`Rebound.Installer.exe`)
+- `Rebound-Hub-Store` (`Rebound.Hub.msixupload`)
+- `Rebound-Hub` (per-arch sideload bundles + `.cer`)
+- `Rebound-Forge-assets` (per-arch component bundles, `.cer` files, and native hooks)

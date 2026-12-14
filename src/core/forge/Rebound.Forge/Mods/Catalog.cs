@@ -51,6 +51,13 @@ public partial class Catalog : ObservableObject
                                 KillOn = ProcessKillOn.Both,
                                 RequiresElevation = true
                             },
+                            new CertificateCog()
+                            {
+                                CogName = "Rebound Control Panel Certificate",
+                                CogId = new("7c285e72-1f9a-4f3d-91d6-6d2f83d9c101"),
+                                CertificatePath = Path.Combine(AppContext.BaseDirectory, "Modding", "Packages", "Rebound.ControlPanel.cer"),
+                                AssociatedPackageFamilyName = "Rebound.ControlPanel_rcz2tbwv5qzb8"
+                            },
                             new PackageCog()
                             {
                                 CogName = "Rebound Control Panel Package Manager",
@@ -105,6 +112,13 @@ public partial class Catalog : ObservableObject
                                 CogId = new("743b5100-09db-4e57-94ff-d8f04b79c0fd"),
                                 CogName = "Rebound Shell Process Killer",
                                 RequiresUserConfirmation = false
+                            },
+                            new CertificateCog()
+                            {
+                                CogName = "Rebound Shell Certificate",
+                                CogId = new("9d4e31a8-4b72-4a61-b8c4-19f30e2a7c02"),
+                                CertificatePath = Path.Combine(AppContext.BaseDirectory, "Modding", "Packages", "Rebound.Shell.cer"),
+                                AssociatedPackageFamilyName = "Rebound.Shell_rcz2tbwv5qzb8"
                             },
                             new PackageCog()
                             {
@@ -658,6 +672,13 @@ public partial class Catalog : ObservableObject
                                 KillOn = ProcessKillOn.Both,
                                 RequiresElevation = true
                             },
+                            new CertificateCog()
+                            {
+                                CogName = "Rebound Disk Cleanup Certificate",
+                                CogId = new("3a71f5c2-8e14-4d90-a5f2-64b8d19e2a03"),
+                                CertificatePath = Path.Combine(AppContext.BaseDirectory, "Modding", "Packages", "Rebound.Cleanup.cer"),
+                                AssociatedPackageFamilyName = "Rebound.Cleanup_rcz2tbwv5qzb8"
+                            },
                             new PackageCog()
                             {
                                 CogName = "Rebound Disk Cleanup Package Manager",
@@ -713,6 +734,13 @@ public partial class Catalog : ObservableObject
                                 ProcessName = "Rebound.About",
                                 KillOn = ProcessKillOn.Both,
                                 RequiresElevation = true
+                            },
+                            new CertificateCog()
+                            {
+                                CogName = "Rebound About Certificate",
+                                CogId = new("e5b904d6-2c37-48e5-9a1b-73c4f82d6b04"),
+                                CertificatePath = Path.Combine(AppContext.BaseDirectory, "Modding", "Packages", "Rebound.About.cer"),
+                                AssociatedPackageFamilyName = "Rebound.About_rcz2tbwv5qzb8"
                             },
                             new PackageCog()
                             {
@@ -1041,6 +1069,13 @@ public partial class Catalog : ObservableObject
                                 RequiresElevation = true,
                                 RequiresUserConfirmation = false
                             },
+                            new CertificateCog()
+                            {
+                                CogName = "Rebound (Service Host) Certificate",
+                                CogId = new("1f84c2e9-6a53-4c18-8d70-42a9e51b3d05"),
+                                CertificatePath = Path.Combine(AppContext.BaseDirectory, "Modding", "Packages", "Rebound.ServiceHost.cer"),
+                                AssociatedPackageFamilyName = "Rebound.ServiceHost_rcz2tbwv5qzb8"
+                            },
                             new PackageCog()
                             {
                                 CogName = "Rebound (Service Host) Package Manager",
@@ -1109,7 +1144,7 @@ public partial class Catalog : ObservableObject
                     {
                         CogName = "Rebound Hub Package",
                         CogId = new("71951744-33f4-44d1-bd6a-4dad64c47b1f"),
-                        Target = new PackageTarget(PackageTargetType.Local, Path.Combine(AppContext.BaseDirectory, "Hub", "Rebound.Hub.msixbundle"), PackageFamilyName: "Rebound.Hub_rcz2tbwv5qzb8"),
+                        Target = new PackageTarget(PackageTargetType.Local, Path.Combine(AppContext.BaseDirectory, "Hub", "Rebound.Hub.msixbundle"), PackageFamilyName: Variables.ReboundHubPackageFamilyName),
                         DoPackageManagementOn = PackageManagementTriggeredOn.Both
                     },
                 ],
