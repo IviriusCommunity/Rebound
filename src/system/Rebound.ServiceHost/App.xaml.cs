@@ -29,6 +29,8 @@ public partial class App : Application
 {
     private static SingleInstanceAppService? SingleInstanceAppService { get; set; }
 
+    private static ProgramAssociationCache? ProgramAssociationCache { get; set; }
+
     private static DLLInjectionModule? DLLInjectionModule { get; set; }
 
     private static LauncherModule? LauncherModule { get; set; }
@@ -99,6 +101,9 @@ public partial class App : Application
         try { LauncherModule?.Dispose(); } catch { }
         LauncherModule = null;
 
+        try { ProgramAssociationCache?.Dispose(); } catch { }
+        ProgramAssociationCache = null;
+
         try { TrayIcon?.Dispose(); } catch { }
         TrayIcon = null;
 
@@ -143,6 +148,22 @@ public partial class App : Application
             TrayIcon.Show();
 
             _uiSettings.ColorValuesChanged += OnColorValuesChanged;
+
+            try
+            {
+                ProgramAssociationCache = new();
+                ProgramAssociationCache.Start();
+            }
+            catch (Exception ex)
+            {
+                try { ProgramAssociationCache?.Dispose(); } catch { }
+                ProgramAssociationCache = null;
+                ReboundLogger.WriteToLog(
+                    "ServiceHost",
+                    "Failed to start program association cache.",
+                    LogMessageSeverity.Error,
+                    ex);
+            }
 
             try
             {
