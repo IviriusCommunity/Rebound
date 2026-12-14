@@ -131,6 +131,7 @@ public partial class Catalog : ObservableObject
                                 CogName = "Rebound Shell Launcher",
                                 CogId = new("15433605-3609-4658-bab0-fc33beb37812"),
                                 RequiresElevation = false,
+                                RequiresUserConfirmation = false,
                                 LaunchTarget = new ProcessLaunchTarget("Rebound.Shell_rcz2tbwv5qzb8", ProcessLaunchTargetType.PackageFamilyName)
                             }
                         ],
