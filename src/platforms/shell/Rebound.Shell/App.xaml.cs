@@ -177,10 +177,17 @@ public partial class App : Application
                 var runPage = GetFlyoutRunPage();
                 runPage?.PrepareForDisplay();
 
+                // Anchor to the work area's left edge so the flyout sits in its bottom-left corner.
+                // InWorkArea uses the raw work area, which an auto-hide taskbar covers when revealed.
+                TerraFX.Interop.Windows.POINT cursor = default;
+                unsafe { TerraFX.Interop.Windows.Windows.GetCursorPos(&cursor); }
+                var workArea = Display.GetDisplayWorkAreaAtPoint(cursor);
+
                 RunFlyout.Show(
-                    DesktopFlyoutPosition.InWorkArea(
-                        DesktopFlyoutWorkAreaPosition.BottomLeft,
-                        DesktopFlyoutMonitorSelection.Cursor,
+                    DesktopFlyoutPosition.ForAnchor(
+                        System.Drawing.Rectangle.FromLTRB(workArea.left, workArea.top, workArea.left, workArea.bottom),
+                        DesktopFlyoutAnchorSide.Right,
+                        DesktopFlyoutAnchorAlignment.End,
                         DesktopFlyoutPopupDirection.LeftToRight));
 
                 _activeRunUi = ActiveRunUi.Flyout;

@@ -80,12 +80,52 @@ public static class Display
     /// display, the nearest display is used.</param>
     /// <returns>A <see cref="RECT"/> structure that specifies the work area of the display containing the specified window. The
     /// work area excludes taskbars, docked windows, and other app bars.</returns>
-    public static unsafe RECT GetDisplayWorkArea(HWND hwnd)
+    public static RECT GetDisplayWorkArea(HWND hwnd)
+        => GetWorkArea(TerraFX.Interop.Windows.Windows.MonitorFromWindow(hwnd, MONITOR.MONITOR_DEFAULTTONEAREST));
+
+    /// <summary>
+    /// Retrieves the work area rectangle of the display nearest to the specified screen point.
+    /// </summary>
+    /// <param name="point">A point in screen coordinates.</param>
+    /// <returns>The work area of that display, excluding taskbars and app bars, including auto-hide ones.</returns>
+    public static RECT GetDisplayWorkAreaAtPoint(POINT point)
+        => GetWorkArea(TerraFX.Interop.Windows.Windows.MonitorFromPoint(point, MONITOR.MONITOR_DEFAULTTONEAREST));
+
+    private static unsafe RECT GetWorkArea(HMONITOR monitor)
     {
-        var monitor = TerraFX.Interop.Windows.Windows.MonitorFromWindow(hwnd, MONITOR.MONITOR_DEFAULTTONEAREST);
         MONITORINFO monitorInfo = new() { cbSize = (uint)sizeof(MONITORINFO) };
         TerraFX.Interop.Windows.Windows.GetMonitorInfoW(monitor, &monitorInfo);
-        return monitorInfo.rcWork;
+
+        // Auto-hide bars (such as an auto-hide taskbar) don't shrink rcWork, but they cover it when revealed.
+        var work = monitorInfo.rcWork;
+        var screen = monitorInfo.rcMonitor;
+        for (int edge = TerraFX.Interop.Windows.Windows.ABE_LEFT; edge <= TerraFX.Interop.Windows.Windows.ABE_BOTTOM; edge++)
+        {
+            APPBARDATA data = new() { cbSize = (uint)sizeof(APPBARDATA), uEdge = (uint)edge, rc = screen };
+            var bar = (HWND)(void*)TerraFX.Interop.Windows.Windows.SHAppBarMessage((uint)ABM.ABM_GETAUTOHIDEBAREX, &data);
+
+            RECT barRect;
+            if (bar == HWND.NULL || !TerraFX.Interop.Windows.Windows.GetWindowRect(bar, &barRect))
+                continue;
+
+            switch (edge)
+            {
+                case TerraFX.Interop.Windows.Windows.ABE_LEFT:
+                    work.left = Math.Max(work.left, screen.left + (barRect.right - barRect.left));
+                    break;
+                case TerraFX.Interop.Windows.Windows.ABE_TOP:
+                    work.top = Math.Max(work.top, screen.top + (barRect.bottom - barRect.top));
+                    break;
+                case TerraFX.Interop.Windows.Windows.ABE_RIGHT:
+                    work.right = Math.Min(work.right, screen.right - (barRect.right - barRect.left));
+                    break;
+                case TerraFX.Interop.Windows.Windows.ABE_BOTTOM:
+                    work.bottom = Math.Min(work.bottom, screen.bottom - (barRect.bottom - barRect.top));
+                    break;
+            }
+        }
+
+        return work;
     }
 
     /// <summary>
