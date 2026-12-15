@@ -744,6 +744,10 @@ public static class DLLInjectionAPI
             }
         }
 
+        // Injected DLLs are unsigned copies under ProgramData, so LoadLibrary always fails in these processes.
+        if (OnlyLoadsSignedImages(hProcess))
+            return (InjectResult.Skip, "process only loads signed images");
+
         ushort targetMachine = GetTargetMachine(hProcess);
         ushort dllMachine = ReadDllMachineCached(dllPath);
 
@@ -810,6 +814,16 @@ public static class DLLInjectionAPI
         var span = new ReadOnlySpan<char>(buffer, (int)length);
         int sep = span.LastIndexOfAny('\\', '/');
         return sep >= 0 ? new string(span[(sep + 1)..]) : new string(span);
+    }
+
+    private static unsafe bool OnlyLoadsSignedImages(SafeHandle hProcess)
+    {
+        // PROCESS_MITIGATION_BINARY_SIGNATURE_POLICY flags: MicrosoftSignedOnly, StoreSignedOnly, MitigationOptIn.
+        const uint SignedOnlyFlags = 0b111;
+        uint flags = 0;
+        return PInvoke.GetProcessMitigationPolicy(
+                new HANDLE(hProcess.DangerousGetHandle()), PROCESS_MITIGATION_POLICY.ProcessSignaturePolicy, &flags, sizeof(uint))
+            && (flags & SignedOnlyFlags) != 0;
     }
 
     private static ushort GetTargetMachine(SafeHandle hProcess)
