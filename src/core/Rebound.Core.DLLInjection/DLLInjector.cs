@@ -745,6 +745,8 @@ public static class DLLInjectionAPI
         }
 
         // Injected DLLs are unsigned copies under ProgramData, so LoadLibrary always fails in these processes.
+        // A regular code-signing certificate doesn't pass MicrosoftSignedOnly either.
+        // TODO: if the hook DLLs get Store-signed, stop skipping StoreSignedOnly-only processes.
         if (OnlyLoadsSignedImages(hProcess))
             return (InjectResult.Skip, "process only loads signed images");
 
