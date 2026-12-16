@@ -13,3 +13,7 @@ ITaskbarList3
 CoCreateInstance
 TBPFLAG
 RtlSetProcessPlaceholderCompatibilityMode
+FindFirstFileExW
+FindNextFileW
+FindClose
+WIN32_FIND_DATAW
