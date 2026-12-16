@@ -9,27 +9,24 @@ using Rebound.Core;
 using Rebound.Core.Native.Helpers;
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 using Windows.ApplicationModel;
+using Windows.Wdk;
+using Windows.Win32.Foundation;
 using WinRT;
 
 namespace Rebound.Cleanup;
 
-internal static partial class Program
+internal static class Program
 {
     private const sbyte PHCM_EXPOSE_PLACEHOLDERS = 2;
-
-    // Processes default to disguised placeholders, which hides FILE_ATTRIBUTE_REPARSE_POINT on
-    // cloud files. The recycle bin scan relies on that attribute to avoid walking placeholder trees.
-    [LibraryImport("ntdll.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial sbyte RtlSetProcessPlaceholderCompatibilityMode(sbyte mode);
 
     [STAThread]
     static void Main(string[] args)
     {
-        RtlSetProcessPlaceholderCompatibilityMode(PHCM_EXPOSE_PLACEHOLDERS);
+        // Processes default to disguised placeholders, which hides FILE_ATTRIBUTE_REPARSE_POINT on
+        // cloud files. The recycle bin scan relies on that attribute to avoid walking placeholder trees.
+        PInvoke.RtlSetProcessPlaceholderCompatibilityMode((CHAR)PHCM_EXPOSE_PLACEHOLDERS);
 
         ComWrappersSupport.InitializeComWrappers();
 

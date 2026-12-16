@@ -12,3 +12,4 @@ SHAddToRecentDocs
 ITaskbarList3
 CoCreateInstance
 TBPFLAG
+RtlSetProcessPlaceholderCompatibilityMode
