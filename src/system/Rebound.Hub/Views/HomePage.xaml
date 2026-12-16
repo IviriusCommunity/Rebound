@@ -11,7 +11,6 @@
     xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:media="using:CommunityToolkit.WinUI.Media"
-    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
     xmlns:ui="using:CommunityToolkit.WinUI"
     xmlns:userControls="using:Rebound.Core.UI.UserControls"
     Loaded="Page_Loaded"
@@ -151,109 +150,122 @@
                 Style="{ThemeResource SubtitleTextBlockStyle}"
                 Text="Featured Apps" />
 
-            <ItemsControl
+            <ItemsRepeater
                 Grid.Row="3"
                 Margin="48,0,48,48"
                 HorizontalAlignment="Stretch"
                 VerticalAlignment="Stretch"
                 ItemsSource="{x:Bind AppCards}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="8" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout
+                        ItemsStretch="Fill"
+                        MinColumnSpacing="8"
+                        MinItemHeight="296"
+                        MinItemWidth="320"
+                        MinRowSpacing="8" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="cards:AppCard">
-                        <Grid Width="320">
-                            <Button
-                                Padding="0"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
-                                Command="{x:Bind LaunchCommand}"
-                                CommandParameter="{x:Bind Link}"
-                                CornerRadius="8">
-                                <Grid>
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-                                        <Grid
-                                            HorizontalAlignment="Stretch"
+                        <Button
+                            Padding="0"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            VerticalContentAlignment="Stretch"
+                            Command="{x:Bind LaunchCommand}"
+                            CommandParameter="{x:Bind Link}"
+                            CornerRadius="8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="200" />
+                                </Grid.RowDefinitions>
+                                <Grid
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    CornerRadius="7,7,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border
+                                        Grid.ColumnSpan="2"
+                                        CornerRadius="7,7,0,0"
+                                        Opacity="0.22">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <LinearGradientBrush.GradientStops>
+                                                    <GradientStop Offset="0" Color="{x:Bind AccentColor}" />
+                                                    <GradientStop Offset="1" Color="#00000000" />
+                                                </LinearGradientBrush.GradientStops>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <Image
+                                        Width="40"
+                                        Height="40"
+                                        Margin="16,0,14,0"
+                                        VerticalAlignment="Center"
+                                        Source="{x:Bind IconPath}" />
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        Margin="0,4,16,4"
+                                        VerticalAlignment="Center"
+                                        Spacing="0">
+                                        <TextBlock
+                                            FontSize="16"
+                                            FontWeight="SemiBold"
+                                            Text="{x:Bind Title}"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <TextBlock
+                                            FontSize="12"
+                                            FontWeight="SemiBold"
+                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                            Text="{x:Bind Publisher}" />
+                                        <TextBlock
+                                            Margin="0,2,0,0"
                                             VerticalAlignment="Top"
-                                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                            BorderThickness="0,0,0,1"
-                                            CornerRadius="7,7,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Image
-                                                Grid.ColumnSpan="2"
-                                                Height="104"
-                                                VerticalAlignment="Top"
-                                                Opacity="0.35"
-                                                Source="{x:Bind IconPath}"
-                                                Stretch="Fill" />
-                                            <Border
-                                                Grid.RowSpan="2"
-                                                Grid.ColumnSpan="2"
-                                                Background="{ThemeResource AcrylicBackgroundFillColorBaseBrush}" />
-                                            <Image
-                                                Width="40"
-                                                Margin="16"
-                                                Source="{x:Bind IconPath}" />
-                                            <StackPanel
-                                                Grid.Column="1"
-                                                Margin="0,12,16,0"
-                                                Spacing="4">
-                                                <TextBlock
-                                                    FontSize="16"
-                                                    FontWeight="SemiBold"
-                                                    Text="{x:Bind Title}"
-                                                    TextWrapping="Wrap" />
-                                                <TextBlock
-                                                    FontSize="12"
-                                                    FontWeight="SemiBold"
-                                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                    Text="{x:Bind Publisher}" />
-                                                <TextBlock
-                                                    VerticalAlignment="Top"
-                                                    FontSize="12"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    Text="{x:Bind Description}"
-                                                    TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </Grid>
-                                        <Grid
-                                            Grid.Row="1"
-                                            Height="200"
-                                            HorizontalAlignment="Stretch"
-                                            VerticalAlignment="Top"
-                                            CornerRadius="0,0,7,7">
-                                            <Image
-                                                Margin="16"
-                                                Opacity="0.5"
-                                                Source="{x:Bind PicturePath}"
-                                                Stretch="Fill" />
-                                            <Border Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}">
-                                                <Border
-                                                    Margin="16"
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    CornerRadius="4">
-                                                    <Image Source="{x:Bind PicturePath}" Stretch="Uniform" />
-                                                </Border>
-                                            </Border>
-                                        </Grid>
-                                    </Grid>
+                                            FontSize="12"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            MaxLines="3"
+                                            Text="{x:Bind Description}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
                                 </Grid>
-                            </Button>
-                        </Grid>
+                                <Grid
+                                    Grid.Row="1"
+                                    Height="200"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Top"
+                                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                    CornerRadius="0,0,7,7">
+                                    <Border CornerRadius="0,0,7,7" Opacity="0.12">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
+                                                <LinearGradientBrush.GradientStops>
+                                                    <GradientStop Offset="0" Color="{x:Bind AccentColor}" />
+                                                    <GradientStop Offset="1" Color="#00000000" />
+                                                </LinearGradientBrush.GradientStops>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <Border
+                                        Margin="16"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        CornerRadius="4">
+                                        <Image Source="{x:Bind PicturePath}" Stretch="Uniform" />
+                                    </Border>
+                                </Grid>
+                            </Grid>
+                        </Button>
                     </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
         </Grid>
     </ScrollViewer>
 </Page>

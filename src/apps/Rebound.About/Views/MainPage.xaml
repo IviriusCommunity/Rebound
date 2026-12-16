@@ -714,7 +714,10 @@
         </Grid>
 
         <!--  Extended layout  -->
-        <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.ShowExpandedView, Mode=OneWay}">
+        <Grid
+            x:Name="ExtendedLayoutGrid"
+            Grid.Row="1"
+            x:Load="{x:Bind ViewModel.ShowExpandedView, Mode=OneWay}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />

@@ -12,3 +12,7 @@ SHAddToRecentDocs
 ITaskbarList3
 CoCreateInstance
 TBPFLAG
+FindFirstFileExW
+FindNextFileW
+FindClose
+WIN32_FIND_DATAW
