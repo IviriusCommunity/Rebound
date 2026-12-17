@@ -319,7 +319,6 @@
                 Invert="True"
                 OutputType="Visibility" />
 
-            <local:ModToTasksListConverter x:Key="ModToTasksListConverter" />
             <Style x:Key="RepairButtonStyle" TargetType="Button">
                 <Setter Property="Foreground" Value="{ThemeResource AccentButtonForeground}" />
                 <Setter Property="Background" Value="{ThemeResource RepairButtonBackgroundBrush}" />
@@ -544,8 +543,8 @@
                                 BorderBrush="Transparent">
                                 <FontIcon FontSize="16" Glyph="&#xE946;" />
                                 <Button.Flyout>
-                                    <Flyout>
-                                        <ContentPresenter Content="{x:Bind Converter={StaticResource ModToTasksListConverter}}" />
+                                    <Flyout Opening="TasksFlyout_Opening">
+                                        <ContentPresenter Tag="{x:Bind}" />
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>

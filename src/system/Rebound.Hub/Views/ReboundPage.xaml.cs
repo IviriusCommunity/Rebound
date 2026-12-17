@@ -259,6 +259,13 @@ internal partial class ReboundPage : Page
         }
     }
 
+    // Built on open so it reflects the variant selected now, not the one selected when the card was created.
+    private void TasksFlyout_Opening(object sender, object e)
+    {
+        if (sender is Flyout { Content: ContentPresenter { Tag: Mod mod } presenter })
+            presenter.Content = new ModToTasksListConverter().Convert(mod, typeof(object), null!, string.Empty);
+    }
+
     private void Button_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button button
