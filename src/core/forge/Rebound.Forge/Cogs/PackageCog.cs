@@ -208,8 +208,7 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 "PackageCog GetStatus",
                 $"Status check for {Target.PackageFamilyName}: {(installed ? "Installed" : "Not installed")}.");
 
-            if (DoPackageManagementOn == PackageManagementTriggeredOn.FollowConfiguration
-                && SettingsManager.GetValue("ManageStoreApps", "rebound", false) == false
+            if (SettingsManager.GetValue("ManageStoreApps", "rebound", false) == false
                 && Target.TargetType == PackageTargetType.Store && !forceRead)
             {
                 ReboundLogger.WriteToLog(
@@ -505,12 +504,9 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 return new(true, null, true, true);
             }
 
-            // Explicit removals (Remove/Both) always run; only FollowConfiguration defers to the user.
-            if (DoPackageManagementOn == PackageManagementTriggeredOn.FollowConfiguration
-                && !SettingsManager.GetValue("ManageStoreApps", "rebound", false))
+            if (!SettingsManager.GetValue("ManageStoreApps", "rebound", false))
             {
-                if (SettingsManager.GetValue("DoNotAskAgain_PackageCog", "rebound", false)
-                    || OnConfirmationRequested is not { } confirmationHandler)
+                if (SettingsManager.GetValue("DoNotAskAgain_PackageCog", "rebound", false))
                 {
                     ReboundLogger.WriteToLog(
                         "PackageCog RemoveStore",
@@ -520,7 +516,7 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 }
 
                 var args = new ConfirmationPromptEventArgs();
-                confirmationHandler.Invoke(this, args);
+                OnConfirmationRequested?.Invoke(this, args);
 
                 bool confirmed;
 
@@ -549,9 +545,26 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 "PackageCog RemoveStore",
                 $"Starting Store uninstall for product ID: {Target.StoreProductId}.");
 
-            // StoreContext.UninstallStorePackageByStoreIdAsync only removes the calling app's own DLC
-            // and returns UninstallNotApplicable for any other app, so remove by package family instead.
-            return await RemoveLocalAsync(cancellationToken).ConfigureAwait(false);
+            var ctx = StoreContext.GetDefault();
+            using (var currentProcess = Process.GetCurrentProcess())
+                InitializeWithWindow.Initialize(ctx, currentProcess.MainWindowHandle);
+
+            var result = await ctx
+                .UninstallStorePackageByStoreIdAsync(Target.StoreProductId)
+                .AsTask(cancellationToken)
+                .ConfigureAwait(false);
+
+            ReboundLogger.WriteToLog(
+                "PackageCog RemoveStore",
+                $"Store uninstall result for {Target.StoreProductId}: {result.Status}.",
+                result.Status == StoreUninstallStorePackageStatus.Succeeded ? LogMessageSeverity.Message : LogMessageSeverity.Error);
+
+            return result.Status switch
+            {
+                StoreUninstallStorePackageStatus.Succeeded => new(true, null, true),
+                StoreUninstallStorePackageStatus.NetworkError => new(false, "NETWORK_ERROR", false),
+                _ => new(false, result.Status.ToString(), false)
+            };
         }
         catch (Exception ex)
         {
