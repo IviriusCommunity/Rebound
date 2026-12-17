@@ -1015,12 +1015,11 @@
                             ItemTemplate="{StaticResource ModCardTemplate}"
                             ItemsSource="{x:Bind mods:Catalog.MandatoryMods}">
                             <ItemsRepeater.Layout>
-                                <UniformGridLayout
+                                <controls:StaggeredLayout
+                                    ColumnSpacing="8"
+                                    DesiredColumnWidth="320"
                                     ItemsStretch="Fill"
-                                    MinColumnSpacing="8"
-                                    MinItemHeight="156"
-                                    MinItemWidth="320"
-                                    MinRowSpacing="8" />
+                                    RowSpacing="8" />
                             </ItemsRepeater.Layout>
                         </ItemsRepeater>
                     </ContentControl>
@@ -1048,12 +1047,11 @@
                             ItemTemplate="{StaticResource ModCardTemplate}"
                             ItemsSource="{x:Bind mods:Catalog.Mods, Mode=OneWay}">
                             <ItemsRepeater.Layout>
-                                <UniformGridLayout
+                                <controls:StaggeredLayout
+                                    ColumnSpacing="8"
+                                    DesiredColumnWidth="320"
                                     ItemsStretch="Fill"
-                                    MinColumnSpacing="8"
-                                    MinItemHeight="240"
-                                    MinItemWidth="320"
-                                    MinRowSpacing="8" />
+                                    RowSpacing="8" />
                             </ItemsRepeater.Layout>
                         </ItemsRepeater>
                     </ContentControl>
@@ -1083,12 +1081,11 @@
                             ItemTemplate="{StaticResource ModCardTemplate}"
                             ItemsSource="{x:Bind mods:Catalog.SideloadedMods, Mode=OneWay}">
                             <ItemsRepeater.Layout>
-                                <UniformGridLayout
+                                <controls:StaggeredLayout
+                                    ColumnSpacing="8"
+                                    DesiredColumnWidth="320"
                                     ItemsStretch="Fill"
-                                    MinColumnSpacing="8"
-                                    MinItemHeight="240"
-                                    MinItemWidth="320"
-                                    MinRowSpacing="8" />
+                                    RowSpacing="8" />
                             </ItemsRepeater.Layout>
                         </ItemsRepeater>
                     </ContentControl>
