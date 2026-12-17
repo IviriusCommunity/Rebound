@@ -102,7 +102,7 @@ internal sealed partial class ShellPage : Page
             {
                 var modItem = new NavigationViewItem
                 {
-                    Content = mod.Name,
+                    Content = new TextBlock { Text = mod.Name, TextTrimming = TextTrimming.CharacterEllipsis },
                     Tag = mod.Name,
                     Icon = new ImageIcon { Source = new BitmapImage(new Uri(mod.Icon!)) }
                 };
@@ -477,7 +477,8 @@ internal sealed partial class ShellPage : Page
         {
             if (item is NavigationViewItem navItem)
             {
-                if (navItem.Content?.ToString() == content)
+                var text = navItem.Content is TextBlock textBlock ? textBlock.Text : navItem.Content?.ToString();
+                if (text == content)
                 {
                     foundItem = navItem;
                     return true;
