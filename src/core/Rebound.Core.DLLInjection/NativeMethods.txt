@@ -25,3 +25,4 @@ GetModuleFileNameExW
 GetModuleHandleW
 GetProcessId
 GetProcessTimes
+GetProcessMitigationPolicy

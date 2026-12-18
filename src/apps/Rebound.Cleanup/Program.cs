@@ -11,15 +11,23 @@ using System;
 using System.IO;
 using System.Threading;
 using Windows.ApplicationModel;
+using Windows.Wdk;
+using Windows.Win32.Foundation;
 using WinRT;
 
 namespace Rebound.Cleanup;
 
 internal static class Program
 {
+    private const sbyte PHCM_EXPOSE_PLACEHOLDERS = 2;
+
     [STAThread]
     static void Main(string[] args)
     {
+        // Processes default to disguised placeholders, which hides FILE_ATTRIBUTE_REPARSE_POINT on
+        // cloud files. The recycle bin scan relies on that attribute to avoid walking placeholder trees.
+        PInvoke.RtlSetProcessPlaceholderCompatibilityMode((CHAR)PHCM_EXPOSE_PLACEHOLDERS);
+
         ComWrappersSupport.InitializeComWrappers();
 
         // Unlock the System Composition Engine via LimitedAccessFeatures

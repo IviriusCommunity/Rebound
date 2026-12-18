@@ -12,6 +12,7 @@ SHAddToRecentDocs
 ITaskbarList3
 CoCreateInstance
 TBPFLAG
+RtlSetProcessPlaceholderCompatibilityMode
 FindFirstFileExW
 FindNextFileW
 FindClose
