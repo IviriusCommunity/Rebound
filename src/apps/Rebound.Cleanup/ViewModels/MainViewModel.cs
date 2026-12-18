@@ -655,7 +655,24 @@ internal partial class MainViewModel : ObservableObject
                                     ".lnk",
                                     StringComparison.OrdinalIgnoreCase),
                             FileNameFilter = static name =>
-                                name.EndsWith(".lnk".AsSpan(), StringComparison.OrdinalIgnoreCase)
+                                name.EndsWith(".lnk".AsSpan(), StringComparison.OrdinalIgnoreCase),
+                            CustomDeleteAction = async (target, progressReporter, cancellationToken) =>
+                            {
+                                await Task.Run(() =>
+                                {
+                                    cancellationToken.ThrowIfCancellationRequested();
+
+                                    unsafe
+                                    {
+                                        // Clear Shell usage history globally.
+                                        PInvoke.SHAddToRecentDocs(0, null);
+                                    }
+
+                                    // The API returns void; no actual deletion count is available.
+                                    progressReporter?.Report((0L, 0, target.Path));
+
+                                }, cancellationToken).ConfigureAwait(false);
+                            }
                         }
                     ],
                     "ms-appx:///Assets/CleanupItems/RecentFiles.ico",
