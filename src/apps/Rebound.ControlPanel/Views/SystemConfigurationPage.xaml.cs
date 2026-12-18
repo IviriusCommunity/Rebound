@@ -152,7 +152,7 @@ internal sealed partial class SystemConfigurationPage : Page
                 Elevated = true,
                 ShutdownCurrent = true,
                 ForceNewInstance = true,
-                Arguments = CplArgs.SystemPropertiesComputerNameExePath
+                Arguments = CplArgs.SystemConfigurationExePath
             });
         }
         catch (Exception ex)

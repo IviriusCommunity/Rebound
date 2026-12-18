@@ -4,10 +4,11 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
   xmlns:desktop7="http://schemas.microsoft.com/appx/manifest/desktop/windows10/7"
-  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10" IgnorableNamespaces="uap rescap virtualization desktop7 desktop com">
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10" xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10" IgnorableNamespaces="uap uap5 rescap virtualization desktop7 desktop com">
 
 	<Identity
 	  Name="Rebound.ControlPanel"
@@ -50,6 +51,11 @@
 				<uap:SplashScreen Image="Assets\Package\SplashScreen.png" />
 			</uap:VisualElements>
 			<Extensions>
+				<uap5:Extension Category="windows.appExecutionAlias">
+					<uap5:AppExecutionAlias>
+						<uap5:ExecutionAlias Alias="rebound-controlpanel.exe" />
+					</uap5:AppExecutionAlias>
+				</uap5:Extension>
 				<uap:Extension Category="windows.protocol">
 					<uap:Protocol Name="rebound-controlpanel"/>
 				</uap:Extension>

@@ -555,6 +555,10 @@ static bool TryComputeAsciiPrassocHash(std::wstring_view name, uint64_t& hashOut
 // on any match, non-ASCII name, missing/invalid mapping, or seqlock contention.
 static bool MayHaveAssociation(std::wstring_view requested)
 {
+    requested = TrimView(requested);
+    if (requested.size() >= 2 && requested.front() == L'"' && requested.back() == L'"')
+        requested = TrimView(requested.substr(1, requested.size() - 2));
+
     if (requested.empty() || LooksLikeUriView(requested))
         return false;
 
@@ -723,15 +727,19 @@ static bool BuildAssociationFilePath(
 {
     associationPath.clear();
 
-    if (requested.empty() || LooksLikeUri(requested))
+    std::wstring unquoted = Trim(requested);
+    if (unquoted.size() >= 2 && unquoted.front() == L'"' && unquoted.back() == L'"')
+        unquoted = Trim(unquoted.substr(1, unquoted.size() - 2));
+
+    if (unquoted.empty() || LooksLikeUri(unquoted))
         return false;
 
-    const size_t separator = requested.find_last_of(L"\\/");
+    const size_t separator = unquoted.find_last_of(L"\\/");
 
     std::wstring name = Trim(
         separator == std::wstring::npos
-        ? requested
-        : requested.substr(separator + 1));
+        ? unquoted
+        : unquoted.substr(separator + 1));
 
     if (name.empty() || name.size() > 200 ||
         name == L"." || name == L".." || name.back() == L'.')
@@ -1483,12 +1491,12 @@ static RedirectResult TryRedirectCreateW(
 
     case TargetKind::Aumid:
     {
-        if (!allowActivation ||
-            (creationFlags & (CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT)) ||
-            (startupFlags & STARTF_USESTDHANDLES))
-        {
+        if (!allowActivation)
             return RedirectResult::NotHandled;
-        }
+
+        // Best effort: Explorer and Windows Shell routinely pass CREATE_SUSPENDED
+        // or EXTENDED_STARTUPINFO_PRESENT when launching GUI apps.
+        (void)startupFlags;
 
         std::wstring arguments;
 
@@ -1532,12 +1540,10 @@ static RedirectResult TryRedirectCreateW(
 
     case TargetKind::Uri:
     {
-        if (!allowActivation ||
-            (creationFlags & (CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT)) ||
-            (startupFlags & STARTF_USESTDHANDLES))
-        {
+        if (!allowActivation)
             return RedirectResult::NotHandled;
-        }
+
+        (void)startupFlags;
 
         PROCESS_INFORMATION activatedInfo{};
 
@@ -1790,15 +1796,13 @@ static BOOL WINAPI CreateProcessAsUserW_Hook(
 
     BOOL result = FALSE;
 
-    // A launch under another user's token must run under that token, which
-    // app activation can't do: only PATH redirection is allowed here.
     if (RunCreateRedirectW(
         applicationName,
         commandLine,
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        false,
+        true,
         result,
         [&](LPCWSTR application, LPWSTR command, LPPROCESS_INFORMATION info)
         {
@@ -1851,7 +1855,7 @@ static BOOL WINAPI CreateProcessAsUserA_Hook(
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        false,
+        true,
         result,
         [&](LPCSTR application, LPSTR command, LPPROCESS_INFORMATION info)
         {
@@ -1899,15 +1903,13 @@ static BOOL WINAPI CreateProcessInternalW_Hook(
 
     BOOL result = FALSE;
 
-    // CreateProcessW arrives here with a null token; anything else is a
-    // launch under an explicit token and must stay a real CreateProcess.
     if (RunCreateRedirectW(
         applicationName,
         commandLine,
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        token == nullptr,
+        true,
         result,
         [&](LPCWSTR application, LPWSTR command, LPPROCESS_INFORMATION info)
         {
@@ -1959,7 +1961,7 @@ static BOOL WINAPI CreateProcessWithLogonW_Hook(
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        false,
+        true,
         result,
         [&](LPCWSTR application, LPWSTR command, LPPROCESS_INFORMATION info)
         {
@@ -2008,7 +2010,7 @@ static BOOL WINAPI CreateProcessWithTokenW_Hook(
         creationFlags,
         startupInfo ? startupInfo->dwFlags : 0,
         processInformation,
-        false,
+        true,
         result,
         [&](LPCWSTR application, LPWSTR command, LPPROCESS_INFORMATION info)
         {
@@ -2065,22 +2067,59 @@ static BOOL WINAPI SHCreateProcessAsUserW_Hook(
         {
             Target target;
 
-            if (ResolveRedirect(info->pszFile, target) &&
-                target.kind == TargetKind::Path)
+            if (ResolveRedirect(info->pszFile, target))
             {
-                std::vector<BYTE> copy(info->cbSize);
-                memcpy(copy.data(), info, info->cbSize);
-                auto* redirected = reinterpret_cast<ReboundShCreateProcessInfoW*>(copy.data());
-                redirected->pszFile = target.value.c_str();
-
-                BOOL ok;
+                if (target.kind == TargetKind::Path)
                 {
-                    RedirectGuard redirectGuard;
-                    ok = g_originalSHCreateProcessAsUserW(redirected);
-                }
+                    std::vector<BYTE> copy(info->cbSize);
+                    memcpy(copy.data(), info, info->cbSize);
+                    auto* redirected = reinterpret_cast<ReboundShCreateProcessInfoW*>(copy.data());
+                    redirected->pszFile = target.value.c_str();
 
-                if (ok)
-                    return TRUE;
+                    BOOL ok;
+                    {
+                        RedirectGuard redirectGuard;
+                        ok = g_originalSHCreateProcessAsUserW(redirected);
+                    }
+
+                    if (ok)
+                        return TRUE;
+                }
+                else if (target.kind == TargetKind::Aumid)
+                {
+                    DWORD processId = 0;
+                    HRESULT hr;
+                    {
+                        RedirectGuard redirectGuard;
+                        hr = ActivateApp(
+                            target.value.c_str(),
+                            info->pszParameters,
+                            &processId);
+                    }
+
+                    if (SUCCEEDED(hr))
+                    {
+                        if (info->lpProcessInformation)
+                        {
+                            PROCESS_INFORMATION activatedInfo{};
+                            FillProcessInformation(processId, activatedInfo);
+                            *info->lpProcessInformation = activatedInfo;
+                        }
+                        return TRUE;
+                    }
+                }
+                else if (target.kind == TargetKind::Uri)
+                {
+                    PROCESS_INFORMATION activatedInfo{};
+                    if (ActivateUri(target.value.c_str(), activatedInfo))
+                    {
+                        if (info->lpProcessInformation)
+                            *info->lpProcessInformation = activatedInfo;
+                        else
+                            CloseProcessInformation(activatedInfo);
+                        return TRUE;
+                    }
+                }
             }
         }
         catch (...)
@@ -2331,7 +2370,15 @@ static BOOL WINAPI ShellExecuteExW_Hook(
         if (result == RedirectResult::Failed)
             return FALSE;
 
+        constexpr ULONG unsupportedMask =
+            SEE_MASK_CLASSNAME |
+            SEE_MASK_CLASSKEY |
+            SEE_MASK_IDLIST |
+            SEE_MASK_INVOKEIDLIST;
+
         if (info && info->cbSize >= sizeof(SHELLEXECUTEINFOW) &&
+            !(info->fMask & unsupportedMask) &&
+            ClassifyVerb(info->lpVerb) != VerbClass::Other &&
             ShouldGuardShellPassthrough(info->lpFile))
         {
             RedirectGuard passthroughGuard;
@@ -2425,7 +2472,8 @@ static HINSTANCE WINAPI ShellExecuteW_Hook(
         {
         }
 
-        if (ShouldGuardShellPassthrough(file))
+        if (ClassifyVerb(operation) != VerbClass::Other &&
+            ShouldGuardShellPassthrough(file))
         {
             RedirectGuard passthroughGuard;
             return g_originalShellExecuteW(
