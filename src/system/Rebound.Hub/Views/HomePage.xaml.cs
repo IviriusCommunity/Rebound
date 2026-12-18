@@ -81,7 +81,7 @@ internal sealed partial class HomePage : Page
             Description = "A modern, native UWP replacement for the Win32 Character Map.",
             IconPath = "/Assets/AppIcons/PartnerApps/Character Map UWP.png",
             PicturePath = "/Assets/AppBanners/Character Map UWP.png",
-            Link = "https://apps.microsoft.com/detail/9wzdncrdxf41",
+            Link = "ms-windows-store://pdp/?ProductId=9wzdncrdxf41",
             Publisher = "Edi Wang",
             AccentColor = Color.FromArgb(255, 53, 193, 241),
             AccentTextColor = Color.FromArgb(255, 0, 0, 0)
@@ -92,7 +92,7 @@ internal sealed partial class HomePage : Page
             Description = "Privacy-focused, local-first note-taking app built for control and simplicity.",
             IconPath = "/Assets/AppIcons/PartnerApps/Fairmark.png",
             PicturePath = "/Assets/AppBanners/Fairmark.png",
-            Link = "https://apps.microsoft.com/detail/9pdm2qk92715",
+            Link = "ms-windows-store://pdp/?ProductId=9pdm2qk92715",
             Publisher = "shefer's labs",
             AccentColor = Color.FromArgb(255, 142, 90, 220),
             AccentTextColor = Color.FromArgb(255, 255, 255, 255)
@@ -125,7 +125,7 @@ internal sealed partial class HomePage : Page
             Description = "Stylish yet powerful GitHub client for Windows.",
             IconPath = "/Assets/AppIcons/PartnerApps/FluentHub.png",
             PicturePath = "/Assets/AppBanners/FluentHub.png",
-            Link = "https://apps.microsoft.com/detail/9nkb9hx8rjz3",
+            Link = "ms-windows-store://pdp/?ProductId=9nkb9hx8rjz3",
             Publisher = "0x5BFA",
             AccentColor = Color.FromArgb(255, 224, 60, 191),
             AccentTextColor = Color.FromArgb(255, 255, 255, 255)
@@ -136,7 +136,7 @@ internal sealed partial class HomePage : Page
             Description = "Modern pdf viewer designed for Windows 11.",
             IconPath = "/Assets/AppIcons/PartnerApps/Fluetro.png",
             PicturePath = "/Assets/AppBanners/Fluetro.png",
-            Link = "https://apps.microsoft.com/detail/9nsr7b2lt6ln",
+            Link = "ms-windows-store://pdp/?ProductId=9nsr7b2lt6ln",
             Publisher = "FireCubeStudios",
             AccentColor = Color.FromArgb(255, 209, 0, 0),
             AccentTextColor = Color.FromArgb(255, 255, 255, 255)
@@ -169,7 +169,7 @@ internal sealed partial class HomePage : Page
             Description = "Modern media player for all your devices.",
             IconPath = "/Assets/AppIcons/PartnerApps/Screenbox.png",
             PicturePath = "/Assets/AppBanners/Screenbox.png",
-            Link = "https://apps.microsoft.com/detail/9ntsnmsvcb5l",
+            Link = "ms-windows-store://pdp/?ProductId=9ntsnmsvcb5l",
             Publisher = "Tung H.",
             AccentColor = Color.FromArgb(255, 53, 193, 241),
             AccentTextColor = Color.FromArgb(255, 0, 0, 0)
@@ -180,7 +180,7 @@ internal sealed partial class HomePage : Page
             Description = "SecureFolderFS lets you securely access your files.",
             IconPath = "/Assets/AppIcons/PartnerApps/SecureFolderFS.png",
             PicturePath = "/Assets/AppBanners/SecureFolderFS.png",
-            Link = "https://www.microsoft.com/store/apps/9NZ7CZRN7GG8",
+            Link = "ms-windows-store://pdp/?ProductId=9NZ7CZRN7GG8",
             Publisher = "d2dyno",
             AccentColor = Color.FromArgb(255, 53, 193, 241),
             AccentTextColor = Color.FromArgb(255, 0, 0, 0)
@@ -202,7 +202,7 @@ internal sealed partial class HomePage : Page
             Description = "Native mail client for Windows device families.",
             IconPath = "/Assets/AppIcons/PartnerApps/WinoMail.png",
             PicturePath = "/Assets/AppBanners/Wino Mail.png",
-            Link = "https://apps.microsoft.com/detail/9ncrcvjc50wl",
+            Link = "ms-windows-store://pdp/?ProductId=9ncrcvjc50wl",
             Publisher = "Burak Kaan Köse",
             AccentColor = Color.FromArgb(255, 53, 193, 241),
             AccentTextColor = Color.FromArgb(255, 0, 0, 0)
@@ -213,7 +213,7 @@ internal sealed partial class HomePage : Page
             Description = "Unlock the full potential of the operating system.",
             IconPath = "/Assets/AppIcons/PartnerApps/Wintoys.png",
             PicturePath = "/Assets/AppBanners/Wintoys.png",
-            Link = "https://apps.microsoft.com/detail/9p8ltpgcbzxd",
+            Link = "ms-windows-store://pdp/?ProductId=9p8ltpgcbzxd",
             Publisher = "Bogdan Pătrăucean",
             AccentColor = Color.FromArgb(255, 200, 200, 200),
             AccentTextColor = Color.FromArgb(255, 0, 0, 0)
