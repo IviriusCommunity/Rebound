@@ -54,6 +54,16 @@ internal sealed partial class MainPage : Page
         _init = false;
     }
 
+    public void SelectDrive(string driveRoot)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            var index = ViewModel.FindDriveIndex(driveRoot);
+            if (index >= 0 && index != ViewModel.SelectedDriveIndex)
+                ViewModel.SelectedDriveIndex = index;
+        });
+    }
+
     private void _listener_SettingChanged(object? sender, Core.Settings.SettingChangedEventArgs e)
     {
         DispatcherQueue.TryEnqueue(ViewModel.UpdateSettings);
@@ -477,7 +487,7 @@ internal sealed partial class MainPage : Page
                 {
                     Title = "Rebound Disk Cleanup",
                     Content = 
-                        ex.HResult == -2147467259 ? $"Couldn't launch Rebound Disk Cleanup as administrator.\n\nThe operation was canceled by the user."
+                        ex is Win32Exception { NativeErrorCode: 1223 } ? $"Couldn't launch Rebound Disk Cleanup as administrator.\n\nThe operation was canceled by the user."
                         : $"Couldn't launch Rebound Disk Cleanup as administrator.\n\n{ex.Message}",
                     CloseButtonText = "Ok",
                     XamlRoot = XamlRoot

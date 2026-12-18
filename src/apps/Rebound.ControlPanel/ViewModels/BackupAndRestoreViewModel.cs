@@ -8,6 +8,7 @@ using Rebound.Core.Environment;
 using Rebound.Forge.Engines;
 using System;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -301,14 +302,21 @@ internal partial class BackupAndRestoreViewModel : ObservableObject
     [RelayCommand]
     private static void RelaunchAsAdmin()
     {
-        Process.Start(new ProcessStartInfo
+        try
         {
-            FileName = Process.GetCurrentProcess().MainModule?.FileName,
-            Verb = "runas",
-            UseShellExecute = true,
-            //Arguments = "--newinstance " + CplArgs.BackupAndRestoreControlPanelExePath
-        });
-        Process.GetCurrentProcess().Kill();
+            App.SingleInstanceAppService.Relaunch(new Rebound.Core.UI.InstanceRelaunchOptions
+            {
+                Elevated = true,
+                ShutdownCurrent = true,
+                ForceNewInstance = true
+            });
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+        }
+        catch (Exception)
+        {
+        }
     }
 
     // ── Commands — System Restore ────────────────────────────────────────────

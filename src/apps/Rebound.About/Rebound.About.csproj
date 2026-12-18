@@ -70,7 +70,7 @@
 
 	<!-- MSIX packaging -->
 	<PropertyGroup>
-		<AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
+		<AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
 		<AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
 		<AppxAutoIncrementPackageRevision>false</AppxAutoIncrementPackageRevision>
 
@@ -81,8 +81,6 @@
 
 		<GenerateTestArtifacts>true</GenerateTestArtifacts>
 		<GenerateAppInstallerFile>false</GenerateAppInstallerFile>
-
-		<PackageCertificateKeyFile>$(SolutionDir)\src\Rebound.Hub_TemporaryKey.pfx</PackageCertificateKeyFile>
 	</PropertyGroup>
 
 	<!-- NuGet dependencies -->

@@ -34,7 +34,9 @@ public partial class App : Application
 {
     public PipeClient? ReboundPipeClient { get; private set; }
 
-    public static SingleInstanceAppService SingleInstanceAppService { get; } = new("Rebound.Cleanup");
+    public static SingleInstanceAppService SingleInstanceAppService { get; } = new("Rebound.Cleanup", executionAlias: "rebound-cleanup.exe");
+
+    public static string? InitialDriveRoot { get; set; }
 
     public string LegacyExecutableName { get; } = "cleanmgr.exe";
 
@@ -141,23 +143,13 @@ public partial class App : Application
                     LogMessageSeverity.Message);
             }
 
-            var trimmedArgs = e.LaunchArguments
-                .Replace(
-                    $"\"{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cleanmgr.exe")}\"",
-                    string.Empty,
-                    StringComparison.InvariantCultureIgnoreCase)
-                .Replace(
-                    $"\"cleanmgr.exe\"",
-                    string.Empty,
-                    StringComparison.InvariantCultureIgnoreCase)
-                .Replace(
-                    $"{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cleanmgr.exe")}",
-                    string.Empty,
-                    StringComparison.InvariantCultureIgnoreCase)
-                .Replace(
-                    $"cleanmgr.exe",
-                    string.Empty,
-                    StringComparison.InvariantCultureIgnoreCase);
+            var trimmedArgs = StripExecutablePrefixes(e.LaunchArguments);
+
+            if (TryParseDriveSwitch(trimmedArgs, out var driveRoot))
+            {
+                InitialDriveRoot = driveRoot;
+                trimmedArgs = string.Empty;
+            }
 
             // Legacy launch
             if (!string.IsNullOrWhiteSpace(trimmedArgs))
@@ -183,9 +175,20 @@ public partial class App : Application
 
             // Spawn or activate the main window regardless of whether a prior launch took the legacy exit path
             if (MainWindow != null)
+            {
+                if (InitialDriveRoot is not null &&
+                    MainWindow.Content is Microsoft.UI.Xaml.Controls.Frame frame &&
+                    frame.Content is Views.MainPage mainPage)
+                {
+                    mainPage.SelectDrive(InitialDriveRoot);
+                    InitialDriveRoot = null;
+                }
                 MainWindow.BringToFront();
+            }
             else
+            {
                 CreateMainWindow();
+            }
         }
         catch (Exception ex)
         {
@@ -198,6 +201,91 @@ public partial class App : Application
             // The environment is too unstable for execution to continue
             Current.Exit();
         }
+    }
+
+    private static string StripExecutablePrefixes(string rawArgs)
+    {
+        if (string.IsNullOrWhiteSpace(rawArgs))
+            return string.Empty;
+
+        var trimmed = rawArgs.Trim();
+        var systemCleanmgr = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "cleanmgr.exe");
+        var aliasPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft",
+            "WindowsApps",
+            "rebound-cleanup.exe");
+
+        string[] prefixes =
+        [
+            systemCleanmgr,
+            aliasPath,
+            Environment.ProcessPath ?? string.Empty,
+            "rebound-cleanup.exe",
+            "rebound-cleanup",
+            "cleanmgr.exe",
+            "cleanmgr"
+        ];
+
+        foreach (var prefix in prefixes)
+        {
+            if (string.IsNullOrEmpty(prefix))
+                continue;
+
+            var quoted = $"\"{prefix}\"";
+            if (trimmed.StartsWith(quoted, StringComparison.OrdinalIgnoreCase) &&
+                (trimmed.Length == quoted.Length || char.IsWhiteSpace(trimmed[quoted.Length])))
+            {
+                trimmed = trimmed[quoted.Length..].Trim();
+                break;
+            }
+
+            if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                (trimmed.Length == prefix.Length || char.IsWhiteSpace(trimmed[prefix.Length])))
+            {
+                trimmed = trimmed[prefix.Length..].Trim();
+                break;
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static bool TryParseDriveSwitch(string args, out string driveRoot)
+    {
+        driveRoot = string.Empty;
+        if (string.IsNullOrWhiteSpace(args))
+            return false;
+
+        var span = args.AsSpan().Trim();
+        if (span.Length < 3 || (span[0] != '/' && span[0] != '-') || (span[1] != 'd' && span[1] != 'D'))
+            return false;
+
+        var rest = span[2..];
+        if (rest.Length == 0)
+            return false;
+
+        if (rest[0] == ':')
+            rest = rest[1..];
+        else if (char.IsWhiteSpace(rest[0]))
+            rest = rest.TrimStart();
+        else
+            return false;
+
+        if (rest.Length == 0 || !char.IsAsciiLetter(rest[0]))
+            return false;
+
+        var letter = char.ToUpperInvariant(rest[0]);
+        var afterLetter = rest[1..];
+        if (afterLetter.Length == 0 ||
+            (afterLetter.Length == 1 && afterLetter[0] == ':') ||
+            (afterLetter.Length == 2 && afterLetter[0] == ':' && (afterLetter[1] == '\\' || afterLetter[1] == '/')))
+        {
+            driveRoot = $"{letter}:\\";
+            return true;
+        }
+
+        return false;
     }
 
     public void LaunchLegacy(string args)

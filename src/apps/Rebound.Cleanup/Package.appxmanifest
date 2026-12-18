@@ -4,11 +4,12 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
-  IgnorableNamespaces="uap rescap desktop virtualization com">
+  IgnorableNamespaces="uap uap5 rescap desktop virtualization com">
 
   <Identity
     Name="Rebound.Cleanup"
@@ -52,6 +53,11 @@
 			<uap:SplashScreen Image="Assets\Package\SplashScreen.png" />
 		</uap:VisualElements>
     <Extensions>
+      <uap5:Extension Category="windows.appExecutionAlias">
+        <uap5:AppExecutionAlias>
+          <uap5:ExecutionAlias Alias="rebound-cleanup.exe" />
+        </uap5:AppExecutionAlias>
+      </uap5:Extension>
       <desktop:Extension Category="windows.toastNotificationActivation">
         <desktop:ToastNotificationActivation ToastActivatorCLSID="1d2e9b28-942b-4c8f-b0a4-bdbf98893a84" />
       </desktop:Extension>

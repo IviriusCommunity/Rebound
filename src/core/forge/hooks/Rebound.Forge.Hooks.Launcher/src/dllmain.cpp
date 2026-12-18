@@ -1484,7 +1484,7 @@ static RedirectResult TryRedirectCreateW(
     case TargetKind::Aumid:
     {
         if (!allowActivation ||
-            (creationFlags & (CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT)) ||
+            (creationFlags & CREATE_SUSPENDED) ||
             (startupFlags & STARTF_USESTDHANDLES))
         {
             return RedirectResult::NotHandled;
@@ -1533,7 +1533,7 @@ static RedirectResult TryRedirectCreateW(
     case TargetKind::Uri:
     {
         if (!allowActivation ||
-            (creationFlags & (CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT)) ||
+            (creationFlags & CREATE_SUSPENDED) ||
             (startupFlags & STARTF_USESTDHANDLES))
         {
             return RedirectResult::NotHandled;
@@ -2065,22 +2065,64 @@ static BOOL WINAPI SHCreateProcessAsUserW_Hook(
         {
             Target target;
 
-            if (ResolveRedirect(info->pszFile, target) &&
-                target.kind == TargetKind::Path)
+            if (ResolveRedirect(info->pszFile, target))
             {
-                std::vector<BYTE> copy(info->cbSize);
-                memcpy(copy.data(), info, info->cbSize);
-                auto* redirected = reinterpret_cast<ReboundShCreateProcessInfoW*>(copy.data());
-                redirected->pszFile = target.value.c_str();
-
-                BOOL ok;
+                if (target.kind == TargetKind::Path)
                 {
-                    RedirectGuard redirectGuard;
-                    ok = g_originalSHCreateProcessAsUserW(redirected);
-                }
+                    std::vector<BYTE> copy(info->cbSize);
+                    memcpy(copy.data(), info, info->cbSize);
+                    auto* redirected = reinterpret_cast<ReboundShCreateProcessInfoW*>(copy.data());
+                    redirected->pszFile = target.value.c_str();
 
-                if (ok)
-                    return TRUE;
+                    BOOL ok;
+                    {
+                        RedirectGuard redirectGuard;
+                        ok = g_originalSHCreateProcessAsUserW(redirected);
+                    }
+
+                    if (ok)
+                        return TRUE;
+                }
+                else if (info->hUserToken == nullptr &&
+                    !(info->dwCreationFlags & CREATE_SUSPENDED) &&
+                    (!info->lpStartupInfo || !(info->lpStartupInfo->dwFlags & STARTF_USESTDHANDLES)))
+                {
+                    if (target.kind == TargetKind::Aumid)
+                    {
+                        DWORD processId = 0;
+                        HRESULT hr;
+                        {
+                            RedirectGuard redirectGuard;
+                            hr = ActivateApp(
+                                target.value.c_str(),
+                                info->pszParameters,
+                                &processId);
+                        }
+
+                        if (SUCCEEDED(hr))
+                        {
+                            if (info->lpProcessInformation)
+                            {
+                                PROCESS_INFORMATION activatedInfo{};
+                                FillProcessInformation(processId, activatedInfo);
+                                *info->lpProcessInformation = activatedInfo;
+                            }
+                            return TRUE;
+                        }
+                    }
+                    else if (target.kind == TargetKind::Uri)
+                    {
+                        PROCESS_INFORMATION activatedInfo{};
+                        if (ActivateUri(target.value.c_str(), activatedInfo))
+                        {
+                            if (info->lpProcessInformation)
+                                *info->lpProcessInformation = activatedInfo;
+                            else
+                                CloseProcessInformation(activatedInfo);
+                            return TRUE;
+                        }
+                    }
+                }
             }
         }
         catch (...)
@@ -2331,7 +2373,15 @@ static BOOL WINAPI ShellExecuteExW_Hook(
         if (result == RedirectResult::Failed)
             return FALSE;
 
+        constexpr ULONG unsupportedMask =
+            SEE_MASK_CLASSNAME |
+            SEE_MASK_CLASSKEY |
+            SEE_MASK_IDLIST |
+            SEE_MASK_INVOKEIDLIST;
+
         if (info && info->cbSize >= sizeof(SHELLEXECUTEINFOW) &&
+            !(info->fMask & unsupportedMask) &&
+            ClassifyVerb(info->lpVerb) != VerbClass::Other &&
             ShouldGuardShellPassthrough(info->lpFile))
         {
             RedirectGuard passthroughGuard;
@@ -2425,7 +2475,8 @@ static HINSTANCE WINAPI ShellExecuteW_Hook(
         {
         }
 
-        if (ShouldGuardShellPassthrough(file))
+        if (ClassifyVerb(operation) != VerbClass::Other &&
+            ShouldGuardShellPassthrough(file))
         {
             RedirectGuard passthroughGuard;
             return g_originalShellExecuteW(
