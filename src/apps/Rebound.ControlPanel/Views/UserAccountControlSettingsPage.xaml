@@ -43,7 +43,7 @@
                 Text="Manage elevation behaviors and User Account Control policies."
                 TextWrapping="WrapWholeWords" />
         </Grid>
-        <ScrollViewer Grid.Row="1" Padding="40,0">
+        <ScrollView Grid.Row="1" Padding="40,0">
             <StackPanel
                 MaxWidth="1000"
                 Margin="0,40"
@@ -273,6 +273,6 @@
                         Visibility="{x:Bind ViewModel.IsAdmin, Mode=OneWay}" />
                 </toolkit:SettingsCard>
             </StackPanel>
-        </ScrollViewer>
+        </ScrollView>
     </Grid>
 </Page>
