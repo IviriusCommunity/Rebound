@@ -209,7 +209,8 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 $"Status check for {Target.PackageFamilyName}: {(installed ? "Installed" : "Not installed")}.");
 
             if (SettingsManager.GetValue("ManageStoreApps", "rebound", false) == false
-                && Target.TargetType == PackageTargetType.Store && !forceRead)
+                && Target.TargetType == PackageTargetType.Store && !forceRead
+                && DoPackageManagementOn == PackageManagementTriggeredOn.FollowConfiguration)
             {
                 ReboundLogger.WriteToLog(
                     "PackageCog GetStatus",
@@ -504,7 +505,7 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
                 return new(true, null, true, true);
             }
 
-            if (!SettingsManager.GetValue("ManageStoreApps", "rebound", false))
+            if (!SettingsManager.GetValue("ManageStoreApps", "rebound", false) && DoPackageManagementOn == PackageManagementTriggeredOn.FollowConfiguration)
             {
                 if (SettingsManager.GetValue("DoNotAskAgain_PackageCog", "rebound", false))
                 {
