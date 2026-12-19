@@ -39,7 +39,7 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
 
     public PipeClient? ReboundPipeClient { get; private set; }
 
-    public static SingleInstanceAppService SingleInstanceAppService { get; } = new("Rebound.ControlPanel");
+    public static SingleInstanceAppService SingleInstanceAppService { get; } = new("Rebound.ControlPanel", executionAlias: "rebound-controlpanel.exe");
 
     public string LegacyExecutableName { get; } = "control.exe";
 

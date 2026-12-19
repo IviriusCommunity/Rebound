@@ -114,8 +114,12 @@ internal partial class MainViewModel : ObservableObject
         try
         {
             var savedIndex = SettingsManager.GetValue("SelectedDriveIndex", "cleanmgr", 0);
+            var initialDriveRoot = App.InitialDriveRoot;
+            App.InitialDriveRoot = null;
+
+            var targetIndex = FindDriveIndex(initialDriveRoot);
             SelectedDriveIndex = DriveItems.Count > 0
-                ? Math.Clamp(savedIndex, 0, DriveItems.Count - 1)
+                ? (targetIndex >= 0 ? targetIndex : Math.Clamp(savedIndex, 0, DriveItems.Count - 1))
                 : -1;
         }
         finally
@@ -123,6 +127,26 @@ internal partial class MainViewModel : ObservableObject
             _isInitializing = false;
         }
         _listener = new SettingsListener();
+    }
+
+    public int FindDriveIndex(string? driveRoot)
+    {
+        if (string.IsNullOrWhiteSpace(driveRoot))
+            return -1;
+
+        var normalized = driveRoot.Trim();
+        for (var i = 0; i < DriveItems.Count; i++)
+        {
+            var path = DriveItems[i].DrivePath;
+            if (!string.IsNullOrEmpty(path) &&
+                (path.Equals(normalized, StringComparison.OrdinalIgnoreCase) ||
+                 path.StartsWith(normalized[..Math.Min(2, normalized.Length)], StringComparison.OrdinalIgnoreCase)))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     public void UpdateSettings()
