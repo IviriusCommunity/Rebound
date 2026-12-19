@@ -182,7 +182,7 @@
             PaneToggleRequested="TitleBar_PaneToggleRequested"
             Subtitle="{x:Bind core:Variables.ReboundVersion, Mode=OneTime}">
             <TitleBar.IconSource>
-                <ImageIconSource ImageSource="/Assets/AppIcons/ReboundHub.ico" />
+                <ImageIconSource x:Name="TitleBarIcon" />
             </TitleBar.IconSource>
             <TitleBar.Resources>
                 <!--

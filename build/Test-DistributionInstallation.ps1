@@ -169,9 +169,54 @@ try {
                             }
                         }
                     }
+                    if (!$msixZip.GetEntry('Assets/AppIcons/ReboundHubStore.ico')) {
+                        throw "Store $arch Hub .msix is missing Assets/AppIcons/ReboundHubStore.ico."
+                    }
+                    if ($msixZip.GetEntry('Assets/AppIcons/ReboundHub.ico')) {
+                        throw "Store $arch Hub .msix unexpectedly contains sideload Assets/AppIcons/ReboundHub.ico."
+                    }
+                    $storeLogoEntry = $msixZip.GetEntry('Assets/Package/StoreLogo.scale-200.png')
+                    if (!$storeLogoEntry) {
+                        throw "Store $arch Hub .msix is missing Assets/Package/StoreLogo.scale-200.png."
+                    }
+                    $expectedStoreLogo = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot '../src/system/Rebound.Hub/Assets/PackageStore/StoreLogo.scale-200.png'))
+                    $actualStream = $storeLogoEntry.Open()
+                    $ms = [IO.MemoryStream]::new()
+                    try { $actualStream.CopyTo($ms) } finally { $actualStream.Dispose() }
+                    $actualStoreLogo = $ms.ToArray()
+                    $ms.Dispose()
+                    if ($actualStoreLogo.Length -ne $expectedStoreLogo.Length -or -not [System.Linq.Enumerable]::SequenceEqual($actualStoreLogo, $expectedStoreLogo)) {
+                        throw "Store $arch Hub .msix Assets/Package/StoreLogo.scale-200.png does not match Assets/PackageStore."
+                    }
                 }
                 finally { $msixZip.Dispose() }
-                Write-Host "Verified Store $arch slice ($($pkgNode.FileName)) contains all 5 sub-app bundles and certificates."
+                Write-Host "Verified Store $arch slice ($($pkgNode.FileName)) contains all 5 sub-app bundles, certificates, and Store icon assets."
+            }
+
+            $scale400Node = @($bm.Bundle.Packages.Package | Where-Object { $_.Type -eq 'resource' -and $_.FileName -like '*scale-400*' }) | Select-Object -First 1
+            if ($scale400Node) {
+                $scale400Entry = $bundleZip.GetEntry($scale400Node.FileName)
+                if (!$scale400Entry) { throw "Store .msixbundle entry $($scale400Node.FileName) missing." }
+                $extractedScale400 = Join-Path $tempDir $scale400Node.FileName
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($scale400Entry, $extractedScale400, $true)
+                $scale400Zip = [IO.Compression.ZipFile]::OpenRead($extractedScale400)
+                try {
+                    $scale400LogoEntry = $scale400Zip.GetEntry('Assets/Package/StoreLogo.scale-400.png')
+                    if (!$scale400LogoEntry) {
+                        throw "Store scale-400 resource .msix is missing Assets/Package/StoreLogo.scale-400.png."
+                    }
+                    $expected400 = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot '../src/system/Rebound.Hub/Assets/PackageStore/StoreLogo.scale-400.png'))
+                    $s400 = $scale400LogoEntry.Open()
+                    $ms400 = [IO.MemoryStream]::new()
+                    try { $s400.CopyTo($ms400) } finally { $s400.Dispose() }
+                    $actual400 = $ms400.ToArray()
+                    $ms400.Dispose()
+                    if ($actual400.Length -ne $expected400.Length -or -not [System.Linq.Enumerable]::SequenceEqual($actual400, $expected400)) {
+                        throw "Store scale-400 resource .msix Assets/Package/StoreLogo.scale-400.png does not match Assets/PackageStore."
+                    }
+                }
+                finally { $scale400Zip.Dispose() }
+                Write-Host "Verified Store scale-400 resource package ($($scale400Node.FileName)) matches Assets/PackageStore."
             }
         }
         finally { $bundleZip.Dispose() }

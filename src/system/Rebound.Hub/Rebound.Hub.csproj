@@ -11,7 +11,9 @@
 		<AssemblyName>Rebound.Hub</AssemblyName>
 		<RootNamespace>Rebound.Hub</RootNamespace>
 		<DefaultLanguage>en-US</DefaultLanguage>
-		<ApplicationIcon>Assets\AppIcons\ReboundHub.ico</ApplicationIcon>
+		<IsStoreDistribution Condition="'$(IsStoreDistribution)' == '' and '$(UapAppxPackageBuildMode)' == 'StoreUpload'">true</IsStoreDistribution>
+		<ApplicationIcon Condition="'$(IsStoreDistribution)' != 'true'">Assets\AppIcons\ReboundHub.ico</ApplicationIcon>
+		<ApplicationIcon Condition="'$(IsStoreDistribution)' == 'true'">Assets\AppIcons\ReboundHubStore.ico</ApplicationIcon>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
 	</PropertyGroup>
 
@@ -59,6 +61,7 @@
       <WindowsAppSdkSelfContained>false</WindowsAppSdkSelfContained>
 
       <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+      <DefineConstants Condition="'$(IsStoreDistribution)' == 'true'">$(DefineConstants);STORE_DISTRIBUTION</DefineConstants>
   </PropertyGroup>
 
 	<!-- Versioning -->
@@ -125,6 +128,17 @@
 		<AppxTargetDeviceFamilyItem Include="Windows.Desktop" />
 
 		<Manifest Include="$(ApplicationManifest)" />
+
+		<Content Remove="Assets\PackageStore\**\*" />
+		<Content Remove="Assets\AppIcons\ReboundHubStore.ico" Condition="'$(IsStoreDistribution)' != 'true'" />
+		<Content Remove="Assets\Package\**\*" Condition="'$(IsStoreDistribution)' == 'true'" />
+		<Content Remove="Assets\AppIcons\ReboundHub.ico" Condition="'$(IsStoreDistribution)' == 'true'" />
+
+		<Content Include="Assets\PackageStore\**\*" Condition="'$(IsStoreDistribution)' == 'true'">
+			<Link>Assets\Package\%(RecursiveDir)%(Filename)%(Extension)</Link>
+			<TargetPath>Assets\Package\%(RecursiveDir)%(Filename)%(Extension)</TargetPath>
+			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
+		</Content>
 
 		<Content Update="Assets\**\*">
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>

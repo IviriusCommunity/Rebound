@@ -3,7 +3,9 @@
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+#if !STORE_DISTRIBUTION
 using CommunityToolkit.WinUI.Helpers;
+#endif
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -18,7 +20,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+#if !STORE_DISTRIBUTION
 using System.Net.Http;
+#endif
 using System.Threading.Tasks;
 
 using Windows.System;
@@ -56,6 +60,7 @@ internal sealed partial class ShellPage : Page
     public ShellPage()
     {
         InitializeComponent();
+        TitleBarIcon.ImageSource = new BitmapImage(new Uri(App.HubIconUri));
         NavigationViewControl.SelectedItem = HomeItem;
         NavigateTo(typeof(HomePage));
 
@@ -275,12 +280,20 @@ internal sealed partial class ShellPage : Page
             Suggestions.Add(item);
     }
 
+#if STORE_DISTRIBUTION
+    private void ShellPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        _ = App.ReboundService.EnsureInitializedAsync();
+    }
+#else
     private async void ShellPage_Loaded(object sender, RoutedEventArgs e)
     {
         _ = App.ReboundService.EnsureInitializedAsync();
         await CheckForUpdates();
     }
+#endif
 
+#if !STORE_DISTRIBUTION
     public async Task CheckForUpdates()
     {
         try
@@ -340,6 +353,7 @@ internal sealed partial class ShellPage : Page
             parsed.Revision < 0 ? 0 : parsed.Revision);
         return true;
     }
+#endif
 
     private static async Task LaunchExternalUriAsync(string uri)
     {
@@ -375,9 +389,11 @@ internal sealed partial class ShellPage : Page
                 case "Rebound":
                     NavigateTo(typeof(ReboundPage));
                     break;
+#if !STORE_DISTRIBUTION
                 case "Update":
                     _ = LaunchExternalUriAsync("https://ivirius.com/download/rebound/");
                     break;
+#endif
                 case "Feedback":
                     _ = LaunchExternalUriAsync("https://ivirius.com/contact/");
                     break;

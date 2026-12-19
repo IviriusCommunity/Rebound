@@ -25,6 +25,14 @@ public partial class App : Application
 
     internal static ReboundService ReboundService { get; } = new();
 
+#if STORE_DISTRIBUTION
+    internal const string HubIconFileName = "ReboundHubStore.ico";
+    internal const string HubIconUri = "ms-appx:///Assets/AppIcons/ReboundHubStore.ico";
+#else
+    internal const string HubIconFileName = "ReboundHub.ico";
+    internal const string HubIconUri = "ms-appx:///Assets/AppIcons/ReboundHub.ico";
+#endif
+
     public App() => InitializeComponent();
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
@@ -132,7 +140,7 @@ public partial class App : Application
         MainWindow.AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         MainWindow.AppWindow.TitleBar.ButtonHoverBackgroundColor = Color.FromArgb(80, 120, 120, 120);
         MainWindow.AppWindow.TitleBar.ButtonPressedBackgroundColor = Color.FromArgb(40, 120, 120, 120);
-        MainWindow.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcons", "ReboundHub.ico"));
+        MainWindow.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcons", HubIconFileName));
         MainWindow.Show();
 
         ReboundWindowBackdrop.Register(MainWindow);
