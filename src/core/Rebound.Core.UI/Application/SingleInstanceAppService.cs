@@ -115,7 +115,10 @@ public sealed class SingleInstanceLaunchEventArgs(
 /// Whether to enforce a single instance or allow multiple.
 /// Defaults to <see cref="InstanceMode.Single"/>.
 /// </param>
-public sealed partial class SingleInstanceAppService(string appId, InstanceMode mode = InstanceMode.Single) : IDisposable
+public sealed partial class SingleInstanceAppService(
+    string appId,
+    InstanceMode mode = InstanceMode.Single,
+    string? executionAlias = null) : IDisposable
 {
     private AppInstance? _instance;
     private bool _disposed;
@@ -182,10 +185,13 @@ public sealed partial class SingleInstanceAppService(string appId, InstanceMode 
         }
 
         var args = options?.Arguments ?? GetCurrentLaunchArguments();
+        var targetExecutable = options?.Elevated == true
+            ? ResolveElevatedExecutable(exe)
+            : exe;
 
         var psi = new ProcessStartInfo
         {
-            FileName = exe,
+            FileName = targetExecutable,
             Arguments = args,
             UseShellExecute = options?.Elevated == true, // ShellExecute required for runas
             Verb = options?.Elevated == true ? "runas" : string.Empty
@@ -276,6 +282,21 @@ public sealed partial class SingleInstanceAppService(string appId, InstanceMode 
         return args.Kind == ExtendedActivationKind.Launch
             ? string.Join(" ", System.Environment.GetCommandLineArgs().Skip(1).Select(QuoteWindowsArgument))
             : string.Empty;
+    }
+
+    private string ResolveElevatedExecutable(string fallbackExe)
+    {
+        if (string.IsNullOrWhiteSpace(executionAlias))
+            return fallbackExe;
+
+        // Launching a packaged exe directly from WindowsApps with runas drops package identity.
+        var aliasPath = Path.Combine(
+            System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft",
+            "WindowsApps",
+            executionAlias);
+
+        return File.Exists(aliasPath) ? aliasPath : fallbackExe;
     }
 
     private static string QuoteWindowsArgument(string arg)
