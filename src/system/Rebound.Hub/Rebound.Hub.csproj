@@ -150,6 +150,22 @@
 		</Content>
 	</ItemGroup>
 
+	<Target Name="CopyHubIcon" AfterTargets="Build">
+		<PropertyGroup>
+			<HubIconSource Condition="'$(IsStoreDistribution)' == 'true'">
+				$(MSBuildProjectDirectory)\Assets\AppIcons\ReboundHubStore.ico
+			</HubIconSource>
+			<HubIconSource Condition="'$(IsStoreDistribution)' != 'true'">
+				$(MSBuildProjectDirectory)\Assets\AppIcons\ReboundHub.ico
+			</HubIconSource>
+		</PropertyGroup>
+
+		<Copy
+			SourceFiles="$(HubIconSource)"
+			DestinationFiles="$(TargetDir)Assets\AppIcons\HubIcon.ico"
+			SkipUnchangedFiles="false" />
+	</Target>
+
 	<!-- Project references -->
 	<ItemGroup>
 		<ProjectReference Include="..\..\core\Rebound.Core\Rebound.Core.csproj" />
