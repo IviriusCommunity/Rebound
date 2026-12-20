@@ -60,7 +60,6 @@ internal sealed partial class ShellPage : Page
     public ShellPage()
     {
         InitializeComponent();
-        TitleBarIcon.ImageSource = new BitmapImage(new Uri(App.HubIconUri));
         NavigationViewControl.SelectedItem = HomeItem;
         NavigateTo(typeof(HomePage));
 
