@@ -181,8 +181,12 @@
             IsPaneToggleButtonVisible="True"
             PaneToggleRequested="TitleBar_PaneToggleRequested"
             Subtitle="{x:Bind core:Variables.ReboundVersion, Mode=OneTime}">
+            <!--
+                TitleBar has a bug on Native AOT where the icon cannot be swapped after initialization,
+                and the only solution is to use a shared icon source.
+            -->
             <TitleBar.IconSource>
-                <ImageIconSource ImageSource="/Assets/AppIcons/ReboundHub.ico" />
+                <ImageIconSource ImageSource="/Assets/AppIcons/HubIcon.ico" />
             </TitleBar.IconSource>
             <TitleBar.Resources>
                 <!--
