@@ -27,10 +27,8 @@ public partial class App : Application
 
 #if STORE_DISTRIBUTION
     internal const string HubIconFileName = "ReboundHubStore.ico";
-    internal const string HubIconUri = "ms-appx:///Assets/AppIcons/ReboundHubStore.ico";
 #else
     internal const string HubIconFileName = "ReboundHub.ico";
-    internal const string HubIconUri = "ms-appx:///Assets/AppIcons/ReboundHub.ico";
 #endif
 
     public App() => InitializeComponent();
