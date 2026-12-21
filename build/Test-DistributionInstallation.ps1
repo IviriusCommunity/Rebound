@@ -8,6 +8,22 @@ $components = Join-Path $root 'src/core/forge/Rebound.Forge.Assets/Modding/Packa
 $storeUpload = Join-Path $root 'artifacts/ci/store/Rebound.Hub.msixupload'
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+function Assert-HubTitleBarIcon {
+    param([IO.Compression.ZipArchive]$Archive, [string]$IconName, [string]$Label)
+
+    $titleBarIcon = $Archive.GetEntry('Assets/AppIcons/HubIcon.ico')
+    if (!$titleBarIcon) { throw "$Label is missing Assets/AppIcons/HubIcon.ico." }
+    $expected = $Archive.GetEntry("Assets/AppIcons/$IconName").Open()
+    $actual = $titleBarIcon.Open()
+    try {
+        if ((Get-FileHash -InputStream $actual).Hash -ne (Get-FileHash -InputStream $expected).Hash) {
+            throw "$Label title bar icon does not match $IconName."
+        }
+    }
+    finally { $expected.Dispose(); $actual.Dispose() }
+}
+
 $hubBundlePath = Join-Path $hub 'Rebound.Hub.msixbundle'
 $hubPackageName = $null
 $hubPublisher = $null
@@ -41,6 +57,7 @@ try {
             if (!$innerZip.GetEntry('Assets/AppIcons/ReboundHub.ico') -or $innerZip.GetEntry('Assets/AppIcons/ReboundHubStore.ico')) {
                 throw 'The installer Hub must contain only the local Hub icon.'
             }
+            Assert-HubTitleBarIcon -Archive $innerZip -IconName 'ReboundHub.ico' -Label 'Local Hub'
         }
         finally { $innerZip.Dispose() }
     }
@@ -203,6 +220,7 @@ try {
                     if ($msixZip.GetEntry('Assets/AppIcons/ReboundHub.ico')) {
                         throw "Store $arch Hub .msix unexpectedly contains sideload Assets/AppIcons/ReboundHub.ico."
                     }
+                    Assert-HubTitleBarIcon -Archive $msixZip -IconName 'ReboundHubStore.ico' -Label "Store $arch Hub"
                     $storeLogoEntry = $msixZip.GetEntry('Assets/Package/StoreLogo.scale-200.png')
                     if (!$storeLogoEntry) {
                         throw "Store $arch Hub .msix is missing Assets/Package/StoreLogo.scale-200.png."

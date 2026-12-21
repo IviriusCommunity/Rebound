@@ -174,8 +174,10 @@
 		</ItemGroup>
 	</Target>
 
-	<Target Name="CopyHubIcon" AfterTargets="Build">
+	<!-- Register the title bar's fixed URI before resource indexing and MSIX packaging. -->
+	<Target Name="CopyHubIcon" BeforeTargets="AssignTargetPaths">
 		<PropertyGroup>
+			<HubTitleBarIcon>$(IntermediateOutputPath)HubIcon.ico</HubTitleBarIcon>
 			<HubIconSource Condition="'$(IsStoreDistribution)' == 'true'">
 				$(MSBuildProjectDirectory)\Assets\AppIcons\ReboundHubStore.ico
 			</HubIconSource>
@@ -186,8 +188,16 @@
 
 		<Copy
 			SourceFiles="$(HubIconSource)"
-			DestinationFiles="$(TargetDir)Assets\AppIcons\HubIcon.ico"
-			SkipUnchangedFiles="false" />
+			DestinationFiles="$(HubTitleBarIcon)"
+			SkipUnchangedFiles="true" />
+		<ItemGroup>
+			<Content Include="$(HubTitleBarIcon)">
+				<Link>Assets\AppIcons\HubIcon.ico</Link>
+				<TargetPath>Assets\AppIcons\HubIcon.ico</TargetPath>
+				<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			</Content>
+			<FileWrites Include="$(HubTitleBarIcon)" />
+		</ItemGroup>
 	</Target>
 
 	<!-- Project references -->
