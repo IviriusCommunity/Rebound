@@ -29,6 +29,18 @@ try {
             try { [xml]$appxXml = $appxReader.ReadToEnd() } finally { $appxReader.Dispose() }
             $hubPackageName = $appxXml.Package.Identity.Name
             $hubPublisher = $appxXml.Package.Identity.Publisher
+            if ($hubPackageName -ne 'Rebound.Hub' -or $hubPublisher -ne 'CN=Ivirius Community') {
+                throw 'The installer Hub must use the local Rebound.Hub / CN=Ivirius Community identity.'
+            }
+            if ('rebound-hub' -notin @($appxXml.Package.Applications.Application.Extensions.Extension.Protocol.Name)) {
+                throw 'The local Hub must register rebound-hub:.'
+            }
+            if ($appxXml.Package.Applications.Application.EntryPoint -cne 'Windows.FullTrustApplication') {
+                throw 'The local Hub must use the case-sensitive desktop entry point for protocol activation.'
+            }
+            if (!$innerZip.GetEntry('Assets/AppIcons/ReboundHub.ico') -or $innerZip.GetEntry('Assets/AppIcons/ReboundHubStore.ico')) {
+                throw 'The installer Hub must contain only the local Hub icon.'
+            }
         }
         finally { $innerZip.Dispose() }
     }
@@ -161,6 +173,22 @@ try {
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($innerMsixEntry, $extractedMsix, $true)
                 $msixZip = [IO.Compression.ZipFile]::OpenRead($extractedMsix)
                 try {
+                    $identityReader = [IO.StreamReader]::new($msixZip.GetEntry('AppxManifest.xml').Open())
+                    try { [xml]$storeManifest = $identityReader.ReadToEnd() } finally { $identityReader.Dispose() }
+                    $expectedStoreName = if ($env:REBOUND_STORE_IDENTITY_NAME) { $env:REBOUND_STORE_IDENTITY_NAME.Trim() } else { '464IviriusCompany.45256B36D156E' }
+                    $expectedStorePublisher = if ($env:REBOUND_STORE_PUBLISHER) { $env:REBOUND_STORE_PUBLISHER.Trim() } else { 'CN=91E1A7C5-C41F-4993-AD44-EB2CF692BD6B' }
+                    if ($storeManifest.Package.Identity.Name -ne $expectedStoreName -or $storeManifest.Package.Identity.Publisher -ne $expectedStorePublisher) {
+                        throw "Store $arch Hub has an unexpected Store identity."
+                    }
+                    if ($storeManifest.Package.Identity.Name -eq $hubPackageName -or $storeManifest.Package.Identity.Publisher -eq $hubPublisher) {
+                        throw "Store $arch Hub must have a separate identity from the installer Hub."
+                    }
+                    if ('rebound-hub' -notin @($storeManifest.Package.Applications.Application.Extensions.Extension.Protocol.Name)) {
+                        throw "Store $arch Hub must register rebound-hub:."
+                    }
+                    if ($storeManifest.Package.Applications.Application.EntryPoint -cne 'Windows.FullTrustApplication') {
+                        throw "Store $arch Hub must use the case-sensitive desktop entry point for protocol activation."
+                    }
                     foreach ($name in $componentNames) {
                         foreach ($ext in 'msixbundle','cer') {
                             $expectedPath = "Modding/Packages/$name.$ext"

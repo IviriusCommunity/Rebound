@@ -7,8 +7,9 @@ using DesktopFlyouts;
 
 using Microsoft.UI.Xaml;
 
-using Rebound.Core;
-using Rebound.Forge.Engines;
+using System;
+using System.Threading.Tasks;
+using Windows.System;
 
 namespace Rebound.ServiceHost.Views;
 
@@ -20,8 +21,8 @@ internal sealed partial class SystemTrayFlyout : DesktopFlyout
     }
 
     [RelayCommand]
-    public static void LaunchReboundHub()
-        => ApplicationLaunchEngine.LaunchApp(Variables.ReboundHubPackageFamilyName);
+    public static async Task LaunchReboundHubAsync()
+        => await Launcher.LaunchUriAsync(new("rebound-hub:"));
 
     [RelayCommand]
     public static void ExitRebound()

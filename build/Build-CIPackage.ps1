@@ -10,7 +10,10 @@ param(
     [ValidateSet('SideloadOnly','StoreUpload')]
     [string]$BuildMode = 'SideloadOnly',
     [ValidateSet('Release','Debug')]
-    [string]$Configuration = 'Release'
+    [string]$Configuration = 'Release',
+    [string]$StoreIdentityName,
+    [string]$StorePublisher,
+    [string]$StorePublisherDisplayName
 )
 
 $ErrorActionPreference = 'Stop'
@@ -127,6 +130,16 @@ $arguments = @(
     (Format-MSBuildDirArg -PropertyName 'AppxPackageDir' -DirectoryPath $packageDirectory),
     '-verbosity:minimal', '-nologo'
 )
+
+if ($BuildMode -eq 'StoreUpload') {
+    foreach ($property in 'StoreIdentityName','StorePublisher','StorePublisherDisplayName') {
+        $value = Get-Variable -Name $property -ValueOnly
+        if (![string]::IsNullOrWhiteSpace($value)) {
+            $escaped = $value.Trim().Replace('%', '%25').Replace(';', '%3B').Replace(',', '%2C')
+            $arguments += "-p:$property=$escaped"
+        }
+    }
+}
 
 if ($BuildMode -eq 'SideloadOnly') {
     $arguments += @(

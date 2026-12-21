@@ -32,14 +32,17 @@ Or build only the Microsoft Store `.msixupload`:
 ./build/Build.ps1 -Target Store -Platform All
 ```
 
-Optional overrides (or GitHub repository variables `REBOUND_STORE_IDENTITY_NAME`, `REBOUND_STORE_PUBLISHER`, `REBOUND_STORE_PUBLISHER_DISPLAY_NAME`) can override the Store identity stored in `src/system/Rebound.Hub/Package.appxmanifest`.
+Optional overrides (or GitHub repository variables `REBOUND_STORE_IDENTITY_NAME`, `REBOUND_STORE_PUBLISHER`, `REBOUND_STORE_PUBLISHER_DISPLAY_NAME`) apply only to the Store build. The project generates a Store manifest in its intermediate directory without modifying the local source manifest.
 
-## Signing model
+## Package identities and signing
 
-- **Rebound Hub** uses the Partner Center Store identity (`464IviriusCompany.45256B36D156E` / `CN=91E1A7C5-C41F-4993-AD44-EB2CF692BD6B`).
-  - For EXE/local builds, `Build.ps1` signs `Rebound.Hub.msixbundle` with a temporary self-signed cert matching that publisher and embeds `Rebound.Hub.msixbundle` + `Rebound.Hub.cer` inside `Rebound.Installer.exe`.
-  - For Store builds (`-Target Store` / `All`), `Rebound.Hub` is built unsigned (`UapAppxPackageBuildMode=StoreUpload`) into `artifacts/ci/store/Rebound.Hub.msixupload` for Partner Center signing.
-- **Component packages** (`Rebound.About`, `Rebound.ControlPanel`, `Rebound.Cleanup`, `Rebound.ServiceHost`, `Rebound.Shell`) stay on `CN=Ivirius Community` (`rcz2tbwv5qzb8`) and are signed with a separate temporary certificate. Each bundle exports its matching `.cer` into `Modding/Packages/<arch>/`, and `Rebound.Hub` trusts each component's `.cer` via `CertificateCog` when installing that mod.
+- **Local Rebound Hub** uses `Rebound.Hub` / `CN=Ivirius Community` (`Rebound.Hub_rcz2tbwv5qzb8`). `Build.ps1` signs it with a temporary PFX matching that publisher and embeds its bundle and matching `.cer` in the installer. Component signing certificates remain separate, as before.
+- **Store Rebound Hub** keeps the Partner Center identity `464IviriusCompany.45256B36D156E` / `CN=91E1A7C5-C41F-4993-AD44-EB2CF692BD6B` (`464IviriusCompany.45256B36D156E_cv97sgq4v3516`). Store builds are unsigned uploads for Partner Center signing, with separate intermediate and output directories.
+- **Component packages** (`Rebound.About`, `Rebound.ControlPanel`, `Rebound.Cleanup`, `Rebound.ServiceHost`, `Rebound.Shell`) stay on `CN=Ivirius Community`. Each bundle exports its matching `.cer` into `Modding/Packages/<arch>/` for `CertificateCog`.
+
+Control Panel checks the local and Store package families independently. Each Hub card launches `rebound-hub:` with its corresponding target package family. Other Hub launchers use `rebound-hub:` with the user's Windows protocol association (or its app chooser). The local installer does not remove or migrate a Hub with the Store identity, including earlier sideload builds that used that identity. Both editions still manage the same machine-wide Rebound mods and services.
+
+Direct project builds write packages to `AppPackages/Local/` or `AppPackages/Store/`. CI continues to use an isolated package directory for each invocation.
 
 ## CI verification
 

@@ -73,7 +73,12 @@ public static partial class Variables
     public static readonly string LegacyLaunchArgument = "legacy ";
 
     /// <summary>
-    /// Package Family Name for Rebound Hub (shared across Store and sideload distributions).
+    /// Package Family Name for the local Rebound Hub distribution.
     /// </summary>
-    public const string ReboundHubPackageFamilyName = "464IviriusCompany.45256B36D156E_cv97sgq4v3516";
+    public const string ReboundHubPackageFamilyName = "Rebound.Hub_rcz2tbwv5qzb8";
+
+    /// <summary>
+    /// Package Family Name for the Microsoft Store Rebound Hub distribution.
+    /// </summary>
+    public const string ReboundHubStorePackageFamilyName = "464IviriusCompany.45256B36D156E_cv97sgq4v3516";
 }

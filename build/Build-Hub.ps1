@@ -128,7 +128,7 @@ function Build-MsixPackage {
     Write-Success "Build completed"
 
     $projectDir = [System.IO.Path]::GetDirectoryName($ProjectPath)
-    $appPackagesFolder = Join-Path $projectDir "AppPackages"
+    $appPackagesFolder = Join-Path $projectDir "AppPackages/Local"
 
     Write-Info "Searching for packages in $appPackagesFolder"
 

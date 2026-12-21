@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="ReboundHubLocalCard.Header" xml:space="preserve">
+    <value>Rebound Hub (local)</value>
+  </data>
+  <data name="ReboundHubStoreCard.Header" xml:space="preserve">
+    <value>Rebound Hub (Store)</value>
+  </data>
+  <data name="ReboundHubLocalCard.Description" xml:space="preserve">
+    <value>Instale, desinstale e repare mods do Rebound.</value>
+  </data>
+  <data name="ReboundHubStoreCard.Description" xml:space="preserve">
+    <value>Instale, desinstale e repare mods do Rebound.</value>
+  </data>
+</root>

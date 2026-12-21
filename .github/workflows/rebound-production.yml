@@ -16,6 +16,10 @@ jobs:
     name: Build signed distribution
     runs-on: windows-2025-vs2026
     timeout-minutes: 120
+    env:
+      REBOUND_STORE_IDENTITY_NAME: ${{ vars.REBOUND_STORE_IDENTITY_NAME }}
+      REBOUND_STORE_PUBLISHER: ${{ vars.REBOUND_STORE_PUBLISHER }}
+      REBOUND_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.REBOUND_STORE_PUBLISHER_DISPLAY_NAME }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/steps/setup_build
@@ -24,10 +28,6 @@ jobs:
         run: dotnet run --project tests/Rebound.Injection.Tests -c Release -p:Platform=x64 -- . --filesystem-only
       - name: Build hooks, sign packages, publish installers and Store upload
         shell: pwsh
-        env:
-          REBOUND_STORE_IDENTITY_NAME: ${{ vars.REBOUND_STORE_IDENTITY_NAME }}
-          REBOUND_STORE_PUBLISHER: ${{ vars.REBOUND_STORE_PUBLISHER }}
-          REBOUND_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.REBOUND_STORE_PUBLISHER_DISPLAY_NAME }}
         run: ./build/Build.ps1 -Target All -Platform All
       - name: Verify certificate trust, bundle installs and Store upload
         shell: pwsh

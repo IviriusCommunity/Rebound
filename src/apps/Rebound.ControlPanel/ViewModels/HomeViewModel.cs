@@ -24,6 +24,8 @@ internal partial class HomeViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsReboundHubInstalled { get; set; }
 
+    [ObservableProperty] public partial bool IsReboundHubStoreInstalled { get; set; }
+
     [ObservableProperty] public partial bool IsReboundShellInstalled { get; set; }
 
     [ObservableProperty] public partial bool IsWintoysInstalled { get; set; }

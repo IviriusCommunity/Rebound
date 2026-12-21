@@ -12,6 +12,14 @@
 		<RootNamespace>Rebound.Hub</RootNamespace>
 		<DefaultLanguage>en-US</DefaultLanguage>
 		<IsStoreDistribution Condition="'$(IsStoreDistribution)' == '' and '$(UapAppxPackageBuildMode)' == 'StoreUpload'">true</IsStoreDistribution>
+		<StoreIdentityName Condition="'$(StoreIdentityName)' == ''">464IviriusCompany.45256B36D156E</StoreIdentityName>
+		<StorePublisher Condition="'$(StorePublisher)' == ''">CN=91E1A7C5-C41F-4993-AD44-EB2CF692BD6B</StorePublisher>
+		<StorePublisherDisplayName Condition="'$(StorePublisherDisplayName)' == ''">Ivirius Community</StorePublisherDisplayName>
+		<!-- Prevent cached Store binaries, assets or manifests from leaking into local builds. -->
+		<IntermediateOutputPath Condition="'$(IsStoreDistribution)' == 'true'">obj\Store\$(Platform)\$(Configuration)\</IntermediateOutputPath>
+		<OutputPath Condition="'$(IsStoreDistribution)' == 'true'">bin\Store\$(Platform)\$(Configuration)\</OutputPath>
+		<AppxPackageDir Condition="'$(AppxPackageDir)' == '' and '$(IsStoreDistribution)' == 'true'">$(MSBuildProjectDirectory)\AppPackages\Store\</AppxPackageDir>
+		<AppxPackageDir Condition="'$(AppxPackageDir)' == '' and '$(IsStoreDistribution)' != 'true'">$(MSBuildProjectDirectory)\AppPackages\Local\</AppxPackageDir>
 		<ApplicationIcon Condition="'$(IsStoreDistribution)' != 'true'">Assets\AppIcons\ReboundHub.ico</ApplicationIcon>
 		<ApplicationIcon Condition="'$(IsStoreDistribution)' == 'true'">Assets\AppIcons\ReboundHubStore.ico</ApplicationIcon>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
@@ -149,6 +157,22 @@
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
 	</ItemGroup>
+
+	<!-- Keep the source manifest local. Store builds transform a private copy before identity is read. -->
+	<Target Name="PrepareHubStoreManifest" BeforeTargets="_ValidatePresenceOfAppxManifestItems"
+			Condition="'$(IsStoreDistribution)' == 'true'">
+		<PropertyGroup>
+			<HubStoreManifest>$(IntermediateOutputPath)Store\Package.appxmanifest</HubStoreManifest>
+		</PropertyGroup>
+		<Copy SourceFiles="$(MSBuildProjectDirectory)\Package.appxmanifest" DestinationFiles="$(HubStoreManifest)" />
+		<XmlPoke XmlInputPath="$(HubStoreManifest)" Query="/*[local-name()='Package']/*[local-name()='Identity']/@Name" Value="$(StoreIdentityName)" />
+		<XmlPoke XmlInputPath="$(HubStoreManifest)" Query="/*[local-name()='Package']/*[local-name()='Identity']/@Publisher" Value="$(StorePublisher)" />
+		<XmlPoke XmlInputPath="$(HubStoreManifest)" Query="/*[local-name()='Package']/*[local-name()='Properties']/*[local-name()='PublisherDisplayName']" Value="$(StorePublisherDisplayName)" />
+		<ItemGroup>
+			<AppxManifest Remove="@(AppxManifest)" />
+			<AppxManifest Include="$(HubStoreManifest)" />
+		</ItemGroup>
+	</Target>
 
 	<Target Name="CopyHubIcon" AfterTargets="Build">
 		<PropertyGroup>

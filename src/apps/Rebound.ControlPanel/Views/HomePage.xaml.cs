@@ -69,6 +69,7 @@ internal sealed partial class HomePage : Page
 
             // Rebound Hub query
             var (hubInstalled, _) = await Catalog.ReboundHub.UpdateIntegrityAsync().ConfigureAwait(true);
+            var (hubStoreInstalled, _) = await Catalog.ReboundHubStore.UpdateIntegrityAsync().ConfigureAwait(true);
 
             // Rebound Shell query
             var shellMod = Catalog.Mods
@@ -97,10 +98,11 @@ internal sealed partial class HomePage : Page
             await DispatcherQueue.EnqueueAsync(() =>
             {
                 ViewModel.IsReboundHubInstalled = hubInstalled;
+                ViewModel.IsReboundHubStoreInstalled = hubStoreInstalled;
                 ViewModel.IsReboundShellInstalled = shellInstalled;
                 ViewModel.IsWintoysInstalled = wintoysInstalled;
                 ViewModel.IsPowerToysInstalled = powerToysInstalled;
-                ViewModel.HasReboundApps = hubInstalled || shellInstalled;
+                ViewModel.HasReboundApps = hubInstalled || hubStoreInstalled || shellInstalled;
                 ViewModel.Has3rdPartyApps = wintoysInstalled || powerToysInstalled;
             }).ConfigureAwait(true);
         }
@@ -194,11 +196,14 @@ internal sealed partial class HomePage : Page
     }
 
     [RelayCommand]
-    public static void LaunchReboundHub()
+    public static async Task LaunchReboundHubAsync(string packageFamilyName)
     {
         try
         {
-            ApplicationLaunchEngine.LaunchApp(Variables.ReboundHubPackageFamilyName);
+            await Launcher.LaunchUriAsync(new("rebound-hub:"), new LauncherOptions
+            {
+                TargetApplicationPackageFamilyName = packageFamilyName
+            });
         }
         catch (Exception ex)
         {

@@ -91,6 +91,16 @@ public static class LegacyReboundRemover
                     {
                         if (proc.Id == currentPid)
                             continue;
+                        // Both packaged Hub editions share the executable name with the old unpackaged Hub.
+                        if (processName == "Rebound.Hub")
+                        {
+                            var executable = proc.MainModule?.FileName;
+                            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                            if (executable is null ||
+                                !(executable.StartsWith(Path.Combine(programFiles, "Rebound") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                                  executable.StartsWith(Path.Combine(programFiles, "ReboundHub") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                                continue;
+                        }
                         proc.Kill(true);
                         proc.WaitForExit(5000);
                     }

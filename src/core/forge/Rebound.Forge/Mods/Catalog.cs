@@ -1132,19 +1132,39 @@ public partial class Catalog : ObservableObject
                 Id = new Guid("2ba8d562-9d00-4a13-b4d2-c949e3e41440"),
                 Cogs =
                 [
-                    new ProcessKillCog()
-                    {
-                        CogName = "Rebound Hub Process Kill",
-                        CogId = new("24a06efd-06e1-45e2-a30c-22f9516add5f"),
-                        ProcessName = "Rebound.Hub",
-                        RequiresElevation = true,
-                        KillOn = ProcessKillOn.Remove
-                    },
                     new PackageCog()
                     {
                         CogName = "Rebound Hub Package",
                         CogId = new("71951744-33f4-44d1-bd6a-4dad64c47b1f"),
                         Target = new PackageTarget(PackageTargetType.Local, Path.Combine(AppContext.BaseDirectory, "Hub", "Rebound.Hub.msixbundle"), PackageFamilyName: Variables.ReboundHubPackageFamilyName),
+                        DoPackageManagementOn = PackageManagementTriggeredOn.Both
+                    },
+                ],
+            }
+        ]
+    };
+
+    /// <summary>
+    /// Store Hub declaration for installation status queries, separate from the installer-owned local Hub.
+    /// Not part of Mods: installing/removing the local Hub must never manage the Store Hub.
+    /// </summary>
+    public readonly static Mod ReboundHubStore = new()
+    {
+        Name = "Rebound Hub (Store)",
+        Id = new Guid("8c157c4d-ebdd-4da8-b5fb-b08713949778"),
+        Variants =
+        [
+            new()
+            {
+                Name = "Default",
+                Id = new Guid("cb1af08b-c522-4fad-a053-e0275408d4c7"),
+                Cogs =
+                [
+                    new PackageCog()
+                    {
+                        CogName = "Rebound Hub Store Package",
+                        CogId = new("4905c0bb-3547-496d-9a41-a81e86a59460"),
+                        Target = new PackageTarget(PackageTargetType.Store, PackageFamilyName: Variables.ReboundHubStorePackageFamilyName),
                         DoPackageManagementOn = PackageManagementTriggeredOn.Both
                     },
                 ],
