@@ -92,14 +92,15 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
         if (LegacyLaunchService.IsNotificationActivation(e)) return;
         try
         {
-            Debug.WriteLine(e.LaunchArguments);
-
             // Extract the raw argument string from the activation payload
             var arguments = e.LaunchArguments;
 
             _validatedItem = ResolveFromArgs(arguments);
 
-            var isReboundInstalled = await ReboundPresenceEngine.IsReboundInstalledAsync();
+            // Set locale
+            global::Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = string.Empty;
+
+            var isReboundInstalled = await ReboundPresenceEngine.IsReboundInstalledAsync().ConfigureAwait(true);
 
             // Check if Rebound is installed or not
             if (!isReboundInstalled)

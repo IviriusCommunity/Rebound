@@ -75,10 +75,10 @@ public static partial class Variables
     /// <summary>
     /// Package Family Name for the local Rebound Hub distribution.
     /// </summary>
-    public const string ReboundHubPackageFamilyName = "Rebound.Hub_rcz2tbwv5qzb8";
+    public static readonly string ReboundHubPackageFamilyName = "Rebound.Hub_rcz2tbwv5qzb8";
 
     /// <summary>
     /// Package Family Name for the Microsoft Store Rebound Hub distribution.
     /// </summary>
-    public const string ReboundHubStorePackageFamilyName = "464IviriusCompany.45256B36D156E_cv97sgq4v3516";
+    public static readonly string ReboundHubStorePackageFamilyName = "464IviriusCompany.45256B36D156E_cv97sgq4v3516";
 }

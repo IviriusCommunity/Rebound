@@ -1164,7 +1164,7 @@ public partial class Catalog : ObservableObject
                     {
                         CogName = "Rebound Hub Store Package",
                         CogId = new("4905c0bb-3547-496d-9a41-a81e86a59460"),
-                        Target = new PackageTarget(PackageTargetType.Store, PackageFamilyName: Variables.ReboundHubStorePackageFamilyName),
+                        Target = new PackageTarget(PackageTargetType.Store, PackageFamilyName: Variables.ReboundHubStorePackageFamilyName, StoreProductId: "9NHPTDBXSNVD"),
                         DoPackageManagementOn = PackageManagementTriggeredOn.Both
                     },
                 ],
