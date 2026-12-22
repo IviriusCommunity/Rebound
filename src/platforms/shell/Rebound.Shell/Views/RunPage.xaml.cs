@@ -219,7 +219,7 @@ internal sealed partial class RunWindow : Page
     {
         double scale =
             App.RunWindow?.Content?.XamlRoot?.RasterizationScale
-            ?? App.RunFlyout?.XamlRoot?.RasterizationScale
+            ?? App.RunFlyout?.RunPage?.XamlRoot?.RasterizationScale
             ?? 1.0;
 
         int iconSize = Math.Max(16, (int)(32 * scale));

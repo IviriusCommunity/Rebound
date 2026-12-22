@@ -12,6 +12,14 @@
 		<RootNamespace>Rebound.Hub</RootNamespace>
 		<DefaultLanguage>en-US</DefaultLanguage>
 		<IsStoreDistribution Condition="'$(IsStoreDistribution)' == '' and '$(UapAppxPackageBuildMode)' == 'StoreUpload'">true</IsStoreDistribution>
+		<StoreIdentityName Condition="'$(StoreIdentityName)' == ''">464IviriusCompany.45256B36D156E</StoreIdentityName>
+		<StorePublisher Condition="'$(StorePublisher)' == ''">CN=91E1A7C5-C41F-4993-AD44-EB2CF692BD6B</StorePublisher>
+		<StorePublisherDisplayName Condition="'$(StorePublisherDisplayName)' == ''">Ivirius Community</StorePublisherDisplayName>
+		<!-- Prevent cached Store binaries, assets or manifests from leaking into local builds. -->
+		<IntermediateOutputPath Condition="'$(IsStoreDistribution)' == 'true'">obj\Store\$(Platform)\$(Configuration)\</IntermediateOutputPath>
+		<OutputPath Condition="'$(IsStoreDistribution)' == 'true'">bin\Store\$(Platform)\$(Configuration)\</OutputPath>
+		<AppxPackageDir Condition="'$(AppxPackageDir)' == '' and '$(IsStoreDistribution)' == 'true'">$(MSBuildProjectDirectory)\AppPackages\Store\</AppxPackageDir>
+		<AppxPackageDir Condition="'$(AppxPackageDir)' == '' and '$(IsStoreDistribution)' != 'true'">$(MSBuildProjectDirectory)\AppPackages\Local\</AppxPackageDir>
 		<ApplicationIcon Condition="'$(IsStoreDistribution)' != 'true'">Assets\AppIcons\ReboundHub.ico</ApplicationIcon>
 		<ApplicationIcon Condition="'$(IsStoreDistribution)' == 'true'">Assets\AppIcons\ReboundHubStore.ico</ApplicationIcon>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
@@ -86,27 +94,27 @@
 
 	<!-- Shared package versions -->
 	<PropertyGroup>
-		<CommunityToolkitWinUIVersion>8.2.251219</CommunityToolkitWinUIVersion>
+		<CommunityToolkitWinUIVersion>8.3.261208</CommunityToolkitWinUIVersion>
 	</PropertyGroup>
 
 	<!-- NuGet dependencies -->
 	<ItemGroup>
 		<!-- Windows interop -->
-		<PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.333">
+		<PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.382">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
 
 		<!-- Windows App SDK -->
-		<PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
-		<PackageReference Include="WinUIEx" Version="2.9.3" />
+		<PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+		<PackageReference Include="WinUIEx" Version="2.10.0" />
 
 		<!-- Excluded runtime and compile assets -->
-		<PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.6.5" ExcludeAssets="all" />
-		<PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.6.5" ExcludeAssets="all" />
-		<PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" ExcludeAssets="all" />
-		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" ExcludeAssets="all" />
-		<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" ExcludeAssets="all" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.AI" Version="2.7.2" ExcludeAssets="all" />
+		<PackageReference Include="Microsoft.WindowsAppSDK.ML" Version="2.7.2" ExcludeAssets="all" />
+		<PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.6.93" ExcludeAssets="all" />
+		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" ExcludeAssets="all" />
+		<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" ExcludeAssets="all" />
 
 		<!-- CommunityToolkit -->
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -120,7 +128,7 @@
 		<PackageReference Include="CommunityToolkit.WinUI.Helpers" Version="$(CommunityToolkitWinUIVersion)" />
 		<PackageReference Include="CommunityToolkit.WinUI.Media" Version="$(CommunityToolkitWinUIVersion)" />
 		<PackageReference Include="CommunityToolkit.WinUI.Triggers" Version="$(CommunityToolkitWinUIVersion)" />
-		<PackageReference Include="CommunityToolkit.Labs.WinUI.DependencyPropertyGenerator" Version="0.1.260203-build.2518" />
+		<PackageReference Include="CommunityToolkit.Labs.WinUI.DependencyPropertyGenerator" Version="0.1.261207-build.2773" />
 	</ItemGroup>
 
 	<!-- Application content and XAML -->
@@ -150,8 +158,26 @@
 		</Content>
 	</ItemGroup>
 
-	<Target Name="CopyHubIcon" AfterTargets="Build">
+	<!-- Keep the source manifest local. Store builds transform a private copy before identity is read. -->
+	<Target Name="PrepareHubStoreManifest" BeforeTargets="_ValidatePresenceOfAppxManifestItems"
+			Condition="'$(IsStoreDistribution)' == 'true'">
 		<PropertyGroup>
+			<HubStoreManifest>$(IntermediateOutputPath)Store\Package.appxmanifest</HubStoreManifest>
+		</PropertyGroup>
+		<Copy SourceFiles="$(MSBuildProjectDirectory)\Package.appxmanifest" DestinationFiles="$(HubStoreManifest)" />
+		<XmlPoke XmlInputPath="$(HubStoreManifest)" Query="/*[local-name()='Package']/*[local-name()='Identity']/@Name" Value="$(StoreIdentityName)" />
+		<XmlPoke XmlInputPath="$(HubStoreManifest)" Query="/*[local-name()='Package']/*[local-name()='Identity']/@Publisher" Value="$(StorePublisher)" />
+		<XmlPoke XmlInputPath="$(HubStoreManifest)" Query="/*[local-name()='Package']/*[local-name()='Properties']/*[local-name()='PublisherDisplayName']" Value="$(StorePublisherDisplayName)" />
+		<ItemGroup>
+			<AppxManifest Remove="@(AppxManifest)" />
+			<AppxManifest Include="$(HubStoreManifest)" />
+		</ItemGroup>
+	</Target>
+
+	<!-- Register the title bar's fixed URI before resource indexing and MSIX packaging. -->
+	<Target Name="CopyHubIcon" BeforeTargets="AssignTargetPaths">
+		<PropertyGroup>
+			<HubTitleBarIcon>$(IntermediateOutputPath)HubIcon.ico</HubTitleBarIcon>
 			<HubIconSource Condition="'$(IsStoreDistribution)' == 'true'">
 				$(MSBuildProjectDirectory)\Assets\AppIcons\ReboundHubStore.ico
 			</HubIconSource>
@@ -162,8 +188,16 @@
 
 		<Copy
 			SourceFiles="$(HubIconSource)"
-			DestinationFiles="$(TargetDir)Assets\AppIcons\HubIcon.ico"
-			SkipUnchangedFiles="false" />
+			DestinationFiles="$(HubTitleBarIcon)"
+			SkipUnchangedFiles="true" />
+		<ItemGroup>
+			<Content Include="$(HubTitleBarIcon)">
+				<Link>Assets\AppIcons\HubIcon.ico</Link>
+				<TargetPath>Assets\AppIcons\HubIcon.ico</TargetPath>
+				<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			</Content>
+			<FileWrites Include="$(HubTitleBarIcon)" />
+		</ItemGroup>
 	</Target>
 
 	<!-- Project references -->

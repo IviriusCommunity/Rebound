@@ -214,13 +214,9 @@ public partial class App : Application
         if (Volatile.Read(ref _shuttingDown) != 0)
             return;
 
-        if (sender is SystemTrayIcon trayIcon && trayIcon.TryGetBounds(out var bounds))
+        if (sender is SystemTrayIcon trayIcon && trayIcon.TryGetBounds(out _))
         {
-            TrayMenuFlyout?.Show(DesktopFlyoutPosition.ForTaskbarAnchor(new()
-            {
-                X = bounds.X + bounds.Width / 2,
-                Y = bounds.Y
-            }));
+            TrayMenuFlyout?.Show(DesktopFlyoutPosition.ForTrayIcon(trayIcon));
         }
     }
 }

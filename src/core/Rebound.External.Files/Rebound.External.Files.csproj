@@ -26,15 +26,23 @@
 
 	<ItemGroup>
 		<PackageReference Include="Dongle.GuidRVAGen" Version="1.0.5" />
-		<PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.264">
+		<PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.382">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="OwlCore.Storage" Version="0.14.0" />
+		<PackageReference Include="OwlCore.Storage" Version="0.15.1" />
 	</ItemGroup>
 
 	<ItemGroup>
 	  <ProjectReference Include="..\Rebound.Core\Rebound.Core.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- CsWin32's shared IVTable helper has private protected members used by these generated COM bindings. -->
+		<InternalsVisibleTo Include="Rebound.Forge" />
+		<InternalsVisibleTo Include="Rebound.Hub" />
+		<InternalsVisibleTo Include="Rebound.ControlPanel" />
+		<InternalsVisibleTo Include="Rebound.Shell" />
 	</ItemGroup>
 
 </Project>

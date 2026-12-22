@@ -74,7 +74,6 @@ $targetPlatforms = switch ($Platform) {
 $root = (Resolve-Path "$PSScriptRoot/..").Path
 $assets = Join-Path $root 'src/core/forge/Rebound.Forge.Assets'
 $installer = Join-Path $root 'eng/Rebound.Installer'
-$hubManifestPath = Join-Path $root 'src/system/Rebound.Hub/Package.appxmanifest'
 $stageRoot = Join-Path $root $(if ($Local) { 'artifacts/local' } else { 'artifacts/ci' })
 
 if (!$SkipVersionUpdate) {
@@ -83,11 +82,6 @@ if (!$SkipVersionUpdate) {
     if ($LASTEXITCODE -ne 0) { throw 'Version update failed.' }
 }
 
-$originalHubManifest = $null
-$hasStoreOverride = ![string]::IsNullOrWhiteSpace($StoreIdentityName) -or
-    ![string]::IsNullOrWhiteSpace($StorePublisher) -or
-    ![string]::IsNullOrWhiteSpace($StorePublisherDisplayName)
-
 $subAppsPublisher = 'CN=Ivirius Community'
 $previousPassword = $env:PackageCertificatePassword
 $subAppsCert = $null
@@ -95,24 +89,6 @@ $hubCert = $null
 $producedArtifacts = [System.Collections.Generic.List[string]]::new()
 
 try {
-    if ($hasStoreOverride) {
-        $originalHubManifest = [IO.File]::ReadAllText($hubManifestPath)
-        [xml]$manifestXml = $originalHubManifest
-        if (![string]::IsNullOrWhiteSpace($StoreIdentityName)) {
-            $manifestXml.Package.Identity.Name = $StoreIdentityName.Trim()
-        }
-        if (![string]::IsNullOrWhiteSpace($StorePublisher)) {
-            $manifestXml.Package.Identity.Publisher = $StorePublisher.Trim()
-        }
-        if (![string]::IsNullOrWhiteSpace($StorePublisherDisplayName)) {
-            $manifestXml.Package.Properties.PublisherDisplayName = $StorePublisherDisplayName.Trim()
-        }
-        $manifestXml.Save($hubManifestPath)
-    }
-
-    [xml]$hubManifest = Get-Content -LiteralPath $hubManifestPath -Raw
-    $hubPublisher = $hubManifest.Package.Identity.Publisher
-
     # MSBuild reads this property from its environment, keeping the password off the command line.
     $env:PackageCertificatePassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     $password = ConvertTo-SecureString $env:PackageCertificatePassword -AsPlainText -Force
@@ -121,8 +97,8 @@ try {
     Write-Host "Signing Rebound sub-apps with $subAppsPublisher ($($subAppsCert.Certificate.Thumbprint))"
 
     if ($Target -in 'Installer','All') {
-        $hubCert = New-TemporarySigningPfx -Subject $hubPublisher -FriendlyName 'Rebound Hub sideload signing' -Password $password
-        Write-Host "Signing Rebound Hub sideload bundle with $hubPublisher ($($hubCert.Certificate.Thumbprint))"
+        $hubCert = New-TemporarySigningPfx -Subject $subAppsPublisher -FriendlyName 'Rebound Hub sideload signing' -Password $password
+        Write-Host "Signing Rebound Hub sideload bundle with $subAppsPublisher ($($hubCert.Certificate.Thumbprint))"
     }
 
     & "$PSScriptRoot/Build-DLLs.ps1" -Platforms $targetPlatforms
@@ -174,7 +150,8 @@ try {
         $storePlatforms = if ($targetPlatforms.Count -eq 2) { 'x64|ARM64' } else { $targetPlatforms[0] }
         $stageStore = Join-Path $stageRoot 'store'
         & "$PSScriptRoot/Build-CIPackage.ps1" -Name Rebound.Hub -OutputDirectory $stageStore `
-            -Platform $storePlatforms -BuildMode StoreUpload -Configuration $Configuration
+            -Platform $storePlatforms -BuildMode StoreUpload -Configuration $Configuration `
+            -StoreIdentityName $StoreIdentityName -StorePublisher $StorePublisher -StorePublisherDisplayName $StorePublisherDisplayName
         $producedArtifacts.Add((Join-Path $stageStore 'Rebound.Hub.msixupload'))
     }
 
@@ -187,7 +164,4 @@ finally {
     $env:PackageCertificatePassword = $previousPassword
     Remove-TemporarySigningPfx -Handle $subAppsCert
     Remove-TemporarySigningPfx -Handle $hubCert
-    if ($null -ne $originalHubManifest) {
-        [IO.File]::WriteAllText($hubManifestPath, $originalHubManifest)
-    }
 }

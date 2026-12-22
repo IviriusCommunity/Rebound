@@ -8,6 +8,7 @@ on:
       - 'build/**'
       - 'tests/Rebound.Injection.Tests/**'
       - 'var/**'
+      - 'Directory.Build.props'
       - 'global.json'
       - 'Rebound.slnx'
       - '.github/workflows/**'

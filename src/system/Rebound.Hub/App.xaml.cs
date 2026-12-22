@@ -21,7 +21,7 @@ namespace Rebound.Hub;
 
 public partial class App : Application
 {
-    private SingleInstanceAppService SingleInstanceAppService { get; } = new("Rebound.Hub");
+    private SingleInstanceAppService SingleInstanceAppService { get; } = new(Windows.ApplicationModel.Package.Current.Id.FamilyName);
 
     internal static ReboundService ReboundService { get; } = new();
 

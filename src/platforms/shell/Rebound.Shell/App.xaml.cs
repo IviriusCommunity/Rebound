@@ -275,13 +275,11 @@ public partial class App : Application
     }
 
     private static RunWindow? GetFlyoutRunPage()
-        => RunFlyout is { Islands.Count: > 0 }
-            ? (RunFlyout.Islands[0].Content as Frame)?.Content as RunWindow
-            : null;
+        => RunFlyout?.RunPage;
 
     private static void BringFlyoutToForeground()
     {
-        if (RunFlyout?.XamlRoot?.ContentIslandEnvironment is not { } islandEnv)
+        if (GetFlyoutRunPage()?.XamlRoot?.ContentIslandEnvironment is not { } islandEnv)
             return;
 
         var appWindow = AppWindow.GetFromWindowId(islandEnv.AppWindowId);

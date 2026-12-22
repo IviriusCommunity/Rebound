@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:behaviors="using:CommunityToolkit.WinUI.Behaviors"
     xmlns:converters="using:CommunityToolkit.WinUI.Converters"
+    xmlns:core="using:Rebound.Core"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:header="using:WinUIGallery.Controls"
     xmlns:interactivity="using:Microsoft.Xaml.Interactivity"
@@ -217,13 +218,26 @@
                         Text="Rebound specific"
                         Visibility="{x:Bind ViewModel.HasReboundApps, Mode=OneWay}" />
                     <toolkit:SettingsCard
+                        x:Uid="ReboundHubLocalCard"
                         Command="{x:Bind LaunchReboundHubCommand}"
-                        Description="Install, uninstall, and repair Rebound mods."
-                        Header="Rebound Hub"
+                        CommandParameter="{x:Bind core:Variables.ReboundHubPackageFamilyName}"
                         IsClickEnabled="True"
                         Visibility="{x:Bind ViewModel.IsReboundHubInstalled, Mode=OneWay}">
                         <toolkit:SettingsCard.HeaderIcon>
                             <ImageIcon Source="/Assets/Apps/ReboundHub.ico" />
+                        </toolkit:SettingsCard.HeaderIcon>
+                        <toolkit:SettingsCard.ActionIcon>
+                            <FontIcon Glyph="&#xE8A7;" />
+                        </toolkit:SettingsCard.ActionIcon>
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard
+                        x:Uid="ReboundHubStoreCard"
+                        Command="{x:Bind LaunchReboundHubCommand}"
+                        CommandParameter="{x:Bind core:Variables.ReboundHubStorePackageFamilyName}"
+                        IsClickEnabled="True"
+                        Visibility="{x:Bind ViewModel.IsReboundHubStoreInstalled, Mode=OneWay}">
+                        <toolkit:SettingsCard.HeaderIcon>
+                            <ImageIcon Source="/Assets/Apps/ReboundHubStore.ico" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <toolkit:SettingsCard.ActionIcon>
                             <FontIcon Glyph="&#xE8A7;" />
