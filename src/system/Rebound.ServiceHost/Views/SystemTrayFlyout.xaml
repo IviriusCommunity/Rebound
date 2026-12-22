@@ -8,9 +8,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:me="using:DesktopFlyouts"
     mc:Ignorable="d">
-    <me:DesktopFlyoutIsland
-        Width="400"
-        Height="200">
+    <me:DesktopFlyoutIsland Width="420" Height="200">
         <Grid>
             <StackPanel Margin="24">
                 <TextBlock

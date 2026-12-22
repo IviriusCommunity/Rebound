@@ -206,20 +206,23 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <controls:Segmented
-                    x:Name="segmentedControl"
+                <SelectorBar
                     Padding="8"
                     HorizontalAlignment="Stretch"
                     Background="{ThemeResource ControlOnImageFillColorDefaultBrush}"
                     BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                     BorderThickness="0,1,0,0"
                     CornerRadius="0"
-                    SelectedIndex="0"
-                    Style="{StaticResource PivotSegmentedStyle}"
                     Visibility="{x:Bind ViewModel.ShowTabs, Mode=OneWay}">
-                    <controls:SegmentedItem x:Uid="InformationSegmentedItem" Icon="{ui:FontIcon Glyph=&#xE946;}" />
-                    <controls:SegmentedItem x:Uid="LicenseSegmentedItem" Icon="{ui:FontIcon Glyph=&#xEB95;}" />
-                </controls:Segmented>
+                    <SelectorBarItem
+                        x:Name="informationItem"
+                        Icon="{ui:FontIcon Glyph=&#xE946;}"
+                        Text="Information" />
+                    <SelectorBarItem
+                        x:Name="licenseItem"
+                        Icon="{ui:FontIcon Glyph=&#xEB95;}"
+                        Text="License" />
+                </SelectorBar>
                 <Button
                     Margin="8,0"
                     Padding="8"
@@ -234,430 +237,426 @@
                         <TextBlock x:Uid="ViewMore" />
                     </StackPanel>
                 </Button>
-                <controls:SwitchPresenter Grid.Row="1" Value="{x:Bind segmentedControl.SelectedIndex, Mode=OneWay}">
-                    <controls:Case>
-                        <controls:Case.Value>
-                            <x:Int32>0</x:Int32>
-                        </controls:Case.Value>
-                        <Grid animations:Implicit.HideAnimations="{StaticResource HideTransitions}" animations:Implicit.ShowAnimations="{StaticResource ShowTransitions}">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="*" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                <Grid Grid.Row="1">
+                    <Grid
+                        animations:Implicit.HideAnimations="{StaticResource HideTransitions}"
+                        animations:Implicit.ShowAnimations="{StaticResource ShowTransitions}"
+                        Visibility="{x:Bind informationItem.IsSelected, Mode=OneWay}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                            <!--  Windows version  -->
-                            <Border
-                                Background="{ThemeResource LayerFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="0,1,0,0">
-                                <Grid Padding="16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon
-                                        VerticalAlignment="Top"
-                                        FontSize="16"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        Glyph="&#xF167;" />
-                                    <StackPanel Grid.Column="2" Spacing="10">
+                        <!--  Windows version  -->
+                        <Border
+                            Background="{ThemeResource LayerFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0">
+                            <Grid Padding="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon
+                                    VerticalAlignment="Top"
+                                    FontSize="16"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="&#xF167;" />
+                                <StackPanel Grid.Column="2" Spacing="10">
+                                    <TextBlock
+                                        x:Uid="MicrosoftWindowsHeading"
+                                        Margin="0,-3,0,8"
+                                        FontWeight="SemiBold"
+                                        TextWrapping="WrapWholeWords" />
+                                    <Grid ColumnSpacing="16" RowSpacing="4">
+
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock x:Uid="VersionLabel" TextWrapping="WrapWholeWords" />
                                         <TextBlock
-                                            x:Uid="MicrosoftWindowsHeading"
-                                            Margin="0,-3,0,8"
-                                            FontWeight="SemiBold"
+                                            x:Uid="EditionLabel"
+                                            Grid.Row="1"
                                             TextWrapping="WrapWholeWords" />
-                                        <Grid ColumnSpacing="16" RowSpacing="4">
+                                        <TextBlock
+                                            x:Uid="InstalledOnLabel"
+                                            Grid.Row="2"
+                                            TextWrapping="WrapWholeWords" />
+                                        <TextBlock
+                                            x:Uid="ComputerNameLabel"
+                                            Grid.Row="3"
+                                            TextWrapping="WrapWholeWords" />
 
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                                            IsTextSelectionEnabled="True"
+                                            Text="{x:Bind ViewModel.DetailedWindowsVersion, Mode=OneWay}"
+                                            TextWrapping="WrapWholeWords" />
+                                        <TextBlock
+                                            Grid.Row="1"
+                                            Grid.Column="1"
+                                            Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                                            IsTextSelectionEnabled="True"
+                                            Text="{x:Bind ViewModel.OSName, Mode=OneWay}"
+                                            TextWrapping="WrapWholeWords" />
+                                        <TextBlock
+                                            Grid.Row="2"
+                                            Grid.Column="1"
+                                            Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                                            IsTextSelectionEnabled="True"
+                                            Text="{x:Bind ViewModel.InstalledOnDate, Mode=OneWay}"
+                                            TextWrapping="WrapWholeWords" />
+                                        <TextBlock
+                                            Grid.Row="3"
+                                            Grid.Column="1"
+                                            Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                                            IsTextSelectionEnabled="True"
+                                            Text="{x:Bind ViewModel.ComputerName, Mode=OneWay}"
+                                            TextWrapping="WrapWholeWords" />
 
-                                            <TextBlock x:Uid="VersionLabel" TextWrapping="WrapWholeWords" />
-                                            <TextBlock
-                                                x:Uid="EditionLabel"
-                                                Grid.Row="1"
-                                                TextWrapping="WrapWholeWords" />
-                                            <TextBlock
-                                                x:Uid="InstalledOnLabel"
-                                                Grid.Row="2"
-                                                TextWrapping="WrapWholeWords" />
-                                            <TextBlock
-                                                x:Uid="ComputerNameLabel"
-                                                Grid.Row="3"
-                                                TextWrapping="WrapWholeWords" />
+                                    </Grid>
+                                </StackPanel>
+                                <SplitButton
+                                    x:Uid="CopyWindowsVersionButton"
+                                    Grid.Column="2"
+                                    Margin="-8"
+                                    Padding="8"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    BorderThickness="0"
+                                    Command="{x:Bind CopyWindowsVersionCommand}">
+                                    <FontIcon FontSize="16" Glyph="&#xE8C8;" />
+                                    <SplitButton.Flyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem x:Uid="CopyWindowsVer" Command="{x:Bind CopyWindowsVersionCommand}" />
+                                            <MenuFlyoutItem x:Uid="CopyFirstFour" Command="{x:Bind CopyFirstFourCommand}" />
+                                        </MenuFlyout>
+                                    </SplitButton.Flyout>
+                                </SplitButton>
+                            </Grid>
+                        </Border>
 
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                Foreground="{ThemeResource TextFillColorDisabledBrush}"
-                                                IsTextSelectionEnabled="True"
-                                                Text="{x:Bind ViewModel.DetailedWindowsVersion, Mode=OneWay}"
-                                                TextWrapping="WrapWholeWords" />
-                                            <TextBlock
-                                                Grid.Row="1"
-                                                Grid.Column="1"
-                                                Foreground="{ThemeResource TextFillColorDisabledBrush}"
-                                                IsTextSelectionEnabled="True"
-                                                Text="{x:Bind ViewModel.OSName, Mode=OneWay}"
-                                                TextWrapping="WrapWholeWords" />
-                                            <TextBlock
-                                                Grid.Row="2"
-                                                Grid.Column="1"
-                                                Foreground="{ThemeResource TextFillColorDisabledBrush}"
-                                                IsTextSelectionEnabled="True"
-                                                Text="{x:Bind ViewModel.InstalledOnDate, Mode=OneWay}"
-                                                TextWrapping="WrapWholeWords" />
-                                            <TextBlock
-                                                Grid.Row="3"
-                                                Grid.Column="1"
-                                                Foreground="{ThemeResource TextFillColorDisabledBrush}"
-                                                IsTextSelectionEnabled="True"
-                                                Text="{x:Bind ViewModel.ComputerName, Mode=OneWay}"
-                                                TextWrapping="WrapWholeWords" />
-
-                                        </Grid>
-                                    </StackPanel>
-                                    <SplitButton
-                                        x:Uid="CopyWindowsVersionButton"
-                                        Grid.Column="2"
-                                        Margin="-8"
-                                        Padding="8"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Top"
-                                        BorderThickness="0"
-                                        Command="{x:Bind CopyWindowsVersionCommand}">
-                                        <FontIcon FontSize="16" Glyph="&#xE8C8;" />
-                                        <SplitButton.Flyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem x:Uid="CopyWindowsVer" Command="{x:Bind CopyWindowsVersionCommand}" />
-                                                <MenuFlyoutItem x:Uid="CopyFirstFour" Command="{x:Bind CopyFirstFourCommand}" />
-                                            </MenuFlyout>
-                                        </SplitButton.Flyout>
-                                    </SplitButton>
-                                </Grid>
-                            </Border>
-
-                            <!--  Specs cards  -->
+                        <!--  Specs cards  -->
+                        <Grid
+                            Grid.Row="1"
+                            MinHeight="120"
+                            Padding="12"
+                            Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1"
+                            ColumnSpacing="12"
+                            RowSpacing="12"
+                            Visibility="{x:Bind ViewModel.IsSidebarOn, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Padding="4">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <StackPanel
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Orientation="Horizontal"
+                                    Spacing="8">
+                                    <FontIcon FontSize="16" Glyph="&#xEEA1;" />
+                                    <TextBlock x:Uid="CPULabel" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <TextBlock
+                                    Grid.Row="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontWeight="SemiBold"
+                                    HorizontalTextAlignment="Center"
+                                    IsTextSelectionEnabled="True"
+                                    Text="{x:Bind ViewModel.CpuName, Mode=OneWay}"
+                                    TextWrapping="WrapWholeWords" />
+                            </Grid>
                             <Grid
-                                Grid.Row="1"
-                                MinHeight="120"
-                                Padding="12"
-                                Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                BorderThickness="0,1"
-                                ColumnSpacing="12"
-                                RowSpacing="12"
-                                Visibility="{x:Bind ViewModel.IsSidebarOn, Mode=OneWay}">
+                                Grid.Column="1"
+                                Width="1"
+                                Margin="4,8"
+                                Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                CornerRadius="0.5" />
+                            <Grid Grid.Column="2" Padding="4">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <StackPanel
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Orientation="Horizontal"
+                                    Spacing="8">
+                                    <PathIcon
+                                        Width="16"
+                                        Height="16"
+                                        Data="F1 M 0 5 C 0 4 1 3 2 3 L 14 3 C 15 3 16 4 16 5 L 16 9 C 16 10 15 11 14 11 L 2 11 C 1 11 0 10 0 9 M 1 5 L 1 9 C 1 9.5 1.5 10 2 10 L 14 10 C 14.5 10 15 9.5 15 9 L 15 5 C 15 4.5 14.5 4 14 4 L 2 4 C 1.5 4 1 4.5 1 5 M 14 11 L 14 13 L 6 13 L 6 11 M 7 11 L 7 12 L 13 12 L 13 11 M 4 5 A 1 1 0 0 0 4 9 A 1 1 0 0 0 4 5 M 4 6 A 1 1 0 0 1 4 8 A 1 1 0 0 1 4 6 M 12 5 A 1 1 0 0 0 12 9 A 1 1 0 0 0 12 5 M 12 6 A 1 1 0 0 1 12 8 A 1 1 0 0 1 12 6 M 8 6 A 1 1 0 0 1 8 8 A 1 1 0 0 1 8 6 M 8 5 A 1 1 0 0 0 8 9 A 1 1 0 0 0 8 5" />
+                                    <TextBlock x:Uid="GPULabel" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <TextBlock
+                                    Grid.Row="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontWeight="SemiBold"
+                                    HorizontalTextAlignment="Center"
+                                    IsTextSelectionEnabled="True"
+                                    Text="{x:Bind ViewModel.GpuName, Mode=OneWay}"
+                                    TextWrapping="WrapWholeWords" />
+                            </Grid>
+                            <Grid
+                                Grid.Column="3"
+                                Width="1"
+                                Margin="4,8"
+                                Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                CornerRadius="0.5" />
+                            <Grid Grid.Column="4" Padding="4">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel
+                                    Grid.ColumnSpan="3"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Top"
+                                    Orientation="Horizontal"
+                                    Spacing="8">
+                                    <FontIcon FontSize="16" Glyph="&#xEEA0;" />
+                                    <TextBlock x:Uid="RAMLabel" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel
+                                    Grid.Row="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Spacing="4">
+                                    <TextBlock
+                                        x:Uid="PhysicalRam"
+                                        HorizontalAlignment="Center"
+                                        FontWeight="SemiBold" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        IsTextSelectionEnabled="True"
+                                        Text="{x:Bind ViewModel.InstalledRam, Mode=OneWay, Converter={StaticResource FileSizeToFriendlyStringConverter}}"
+                                        TextWrapping="WrapWholeWords" />
+                                </StackPanel>
+                                <StackPanel
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Spacing="4">
+                                    <TextBlock
+                                        x:Uid="UsableRam"
+                                        HorizontalAlignment="Center"
+                                        FontWeight="SemiBold" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        IsTextSelectionEnabled="True"
+                                        Text="{x:Bind ViewModel.UsableRam, Mode=OneWay, Converter={StaticResource FileSizeToFriendlyStringConverter}}"
+                                        TextWrapping="WrapWholeWords" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+
+                        <!--  Rebound version  -->
+                        <Border
+                            Grid.Row="2"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="0"
+                            Visibility="{x:Bind ViewModel.IsReboundOn, Mode=OneWay}">
+                            <Grid Padding="16">
+                                <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="16" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Grid Padding="4">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                    </Grid.RowDefinitions>
-                                    <StackPanel
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Top"
-                                        Orientation="Horizontal"
-                                        Spacing="8">
-                                        <FontIcon FontSize="16" Glyph="&#xEEA1;" />
-                                        <TextBlock x:Uid="CPULabel" FontWeight="SemiBold" />
-                                    </StackPanel>
+                                <FontIcon
+                                    VerticalAlignment="Top"
+                                    FontSize="16"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="&#xF167;" />
+                                <StackPanel Grid.Column="2" Spacing="10">
                                     <TextBlock
-                                        Grid.Row="1"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
+                                        x:Uid="ReboundHeading"
+                                        Margin="0,-3,0,8"
                                         FontWeight="SemiBold"
-                                        HorizontalTextAlignment="Center"
-                                        IsTextSelectionEnabled="True"
-                                        Text="{x:Bind ViewModel.CpuName, Mode=OneWay}"
                                         TextWrapping="WrapWholeWords" />
-                                </Grid>
-                                <Grid
-                                    Grid.Column="1"
-                                    Width="1"
-                                    Margin="4,8"
-                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                    CornerRadius="0.5" />
-                                <Grid Grid.Column="2" Padding="4">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                    </Grid.RowDefinitions>
-                                    <StackPanel
-                                        HorizontalAlignment="Center"
+                                    <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind core:Variables.ReboundVersion}" />
+                                    <TextBlock Text="{x:Bind ViewModel.ReboundText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+                                    <HyperlinkButton
+                                        x:Uid="MoreInformation"
+                                        Margin="-8,0"
+                                        Padding="8"
+                                        HorizontalAlignment="Left"
                                         VerticalAlignment="Top"
-                                        Orientation="Horizontal"
-                                        Spacing="8">
-                                        <PathIcon
-                                            Width="16"
-                                            Height="16"
-                                            Data="F1 M 0 5 C 0 4 1 3 2 3 L 14 3 C 15 3 16 4 16 5 L 16 9 C 16 10 15 11 14 11 L 2 11 C 1 11 0 10 0 9 M 1 5 L 1 9 C 1 9.5 1.5 10 2 10 L 14 10 C 14.5 10 15 9.5 15 9 L 15 5 C 15 4.5 14.5 4 14 4 L 2 4 C 1.5 4 1 4.5 1 5 M 14 11 L 14 13 L 6 13 L 6 11 M 7 11 L 7 12 L 13 12 L 13 11 M 4 5 A 1 1 0 0 0 4 9 A 1 1 0 0 0 4 5 M 4 6 A 1 1 0 0 1 4 8 A 1 1 0 0 1 4 6 M 12 5 A 1 1 0 0 0 12 9 A 1 1 0 0 0 12 5 M 12 6 A 1 1 0 0 1 12 8 A 1 1 0 0 1 12 6 M 8 6 A 1 1 0 0 1 8 8 A 1 1 0 0 1 8 6 M 8 5 A 1 1 0 0 0 8 9 A 1 1 0 0 0 8 5" />
-                                        <TextBlock x:Uid="GPULabel" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        Grid.Row="1"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        FontWeight="SemiBold"
-                                        HorizontalTextAlignment="Center"
-                                        IsTextSelectionEnabled="True"
-                                        Text="{x:Bind ViewModel.GpuName, Mode=OneWay}"
-                                        TextWrapping="WrapWholeWords" />
-                                </Grid>
-                                <Grid
-                                    Grid.Column="3"
-                                    Width="1"
-                                    Margin="4,8"
-                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                    CornerRadius="0.5" />
-                                <Grid Grid.Column="4" Padding="4">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                    </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel
-                                        Grid.ColumnSpan="3"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Top"
-                                        Orientation="Horizontal"
-                                        Spacing="8">
-                                        <FontIcon FontSize="16" Glyph="&#xEEA0;" />
-                                        <TextBlock x:Uid="RAMLabel" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                    <StackPanel
-                                        Grid.Row="1"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        Spacing="4">
-                                        <TextBlock
-                                            x:Uid="PhysicalRam"
-                                            HorizontalAlignment="Center"
-                                            FontWeight="SemiBold" />
-                                        <TextBlock
-                                            HorizontalAlignment="Center"
-                                            FontSize="12"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            IsTextSelectionEnabled="True"
-                                            Text="{x:Bind ViewModel.InstalledRam, Mode=OneWay, Converter={StaticResource FileSizeToFriendlyStringConverter}}"
-                                            TextWrapping="WrapWholeWords" />
-                                    </StackPanel>
-                                    <StackPanel
-                                        Grid.Row="1"
-                                        Grid.Column="2"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        Spacing="4">
-                                        <TextBlock
-                                            x:Uid="UsableRam"
-                                            HorizontalAlignment="Center"
-                                            FontWeight="SemiBold" />
-                                        <TextBlock
-                                            HorizontalAlignment="Center"
-                                            FontSize="12"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            IsTextSelectionEnabled="True"
-                                            Text="{x:Bind ViewModel.UsableRam, Mode=OneWay, Converter={StaticResource FileSizeToFriendlyStringConverter}}"
-                                            TextWrapping="WrapWholeWords" />
-                                    </StackPanel>
-                                </Grid>
+                                        NavigateUri="https://ivirius.com/rebound/" />
+                                </StackPanel>
+                                <Button
+                                    x:Uid="CopyReboundVersionButton"
+                                    Grid.Column="2"
+                                    Margin="-8"
+                                    Padding="8"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    Command="{x:Bind CopyReboundVersionCommand}">
+                                    <FontIcon FontSize="16" Glyph="&#xE8C8;" />
+                                </Button>
                             </Grid>
+                        </Border>
 
-                            <!--  Rebound version  -->
-                            <Border
-                                Grid.Row="2"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="0"
-                                Visibility="{x:Bind ViewModel.IsReboundOn, Mode=OneWay}">
-                                <Grid Padding="16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon
-                                        VerticalAlignment="Top"
-                                        FontSize="16"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        Glyph="&#xF167;" />
-                                    <StackPanel Grid.Column="2" Spacing="10">
-                                        <TextBlock
-                                            x:Uid="ReboundHeading"
-                                            Margin="0,-3,0,8"
-                                            FontWeight="SemiBold"
-                                            TextWrapping="WrapWholeWords" />
-                                        <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind core:Variables.ReboundVersion}" />
-                                        <TextBlock Text="{x:Bind ViewModel.ReboundText, Mode=OneWay}" TextWrapping="WrapWholeWords" />
-                                        <HyperlinkButton
-                                            x:Uid="MoreInformation"
-                                            Margin="-8,0"
-                                            Padding="8"
-                                            HorizontalAlignment="Left"
+                    </Grid>
+                    <Grid
+                        animations:Implicit.HideAnimations="{StaticResource HideTransitions}"
+                        animations:Implicit.ShowAnimations="{StaticResource ShowTransitions}"
+                        Visibility="{x:Bind licenseItem.IsSelected, Mode=OneWay}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!--  License info  -->
+                        <Border
+                            Background="{ThemeResource LayerFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0">
+                            <Grid Padding="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon
+                                    VerticalAlignment="Top"
+                                    FontSize="16"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Glyph="&#xF167;" />
+                                <StackPanel Grid.Column="2" Spacing="10">
+                                    <TextBlock
+                                        x:Uid="LicenseInformation"
+                                        Margin="0,-3,0,8"
+                                        FontWeight="SemiBold"
+                                        TextWrapping="WrapWholeWords" />
+                                    <TextBlock x:Uid="CopyrightLabel" />
+                                    <TextBlock Text="{x:Bind ViewModel.LegalInfo, Mode=OneWay}" TextWrapping="WrapWholeWords" />
+                                    <TextBlock TextWrapping="WrapWholeWords">
+                                        <Run x:Uid="LicensedUnderLabel" />
+                                        <Hyperlink NavigateUri="https://support.microsoft.com/en-us/windows/microsoft-software-license-terms-e26eedad-97a2-5250-2670-aad156b654bd">
+                                            <Run x:Uid="MicrosoftLicenseTermsLabel" />
+                                        </Hyperlink>
+                                        <Run x:Uid="ToLabel" />
+                                    </TextBlock>
+                                    <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.LicenseOwners, Mode=OneWay}" />
+                                </StackPanel>
+                                <Button
+                                    x:Uid="CopyLicenseOwnersButton"
+                                    Grid.Column="2"
+                                    Margin="-8"
+                                    Padding="8"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Top"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    Command="{x:Bind CopyLicenseOwnersCommand}">
+                                    <FontIcon FontSize="16" Glyph="&#xE8C8;" />
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!--  Activation info  -->
+                        <Border
+                            Grid.Row="2"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            Visibility="{x:Bind ViewModel.ShowActivationInfo, Mode=OneWay}">
+                            <Grid Padding="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <controls:SwitchPresenter TargetType="InfoBarSeverity" Value="{x:Bind WindowsActivationSeverity, Mode=OneWay}">
+                                    <controls:Case Value="Error">
+                                        <FontIcon
                                             VerticalAlignment="Top"
-                                            NavigateUri="https://ivirius.com/rebound/" />
-                                    </StackPanel>
+                                            FontSize="16"
+                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                            Glyph="&#xEB90;" />
+                                    </controls:Case>
+                                    <controls:Case Value="Success">
+                                        <FontIcon
+                                            VerticalAlignment="Top"
+                                            FontSize="16"
+                                            Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                            Glyph="&#xEC61;" />
+                                    </controls:Case>
+                                    <controls:Case Value="Warning">
+                                        <FontIcon
+                                            VerticalAlignment="Top"
+                                            FontSize="16"
+                                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                            Glyph="&#xF736;" />
+                                    </controls:Case>
+                                    <controls:Case Value="Informational">
+                                        <FontIcon
+                                            VerticalAlignment="Top"
+                                            FontSize="16"
+                                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                            Glyph="&#xF167;" />
+                                    </controls:Case>
+                                </controls:SwitchPresenter>
+
+                                <StackPanel Grid.Column="2" Spacing="10">
+                                    <TextBlock
+                                        x:Uid="ActivationState"
+                                        Margin="0,-3,0,8"
+                                        FontWeight="SemiBold"
+                                        TextWrapping="WrapWholeWords" />
+                                    <TextBlock Text="{x:Bind ViewModel.WindowsActivationInfo, Mode=OneWay}" TextWrapping="WrapWholeWords" />
                                     <Button
-                                        x:Uid="CopyReboundVersionButton"
-                                        Grid.Column="2"
-                                        Margin="-8"
+                                        Margin="-8,0"
                                         Padding="8"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Top"
                                         Background="Transparent"
                                         BorderBrush="Transparent"
-                                        Command="{x:Bind CopyReboundVersionCommand}">
-                                        <FontIcon FontSize="16" Glyph="&#xE8C8;" />
+                                        Command="{x:Bind OpenWinActivationCommand}">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <FontIcon FontSize="16" Glyph="&#xE8D7;" />
+                                            <TextBlock x:Uid="OpenWinActivation" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Button>
-                                </Grid>
-                            </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
-                        </Grid>
-                    </controls:Case>
-                    <controls:Case>
-                        <controls:Case.Value>
-                            <x:Int32>1</x:Int32>
-                        </controls:Case.Value>
-                        <Grid animations:Implicit.HideAnimations="{StaticResource HideTransitions}" animations:Implicit.ShowAnimations="{StaticResource ShowTransitions}">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="*" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
-                            <!--  License info  -->
-                            <Border
-                                Background="{ThemeResource LayerFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="0,1,0,0">
-                                <Grid Padding="16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon
-                                        VerticalAlignment="Top"
-                                        FontSize="16"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        Glyph="&#xF167;" />
-                                    <StackPanel Grid.Column="2" Spacing="10">
-                                        <TextBlock
-                                            x:Uid="LicenseInformation"
-                                            Margin="0,-3,0,8"
-                                            FontWeight="SemiBold"
-                                            TextWrapping="WrapWholeWords" />
-                                        <TextBlock x:Uid="CopyrightLabel" />
-                                        <TextBlock Text="{x:Bind ViewModel.LegalInfo, Mode=OneWay}" TextWrapping="WrapWholeWords" />
-                                        <TextBlock TextWrapping="WrapWholeWords">
-                                            <Run x:Uid="LicensedUnderLabel" />
-                                            <Hyperlink NavigateUri="https://support.microsoft.com/en-us/windows/microsoft-software-license-terms-e26eedad-97a2-5250-2670-aad156b654bd">
-                                                <Run x:Uid="MicrosoftLicenseTermsLabel" />
-                                            </Hyperlink>
-                                            <Run x:Uid="ToLabel" />
-                                        </TextBlock>
-                                        <TextBlock IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.LicenseOwners, Mode=OneWay}" />
-                                    </StackPanel>
-                                    <Button
-                                        x:Uid="CopyLicenseOwnersButton"
-                                        Grid.Column="2"
-                                        Margin="-8"
-                                        Padding="8"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Top"
-                                        Background="Transparent"
-                                        BorderBrush="Transparent"
-                                        Command="{x:Bind CopyLicenseOwnersCommand}">
-                                        <FontIcon FontSize="16" Glyph="&#xE8C8;" />
-                                    </Button>
-                                </Grid>
-                            </Border>
-
-                            <!--  Activation info  -->
-                            <Border
-                                Grid.Row="2"
-                                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                BorderThickness="0,1,0,0"
-                                Visibility="{x:Bind ViewModel.ShowActivationInfo, Mode=OneWay}">
-                                <Grid Padding="16">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <controls:SwitchPresenter TargetType="InfoBarSeverity" Value="{x:Bind WindowsActivationSeverity, Mode=OneWay}">
-                                        <controls:Case Value="Error">
-                                            <FontIcon
-                                                VerticalAlignment="Top"
-                                                FontSize="16"
-                                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                                Glyph="&#xEB90;" />
-                                        </controls:Case>
-                                        <controls:Case Value="Success">
-                                            <FontIcon
-                                                VerticalAlignment="Top"
-                                                FontSize="16"
-                                                Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-                                                Glyph="&#xEC61;" />
-                                        </controls:Case>
-                                        <controls:Case Value="Warning">
-                                            <FontIcon
-                                                VerticalAlignment="Top"
-                                                FontSize="16"
-                                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                                                Glyph="&#xF736;" />
-                                        </controls:Case>
-                                        <controls:Case Value="Informational">
-                                            <FontIcon
-                                                VerticalAlignment="Top"
-                                                FontSize="16"
-                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                                Glyph="&#xF167;" />
-                                        </controls:Case>
-                                    </controls:SwitchPresenter>
-
-                                    <StackPanel Grid.Column="2" Spacing="10">
-                                        <TextBlock
-                                            x:Uid="ActivationState"
-                                            Margin="0,-3,0,8"
-                                            FontWeight="SemiBold"
-                                            TextWrapping="WrapWholeWords" />
-                                        <TextBlock Text="{x:Bind ViewModel.WindowsActivationInfo, Mode=OneWay}" TextWrapping="WrapWholeWords" />
-                                        <Button
-                                            Margin="-8,0"
-                                            Padding="8"
-                                            Background="Transparent"
-                                            BorderBrush="Transparent"
-                                            Command="{x:Bind OpenWinActivationCommand}">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <FontIcon FontSize="16" Glyph="&#xE8D7;" />
-                                                <TextBlock x:Uid="OpenWinActivation" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-
-                        </Grid>
-                    </controls:Case>
-                </controls:SwitchPresenter>
+                    </Grid>
+                </Grid>
             </Grid>
 
             <!--  Bottom bar  -->
