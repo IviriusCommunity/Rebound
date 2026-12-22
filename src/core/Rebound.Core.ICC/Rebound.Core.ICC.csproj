@@ -24,7 +24,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="TerraFX.Interop.Windows" Version="10.0.26100.6" />
+		<PackageReference Include="TerraFX.Interop.Windows" Version="10.0.28000" />
 
 		<ProjectReference Include="..\Rebound.Core.Native\Rebound.Core.Native.csproj" />
 	</ItemGroup>

@@ -10,8 +10,7 @@
     mc:Ignorable="d">
     <me:DesktopFlyoutIsland
         Width="400"
-        IslandHeight="200"
-        IslandWidth="400">
+        Height="200">
         <Grid>
             <StackPanel Margin="24">
                 <TextBlock
@@ -33,13 +32,12 @@
                 <Button
                     x:Name="RunButton"
                     HorizontalAlignment="Stretch"
-                    Command="{x:Bind LaunchReboundHubCommand}"
                     Content="Open Rebound Hub"
                     Style="{ThemeResource AccentButtonStyle}" />
                 <Button
+                    x:Name="ExitButton"
                     Grid.Column="1"
                     HorizontalAlignment="Stretch"
-                    Command="{x:Bind ExitReboundCommand}"
                     Content="Exit Rebound" />
             </Grid>
         </Grid>

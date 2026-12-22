@@ -9,6 +9,8 @@ namespace Rebound.Shell.Views;
 
 public sealed partial class RunFlyout : DesktopFlyout
 {
+    internal RunWindow? RunPage => RootFrame.Content as RunWindow;
+
     public RunFlyout()
     {
         InitializeComponent();

@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Keep Windows projections compatible with the updated WinUI libraries on .NET 10. -->
+    <WindowsSdkPackageVersion>10.0.26100.87</WindowsSdkPackageVersion>
+  </PropertyGroup>
+</Project>
