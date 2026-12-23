@@ -18,7 +18,6 @@ internal sealed partial class SystemTrayFlyout : DesktopFlyout
     public SystemTrayFlyout()
     {
         InitializeComponent();
-        // DesktopFlyout is a DependencyObject, so its XAML cannot use x:Bind.
         RunButton.Command = LaunchReboundHubCommand;
         ExitButton.Command = ExitReboundCommand;
     }
