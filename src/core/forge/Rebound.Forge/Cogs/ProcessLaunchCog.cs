@@ -4,6 +4,8 @@
 using Rebound.Core;
 using Rebound.Core.Native.Wrappers;
 using Rebound.Forge.Engines;
+using Rebound.Forge.Launchers;
+
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using Windows.Management.Deployment;
@@ -44,7 +46,11 @@ public enum ProcessLaunchTargetType
     /// <summary>
     /// Target is an application package.
     /// </summary>
-    PackageFamilyName
+    PackageFamilyName,
+    /// <summary>
+    /// Target is an URI.
+    /// </summary>
+    Uri
 }
 
 /// <summary>
@@ -84,6 +90,8 @@ public class ProcessLaunchCog : IConfirmationPromptCog
     /// Whether the user must confirm before the launch proceeds.
     /// </summary>
     public bool RequiresUserConfirmation { get; set; } = true;
+
+    public bool UseShellDispatchForUriLaunch { get; set; }
 
     /// <summary>
     /// Whether to launch on apply, remove, or both.
@@ -167,8 +175,55 @@ public class ProcessLaunchCog : IConfirmationPromptCog
         {
             ProcessLaunchTargetType.ExecutablePath => await LaunchExecutable(cancellationToken).ConfigureAwait(false),
             ProcessLaunchTargetType.PackageFamilyName => await LaunchPackage(cancellationToken).ConfigureAwait(false),
+            ProcessLaunchTargetType.Uri => await LaunchUri(cancellationToken).ConfigureAwait(false),
             _ => new CogOperationResult(false, "INVALID_TARGET_TYPE", false, true)
         };
+    }
+
+    private async Task<CogOperationResult> LaunchUri(CancellationToken cancellationToken)
+    {
+        try
+        {
+            Uri uri = new(LaunchTarget.Target);
+            var uriLauncher = new UriLauncher { Uri = uri, UseShellDispatch = UseShellDispatchForUriLaunch };
+
+            await uriLauncher.LaunchAsync().ConfigureAwait(false);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                ReboundLogger.WriteToLog(
+                    "ProcessLaunchCog LaunchUri",
+                    "Launch cancelled by operation cancellation.",
+                    LogMessageSeverity.Warning);
+
+                return new CogOperationResult(false, "OPERATION_CANCELLED", false, false);
+            }
+
+            ReboundLogger.WriteToLog(
+                "ProcessLaunchCog LaunchUri",
+                $"URI launch successful: {LaunchTarget.Target}");
+
+            return new CogOperationResult(true, null, true, true);
+        }
+        catch (OperationCanceledException)
+        {
+            ReboundLogger.WriteToLog(
+                "ProcessLaunchCog LaunchUri",
+                "Launch cancelled by operation cancellation.",
+                LogMessageSeverity.Warning);
+
+            return new CogOperationResult(false, "OPERATION_CANCELLED", false, false);
+        }
+        catch (Exception ex)
+        {
+            ReboundLogger.WriteToLog(
+                "ProcessLaunchCog LaunchUri",
+                $"Exception occurred during URI launch: {ex.GetBaseException().Message}",
+                LogMessageSeverity.Error,
+                ex.GetBaseException());
+
+            return new CogOperationResult(false, "EXCEPTION", true, true);
+        }
     }
 
     /// <summary>

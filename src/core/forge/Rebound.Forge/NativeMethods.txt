@@ -3,3 +3,16 @@ ILogonTrigger
 IExecAction
 ITaskService
 CoCreateInstance
+ShellWindows
+CSIDL_DESKTOP
+IServiceProvider
+ShellWindowTypeConstants
+ShellWindowFindWindowOptions
+IShellBrowser
+SID_STopLevelBrowser
+IShellView
+IShellFolderViewDual
+IShellDispatch2
+SHOW_WINDOW_CMD
+IShellWindows
+_SVGIO

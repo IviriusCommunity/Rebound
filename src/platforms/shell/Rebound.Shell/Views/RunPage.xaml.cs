@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.WinUI;
 
 using Microsoft.UI;
 using Microsoft.UI.Input;
@@ -72,7 +73,15 @@ internal sealed partial class RunWindow : Page
     }
 
     public bool FocusInputBox()
-        => InputBox.Focus(FocusState.Keyboard);
+    {
+        InputBox.Focus(FocusState.Keyboard);
+
+        if (InputBox.FindDescendant<TextBox>() is not { } textBox)
+            return false;
+
+        textBox.SelectAll();
+        return true;
+    }
 
     protected override async void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
@@ -157,42 +166,18 @@ internal sealed partial class RunWindow : Page
     {
         try
         {
-            if (App.RunWindow != null)
+            var cd = new ContentDialog
             {
-                await App.RunWindow.ShowMessageDialogAsync(message, title).ConfigureAwait(true);
-                return;
-            }
-
-            var dialog = new Windows.UI.Popups.MessageDialog(message, title);
-            if (XamlRoot?.ContentIslandEnvironment != null)
-            {
-                var hwnd = Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId);
-                if (hwnd != 0)
-                {
-                    WinRT.Interop.InitializeWithWindow.Initialize(dialog, hwnd);
-                }
-            }
-            await dialog.ShowAsync();
+                Title = title,
+                Content = message,
+                CloseButtonText = "OK",
+                XamlRoot = XamlRoot
+            };
+            await cd.ShowAsync();
         }
         catch
         {
-            if (XamlRoot != null)
-            {
-                try
-                {
-                    var cd = new ContentDialog
-                    {
-                        Title = title,
-                        Content = message,
-                        CloseButtonText = "OK",
-                        XamlRoot = XamlRoot
-                    };
-                    await cd.ShowAsync();
-                }
-                catch
-                {
-                }
-            }
+
         }
     }
 
