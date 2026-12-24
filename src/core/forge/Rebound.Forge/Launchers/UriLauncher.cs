@@ -1,7 +1,8 @@
 ﻿// Copyright (C) Ivirius(TM) Community 2020 - 2026. All Rights Reserved.
 // Licensed under the MIT License.
 
-using System.Runtime.InteropServices;
+using Rebound.Core.Native.Wrappers;
+using Rebound.Core.Threading;
 
 using Windows.System;
 using Windows.Win32;
@@ -30,11 +31,7 @@ public class UriLauncher : ILauncher
 
         if (UseShellDispatch)
         {
-            if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
-                throw new InvalidOperationException(
-                    "Explorer Shell activation requires an STA thread.");
-
-            LaunchThroughExplorer(Uri);
+            await STAThread.RunOnSTAThread(() => { LaunchThroughExplorer(Uri); return 0; }).ConfigureAwait(true);
             return;
         }
 
@@ -50,8 +47,6 @@ public class UriLauncher : ILauncher
         // Obtain the Shell Windows automation object.
         int hr = ShellWindows.CreateInstance(
             out IShellWindows* shellWindows);
-
-        Marshal.ThrowExceptionForHR(hr);
 
         using ComPtr<IShellWindows> shellWindowsPtr =
             new(shellWindows);
@@ -81,8 +76,6 @@ public class UriLauncher : ILauncher
             throw new InvalidOperationException(
                 "Could not locate the desktop Shell window.");
 
-        Marshal.ThrowExceptionForHR(hr);
-
         // Obtain IServiceProvider from the desktop IDispatch.
         using ComPtr<IServiceProvider> serviceProvider = default;
 
@@ -91,8 +84,6 @@ public class UriLauncher : ILauncher
         hr = desktopDispatch.Get()->QueryInterface(
             &iidServiceProvider,
             (void**)serviceProvider.GetAddressOf());
-
-        Marshal.ThrowExceptionForHR(hr);
 
         // Obtain IShellBrowser through SID_STopLevelBrowser.
         using ComPtr<IShellBrowser> shellBrowser = default;
@@ -105,15 +96,11 @@ public class UriLauncher : ILauncher
             &iidShellBrowser,
             (void**)shellBrowser.GetAddressOf());
 
-        Marshal.ThrowExceptionForHR(hr);
-
         // Obtain the active desktop Shell view.
         using ComPtr<IShellView> shellView = default;
 
         hr = shellBrowser.Get()->QueryActiveShellView(
             shellView.GetAddressOf());
-
-        Marshal.ThrowExceptionForHR(hr);
 
         // Obtain the desktop background's IDispatch.
         using ComPtr<IDispatch> backgroundDispatch = default;
@@ -125,8 +112,6 @@ public class UriLauncher : ILauncher
             &iidDispatch,
             (void**)backgroundDispatch.GetAddressOf());
 
-        Marshal.ThrowExceptionForHR(hr);
-
         // Query IShellFolderViewDual.
         using ComPtr<IShellFolderViewDual> folderView = default;
 
@@ -136,15 +121,11 @@ public class UriLauncher : ILauncher
             &iidFolderView,
             (void**)folderView.GetAddressOf());
 
-        Marshal.ThrowExceptionForHR(hr);
-
         // Retrieve the Shell.Application object.
         using ComPtr<IDispatch> applicationDispatch = default;
 
         hr = folderView.Get()->get_Application(
             applicationDispatch.GetAddressOf());
-
-        Marshal.ThrowExceptionForHR(hr);
 
         // Query IShellDispatch2.
         using ComPtr<IShellDispatch2> shellDispatch = default;
@@ -155,27 +136,17 @@ public class UriLauncher : ILauncher
             &iidShellDispatch,
             (void**)shellDispatch.GetAddressOf());
 
-        Marshal.ThrowExceptionForHR(hr);
-
         // Execute the URI through Explorer.
-        BSTR target = (BSTR)Marshal.StringToBSTR(uri.AbsoluteUri);
+        using StringPtr targetPtr = new(uri.AbsoluteUri, NativeStringEncoding.BStr);
+        BSTR target = new(targetPtr.GetChars());
 
-        try
-        {
-            VARIANT empty = default;
+        VARIANT empty = default;
 
-            hr = shellDispatch.Get()->ShellExecute(
-                target,
-                empty,
-                empty,
-                empty,
-                empty);
-
-            Marshal.ThrowExceptionForHR(hr);
-        }
-        finally
-        {
-            Marshal.FreeBSTR(target);
-        }
+        hr = shellDispatch.Get()->ShellExecute(
+            target,
+            empty,
+            empty,
+            empty,
+            empty);
     }
 }

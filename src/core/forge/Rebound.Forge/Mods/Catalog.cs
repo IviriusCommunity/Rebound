@@ -147,14 +147,15 @@ public partial class Catalog : ObservableObject
                                 RequiresElevation = false,
                                 RequiresUserConfirmation = false,
                                 LaunchTarget = new ProcessLaunchTarget("rebound-shell:", ProcessLaunchTargetType.Uri),
-                                UseShellDispatchForUriLaunch = true
+                                UseShellDispatchForUriLaunch = true,
                             }
                         ],
                         Launchers =
                         [
-                            new PackageLauncher()
+                            new UriLauncher()
                             {
-                                PackageFamilyName = "Rebound.Shell_rcz2tbwv5qzb8"
+                                Uri = new("rebound-shell:"),
+                                UseShellDispatch = true
                             }
                         ],
                     }
