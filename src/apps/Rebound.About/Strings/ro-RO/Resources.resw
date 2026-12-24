@@ -139,7 +139,7 @@
     <value>Nu s-a putut recupera starea de activare.</value>
   </data>
   <data name="ActivationStatusUnlicensed" xml:space="preserve">
-    <value>Windows nu este activat. Luați în considerare achiziționarea unei chei de produs Windows pentru a debloca fiecare funcție.</value>
+    <value>Windows nu este activat. Luați în considerare achiziționarea unei chei de produs Windows pentru a debloca toate funcțiile.</value>
   </data>
   <data name="AdministratorAccount.Text" xml:space="preserve">
     <value>Cont de administrator</value>
@@ -326,5 +326,83 @@
   </data>
   <data name="CouldntLaunchServiceHostInfo" xml:space="preserve">
     <value>Este posibil ca instalarea Rebound să fie coruptă. Deschideți Rebound Hub și verificați.</value>
+  </data>
+  <data name="MicrosoftWindowsHeading.Text" xml:space="preserve">
+    <value>Microsoft Windows</value>
+  </data>
+  <data name="ReboundHeading.Text" xml:space="preserve">
+    <value>Rebound</value>
+  </data>
+  <data name="PagefileLabel.Text" xml:space="preserve">
+    <value>Pagefile</value>
+  </data>
+  <data name="PercentageSymbol.Text" xml:space="preserve">
+    <value>%</value>
+  </data>
+  <data name="AboutTitleBar.Title" xml:space="preserve">
+    <value>Despre Windows</value>
+  </data>
+  <data name="Loading" xml:space="preserve">
+    <value>Se încarcă...</value>
+  </data>
+  <data name="Never" xml:space="preserve">
+    <value>Niciodată</value>
+  </data>
+  <data name="InformationUnavailable" xml:space="preserve">
+    <value>Nu s-a putut obține această informație.</value>
+  </data>
+  <data name="ActivationSettingsErrorTitle" xml:space="preserve">
+    <value>Nu s-au putut deschide setările pentru activare.</value>
+  </data>
+  <data name="ActivationSettingsErrorMessage" xml:space="preserve">
+    <value>Ceva nu a funcționat corect și nu am putut deschide pagina cu setările de activare Windows.</value>
+  </data>
+  <data name="SystemInformationErrorTitle" xml:space="preserve">
+    <value>Nu s-a putut deschide aplicația Informații despre sistem.</value>
+  </data>
+  <data name="SystemInformationErrorMessage" xml:space="preserve">
+    <value>Ceva nu a funcționat corect și nu am putut deschide aplicația Informații despre sistem. ({0})</value>
+  </data>
+  <data name="UptimeFormat" xml:space="preserve">
+    <value>{0}d {1}h {2}m</value>
+  </data>
+  <data name="DisplayResolutionFormat" xml:space="preserve">
+    <value>{0}x{1}</value>
+  </data>
+  <data name="DisplayRefreshRateFormat" xml:space="preserve">
+    <value>{0} Hz</value>
+  </data>
+  <data name="DetailedWindowsVersionFormat" xml:space="preserve">
+    <value>{0} ({1}.{2})</value>
+  </data>
+  <data name="AppDisplayName" xml:space="preserve">
+    <value>Rebound About</value>
+  </data>
+  <data name="AppDescription" xml:space="preserve">
+    <value>Aplicație modernă pentru raportarea versiunii Windows.</value>
+  </data>
+  <data name="CopyWindowsVersionButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Copiază versiunea Windows</value>
+  </data>
+  <data name="CopyWindowsVersionButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copiază versiunea Windows</value>
+  </data>
+  <data name="CopyReboundVersionButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Copiază versiunea Rebound</value>
+  </data>
+  <data name="CopyReboundVersionButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copiază versiunea Rebound</value>
+  </data>
+  <data name="CopyLicenseOwnersButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Copiază deținătorii de licență</value>
+  </data>
+  <data name="CopyLicenseOwnersButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copiază deținătorii de licență</value>
+  </data>
+  <data name="LegacyLaunchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Deschide winver clasic</value>
+  </data>
+  <data name="LegacyLaunchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Deschide winver clasic</value>
   </data>
 </root>

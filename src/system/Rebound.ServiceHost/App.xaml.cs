@@ -137,7 +137,18 @@ public partial class App : Application
         {
             _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
 
-            TrayMenuFlyout = new();
+            try
+            {
+                TrayMenuFlyout = new();
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "ServiceHost",
+                    "Failed to initialize the tray flyout.",
+                    LogMessageSeverity.Error,
+                    ex);
+            }
 
             TrayIcon = new SystemTrayIcon(
                 iconPath: Path.Combine(AppContext.BaseDirectory, "Assets", $"Rebound{(IsShellDark ? "Dark" : string.Empty)}.ico"),
@@ -214,9 +225,24 @@ public partial class App : Application
         if (Volatile.Read(ref _shuttingDown) != 0)
             return;
 
-        if (sender is SystemTrayIcon trayIcon && trayIcon.TryGetBounds(out _))
+        if (sender is SystemTrayIcon trayIcon && trayIcon.TryGetBounds(out var bounds))
         {
-            TrayMenuFlyout?.Show(DesktopFlyoutPosition.ForTrayIcon(trayIcon));
+            try
+            {
+                TrayMenuFlyout?.Show(DesktopFlyoutPosition.ForTaskbarAnchor(new()
+                {
+                    X = bounds.X + bounds.Width / 2,
+                    Y = bounds.Y
+                }));
+            }
+            catch (Exception ex)
+            {
+                ReboundLogger.WriteToLog(
+                    "ServiceHost",
+                    "Failed to open the tray flyout.",
+                    LogMessageSeverity.Error,
+                    ex);
+            }
         }
     }
 }

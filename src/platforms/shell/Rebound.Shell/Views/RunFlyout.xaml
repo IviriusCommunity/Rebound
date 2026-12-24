@@ -9,7 +9,7 @@
     xmlns:me="using:DesktopFlyouts"
     mc:Ignorable="d">
 
-    <me:DesktopFlyoutIsland Height="216" Width="450">
+    <me:DesktopFlyoutIsland IslandHeight="216" IslandWidth="450">
         <Frame x:Name="RootFrame" Width="450" />
     </me:DesktopFlyoutIsland>
 </me:DesktopFlyout>
