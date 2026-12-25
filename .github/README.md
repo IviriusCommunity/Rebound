@@ -1,4 +1,3 @@
-<!-- Title -->
 <h1 align="center">
   <span style="display:inline-block; vertical-align:middle;">
     <img width="32" height="32" alt="AppIcon" src="https://raw.githubusercontent.com/IviriusCommunity/Rebound/refs/heads/main/src/system/Rebound.Hub/Assets/AppIcons/Rebound.ico" />
@@ -13,130 +12,89 @@
   <em>Modern Windows done right. Rewritten.</em>
 </p>
 
-> [!WARNING]
-> The current document contains information for the upcoming Rebound v0.1.0. Some features displayed here might not be available for consumers yet.
+Rebound is a Windows 11 modernization project focused on bringing WinUI everywhere in the operating system by replacing legacy or unmaintained applications with modern, native implementations built using WinUI and Fluent Design.
 
-Rebound is a Windows modernization project focused on improving the user experience and updating system functionality. It replaces legacy or unmaintained Windows applications with modern implementations built using current technologies. The project aligns with the Windows 11 design direction by extending WinUI to areas of the system that still rely on older frameworks, with the goal of providing a cleaner and more consistent application experience.
+Our vision for Windows 11 is a consistent OS with modern apps everywhere, extended customization, and additional features for both convenience and control. We believe that consumers and powerusers alike deserve to have a consistent operating system, and we want to provide as much customizability and consistency as possible while keeping it fast, lightweight, native, safe, and easy to use for everyone.
 
-Our vision for Windows 11 is a consistent OS with no leftovers and many cross application features. We believe that both consumers and powerusers deserve to have the Windows 11 they love, and we want to provide as much customizability and consistency as possible while keeping it lightweight and easy to use.
+<img width="2277" height="1029" alt="Rebound cover art" src="https://github.com/user-attachments/assets/4923da9c-0650-405f-9750-71899a861e28" />
 
-<img width="2879" height="1799" alt="image" src="https://github.com/user-attachments/assets/11284d21-4622-44d8-a888-adf3dbfb9206" />
+## 💻 System requirements
 
-> [!WARNING]
-> The project is still in its early stages of development. `v0.0.10` has known issues that will be fixed once `v0.1.0` is released.
-> This document is incomplete. Links to our official website may not point to valid locations.
+To install Rebound, first make sure your system meets the following requirements:
 
-## 👀 Getting started
-
-Using Rebound is a very straightforward process. It's recommended that you have enough knowledge about Windows internals to navigate through this project and debug on your own in case an issue occurs. Windows mods are layers of customization applied over an existing Windows installation and should be handled with care.
+- Windows 11 **Build 22000 or higher** (Recommended: Windows 11 26H2)
+- **x64/ARM64 processor** (Intel, AMD, Snapdragon, etc.)
+- **500 MB of free disk space** or more
 
 > [!WARNING]
-> Rebound won't work properly on Windows 10 or debloated systems like Tiny11.
+> Rebound won't work properly on Windows 10, debloated systems (Tiny11, AtlasOS, etc.), or Linux with Wine/Proton due to missing dependencies and unimplemented APIs.
 
-### Installation
+## 📦 Installing
 
-After downloading `Rebound Hub Installer.exe`, you will be greeted with the following options:
-
-- Install - this will install Rebound Hub onto your machine, and you will have to enable Rebound separately with each individual mod.
-- Uninstall -this will remove both Rebound and Rebound Hub from your machine
-- Repair - this will attempt to repair everything that is currently installed from Rebound 
-
-To learn how to uninstall Rebound without using the Rebound Hub Installer, check [Uninstalling Rebound](https://ivirius.com/docs/rebound/uninstalling-rebound/).
-
-### Manual installation
-
-After [Compiling Rebound](https://ivirius.com/docs/rebound/compiling-rebound) or getting the `.msixpackage` and `.cer` from our private testing channels, you can install Rebound Hub in a couple easy steps:
-
-1. Install `Rebound.Hub[ver].cer` by following [this guide](https://ivirius.com/docs/general/install-app-package-manually).
-2. Open `Rebound.Hub[ver].msixbundle` and install it 
-
-> In case step two fails because the package is already installed, simply uninstall the existing Rebound Hub and install the new one
-
-### Configuring 
-
-After you're done installing Rebound Hub, you can begin configuring your Rebound installation.
-
-To enable Rebound, open Rebound Hub, go to the `Rebound` tab, and press the button that says `Rebound is not enabled`.
-
-After enabling Rebound, you can install each Rebound app you need. In order to configure them, search in the navigation view or use the search bar to find the dedicated configuration page for each mod.
-
-To change general Rebound settings, use the dedicated settings page inside Rebound Hub. These settings apply to every Rebound app that supports them, or to Rebound as a whole.
-
-## ⚙️ Technical details
-
-Rebound as a whole is a Windows 11 metamod: a collection of mods that rely on a custom runtime and environment to function. Every primary application in Rebound is UWP/WASDK with WinUI 2/3. More specifically, the majority of user applications that are specific to Rebound consist of UWP XAML islands. The installers are WinUI 3, and the wrapper executables and custom DLLs are made on pure Win32. In short terms, the entirety of Rebound is WinUI, except for wrapper executables and custom DLLs.
-
-All first party Rebound mods can be found in this repository. They can be installed via Rebound Hub (the dashboard application for Rebound), which is the only application that can run fully outside the Rebound environment itself.
-
-The core of Rebound consists of multiple mandatory mods that are installed automatically via Rebound Hub when you enable Rebound. These mods are critical for the metamod's functionality and cannot be turned off.
-
-For more information on how Rebound works behind the scenes, check out [Rebound - structure](https://ivirius.com/docs/rebound/structure/).
-
-## 🧰 Apps list
-
-_Included in Rebound:_
-- **Disk Cleanup**
-- **Character Map UWP**
-- **Files**
-- **User Account Control Settings**
-- **About Windows** (winver)
-- **Shell**: (Shutdown dialog, Run)
-
-_Featured in Rebound Hub:_ (optional)
-- **Ambie**
-- **Character Map UWP**
-- **Fairmark**
-- **Files**
-- **Fluent Store**
-- **FluentHub**
-- **Fluetro PDF**
-- **PowerToys**
-- **Scanner**
-- **Screenbox**
-- **SecureFolderFS**
-- **WindowSill**
-- **Wino Mail**
-- **Wintoys**
-
-## 🛠️ Key Features Comparison
-
-| **Feature**                         | **Classic Windows Mods** | **Rebound** | **Remarks** |
-|-------------------------------------|--------------------------|-------------|-------------|
-| System-wide customization           | ✔️                       | ❌         | No `msstyles` modifications (no SecureUxThemePatcher used) |
-| Fully reversible changes            | ❌                       | ✔️         | No need for system restore points |
-| Compatible with all software        | ❌                       | ✔️         | Works with both Win32 APIs and Microsoft Store apps |
-| Windows Updates enabled             | ⚠️                       | ✔️         | Updates are enabled by default, ensuring your system remains secure |
-| Backwards compatibility             | ❌                       | ✔️         | Win32 system apps remain functional even if Rebound apps malfunction |
-| Safe for home users                 | ❌                       | ✔️         | While no mod is 100% safe, Rebound is generally safer than most mods |
-| Open source                         | ⚠️                       | ✔️         | Fully open-source, including dedicated Rebound apps |
-| Additional features over Win32 apps | ⚠️                       | ✔️         | Rebound apps offer enhanced features compared to legacy Win32 applets |
-
-## 🎛️ Minimum Requirements
+1. [Download the latest Rebound Installer](https://github.com/IviriusCommunity/Rebound/releases/latest)
+2. Run the installer and follow the instructions
+3. Go to the `Rebound` tab inside Rebound Hub, then enable Rebound, and install your mods of choice
 
 > [!IMPORTANT]
-> Ensure your system meets the following minimum specifications before installing Rebound:
+> To uninstall Rebound, you can either do so **from within Rebound Hub** (recommended) or from `Settings -> Apps`. **Uninstalling Rebound Hub will not remove Rebound from your system.**
 
-| **Component**        | **Minimum Requirement**       |
-|----------------------|-------------------------------|
-| **Operating System** | Windows 11                    |
-| **Version**          | Build 22000 or higher         |
-| **Processor**        | 2 GHz or faster, 64-bit CPU   |
-| **Memory**           | 4 GB                          |
-| **Storage**          | 1.5 GB of free disk space (or more, depending on how much of the mod you wish to install) |
+## 💼 Built-in Apps
+<table>
+  <tr>
+    <th><a href="https://github.com/IviriusCommunity/Rebound/tree/main/src/apps/Rebound.About">Rebound About</a></th>
+    <th><a href="https://github.com/IviriusCommunity/Rebound/tree/main/src/apps/Rebound.ControlPanel">Rebound Control Panel</a></th>
+    <th><a href="https://github.com/IviriusCommunity/Rebound/tree/main/src/apps/Rebound.Cleanup">Rebound Disk Cleanup</a></th>
+  </tr>
+  <tr>
+    <td><img src="https://github.com/user-attachments/assets/c88df85c-3cd2-4bc8-badc-1026c1ca2bcf"/></td>
+    <td><img src="https://github.com/user-attachments/assets/c5565451-0fd0-4294-b6ec-e8f4df8f247f"/></td>
+    <td><img src="https://github.com/user-attachments/assets/597a768c-c7af-432c-9aed-eb31b68be145"/></td>
+  </tr>
+</table>
 
-## 🛡️ Modding And Security Information
+## 🧰 Featured Apps
 
-Rebound is built with security and system integrity in mind. It complies with Microsoft's guidelines and does not patch, replace, or tamper with protected system files. Instead, Rebound relies on a custom modding engine that operates through safe, runtime-level techniques such as low-level hooks, DLL injection, Image File Execution Options (IFEO), and resource overrides.
+<table>
+  <tr>
+    <th><a href="https://apps.microsoft.com/detail/9wzdncrdxf41">Character Map UWP</a></th>
+    <th><a href="https://files.community/">Files</a></th>
+  </tr>
+  <tr>
+    <td><img width="979" height="779" alt="Character Map UWP" src="https://github.com/user-attachments/assets/65c9acc1-3d0b-483f-a34d-1a9a2278623f"/></td>
+    <td><img width="950" height="667" alt="Files" src="https://github.com/user-attachments/assets/a4979060-d699-432c-a5f3-195b4334b3b2"/></td>
+  </tr>
+</table>
 
-At the core of this system is an abstract instruction layer used to define mod behavior for each Rebound app. These instructions are applied dynamically at runtime, validated for safety, and built to support fallback and error handling when unsupported conditions are detected. This method limits the potential impact on system stability while still allowing meaningful enhancements.
+## ✨ Sideloaded Mods
 
-Importantly, Rebound does not rely on third-party patchers like SecureUxTheme or system-wide shell replacements. Every mod is fully reversible and sandboxed to avoid permanent changes or data loss.
+Rebound supports **sideloaded mods**, created by developers without having to add them to the project's codebase. If you wish to create a Windows mod managed by Rebound, this feature is for you. These mods appear under their own section inside Rebound Hub and do not support the full capability set of built-in mods for security reasons. To get started, check out [this guide](https://ivirius.com/docs/rebound/sideloaded-mods/get-started) on our website.
 
-> [!NOTE]
-> While Rebound is safe for home users and has been tested extensively, no modification method is entirely risk-free. Always back up important data and ensure you're running a supported version of Windows 11 before installing new software.
+## 🛡️ Security Information
 
 Rebound has been tested and is compatible with the following security software:
 
 [![Windows Security](https://img.shields.io/badge/Windows%20Security-4466FF?style=flat)](https://www.microsoft.com/windows/comprehensive-security?r=1)
-[![ESET](https://img.shields.io/badge/ESET-22BBCC?style=flat)](https://www.eset.com/)
-[![Bitdefender](https://img.shields.io/badge/Bitdefender-ff0000?style=flat)](https://bitdefender.com/)
+
+## ⚙️ Technical Details
+
+Rebound is a Windows 11 metamod: a collection of mods that rely on a custom runtime and environment to function.
+
+Instead of modifying or replacing system files, Rebound uses DLL injection and API hooking to change the behavior of Windows as it runs. This means every change is immediately reversible and isn't affected by Windows updates.
+
+Every primary application in Rebound is built on WinUI and .NET, while every DLL for injection is built with [MinHook-Detours](https://github.com/m417z/minhook-detours) in C++.
+
+All first party Rebound mods can be found in this repository. They can be installed via Rebound Hub, which is currently the only frontend for Rebound.
+
+The core of Rebound consists of multiple mandatory mods that are installed automatically via Rebound Hub when you enable Rebound. These mods are critical for the metamod's functionality and cannot be turned off.
+
+## 🙋 Got feedback?
+
+We’d love to hear from you! If you want to report an issue or share suggestions, reach out to us via:
+
+* Our [official website contact page](https://ivirius.com/contact/)
+* Email: [ivirius.helpdesk@gmail.com](mailto:ivirius.helpdesk@gmail.com)
+* [Discord server](https://ivirius.com/discord/)
+
+---
+
+<img width="400" alt="Zippy" src="https://github.com/user-attachments/assets/c1b73b22-37fc-49b8-b0f6-9a3f417b34a3" />
