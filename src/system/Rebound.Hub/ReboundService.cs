@@ -38,7 +38,7 @@ internal partial class ReboundService : ObservableObject
             Title = "Get Started",
             Description = "See a short tutorial on how to use Rebound.",
             IconPath = "/Assets/Glyphs/DesktopVerify.ico",
-            Link = "https://www.youtube.com/watch?v=tJ8AnfZP4EU"
+            Link = "https://www.youtube.com/watch?v=Ut7WfF-Q4e8"
         },
         new LinkCard
         {
