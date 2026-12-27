@@ -180,7 +180,7 @@ public partial class ModVariant : ObservableObject
 /// install based on given instructions.
 /// </summary>
 #pragma warning disable CA1716
-public partial class Mod : ObservableObject
+public partial class Mod : ObservableObject, IDisposable
 #pragma warning restore CA1716
 {
     [ObservableProperty] public partial bool IsInstalled { get; set; } = false;
@@ -236,9 +236,7 @@ public partial class Mod : ObservableObject
     /// </summary>
     public event EventHandler<ModConfirmationPromptEventArgs>? OnConfirmationRequested;
 
-    // Shared by all mods. With a lock per mod, uninstalling a dependency while repairing its dependent
-    // leaves each operation waiting for the other's lock.
-    private static readonly SemaphoreSlim OperationLock = new(1, 1);
+    private readonly SemaphoreSlim _operationLock = new(1, 1);
     private int _isOperating;
     private int _suppressVariantChanged;
 
@@ -346,23 +344,7 @@ public partial class Mod : ObservableObject
             return;
         }
 
-        // Dependencies and dependents run as part of the operation that started them, which already holds the lock.
-        bool ownsLock = previousChain is null;
-        if (ownsLock)
-        {
-            // Another mod's operation may take a while, so show that this one is queued.
-            SetOnUiThread(() => IsLoading = true);
-            try
-            {
-                await OperationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                SetOnUiThread(() => IsLoading = Volatile.Read(ref _isOperating) != 0);
-                throw;
-            }
-        }
-
+        await _operationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         Interlocked.Exchange(ref _isOperating, 1);
 
         var nextChain = previousChain is null ? new HashSet<Guid>() : new HashSet<Guid>(previousChain);
@@ -632,8 +614,7 @@ public partial class Mod : ObservableObject
                 TaskCount = 0;
             });
 
-            if (ownsLock)
-                OperationLock.Release();
+            _operationLock.Release();
         }
     }
 
@@ -1014,5 +995,16 @@ public partial class Mod : ObservableObject
         all.AddRange(Catalog.Mods);
         all.AddRange(Catalog.SideloadedMods);
         return all;
+    }
+
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        _operationLock.Dispose();
     }
 }
