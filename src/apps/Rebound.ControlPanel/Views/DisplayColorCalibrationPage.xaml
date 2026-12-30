@@ -1070,7 +1070,6 @@
                                 Style="{StaticResource TransparentSliderStyle}"
                                 TickFrequency="0.02"
                                 TickPlacement="Outside"
-                                Visibility="{x:Bind ViewModel.IsSoftwareCalibration, Mode=OneWay}"
                                 Value="{x:Bind ModifiedBrush.Gamma, Mode=TwoWay}">
                                 <Slider.Background>
                                     <LinearGradientBrush StartPoint="0, 0" EndPoint="1, 0">
