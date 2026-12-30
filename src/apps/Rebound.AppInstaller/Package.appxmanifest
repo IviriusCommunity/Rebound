@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+	xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+	xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+	xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+	xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+	xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+	xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+	xmlns:uap8="http://schemas.microsoft.com/appx/manifest/uap/windows10/8"
+	xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap uap3 uap5 desktop6 virtualization rescap">
+	<Identity Name="Rebound.AppInstaller" Publisher="CN=Ivirius Community" Version="0.0.11.0" />
+	<Properties>
+		<DisplayName>Rebound App Installer</DisplayName>
+		<PublisherDisplayName>Ivirius Community</PublisherDisplayName>
+		<Logo>Assets\Package\StoreLogo.png</Logo>
+		<virtualization:FileSystemWriteVirtualization>
+			<virtualization:ExcludedDirectories>
+				<virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\Rebound</virtualization:ExcludedDirectory>
+			</virtualization:ExcludedDirectories>
+		</virtualization:FileSystemWriteVirtualization>
+	</Properties>
+	<Dependencies>
+		<TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+		<TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+	</Dependencies>
+	<Resources>
+		<Resource Language="x-generate" />
+	</Resources>
+	<Applications>
+		<Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="windows.fullTrustApplication">
+			<uap:VisualElements DisplayName="Rebound App Installer" Description="Rebound App Installer" BackgroundColor="transparent" Square150x150Logo="Assets\Package\Square150x150Logo.png" Square44x44Logo="Assets\Package\Square44x44Logo.png">
+				<uap:DefaultTile Wide310x150Logo="Assets\Package\Wide310x150Logo.png" Square71x71Logo="Assets\Package\SmallTile.png" Square310x310Logo="Assets\Package\LargeTile.png" />
+				<uap:SplashScreen Image="Assets\Package\SplashScreen.png" />
+			</uap:VisualElements>
+			<Extensions>
+				<uap:Extension Category="windows.protocol">
+					<uap:Protocol Name="rebound-appinstaller"/>
+				</uap:Extension>
+			</Extensions>
+		</Application>
+	</Applications>
+	<Capabilities>
+		<rescap:Capability Name="runFullTrust" />
+	</Capabilities>
+</Package>

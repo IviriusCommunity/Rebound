@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Rebound.AppInstaller (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "Rebound.AppInstaller (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
