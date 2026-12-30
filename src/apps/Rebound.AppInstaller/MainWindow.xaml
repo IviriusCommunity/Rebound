@@ -18,5 +18,6 @@
                 <MicaBackdrop />
             </SystemBackdropElement.SystemBackdrop>
         </SystemBackdropElement>
+        <Frame x:Name="MainFrame" />
     </Grid>
 </winuiex:WindowEx>
