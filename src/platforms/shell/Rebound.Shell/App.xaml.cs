@@ -78,6 +78,20 @@ public partial class App : Application
                 id: new Guid("edf9cd6e-7600-4c19-a246-a630ff773bda"));
             TrayIcon.Show();
 
+            var colorPickerTestWindow = new WindowEx()
+            {
+                Title = "Color Picker Test",
+                Width = 400,
+                Height = 610,
+                IsMaximizable = false,
+                IsMinimizable = false,
+                IsResizable = false,
+                IsShownInSwitchers = false,
+                Content = new ColorPickerDialog()
+            };
+            colorPickerTestWindow.Show();
+            colorPickerTestWindow.ExtendsContentIntoTitleBar = true;
+
             try
             {
                 RunFlyout = new()

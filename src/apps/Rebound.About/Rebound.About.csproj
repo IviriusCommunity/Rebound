@@ -38,6 +38,10 @@
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 	</PropertyGroup>
 
+	<PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+		<StartupHookSupport>true</StartupHookSupport>
+	</PropertyGroup>
+
 	<!-- NativeAOT and trimming -->
 	<PropertyGroup>
 		<PublishTrimmed>true</PublishTrimmed>
@@ -74,7 +78,7 @@
 		<AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
 		<AppxAutoIncrementPackageRevision>false</AppxAutoIncrementPackageRevision>
 
-		<AppxBundle>Always</AppxBundle>
+		<AppxBundle>true</AppxBundle>
 		<AppxBundlePlatforms>x64|arm64</AppxBundlePlatforms>
 		<!-- Keep translations in the application package when sideloading the bundle. -->
 		<AppxBundleAutoResourcePackageQualifiers>Scale|DXFeatureLevel</AppxBundleAutoResourcePackageQualifiers>

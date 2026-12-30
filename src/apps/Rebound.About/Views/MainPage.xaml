@@ -217,6 +217,7 @@
                     <SelectorBarItem
                         x:Name="informationItem"
                         Icon="{ui:FontIcon Glyph=&#xE946;}"
+                        IsSelected="True"
                         Text="Information" />
                     <SelectorBarItem
                         x:Name="licenseItem"
