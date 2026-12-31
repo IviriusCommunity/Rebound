@@ -1,0 +1,381 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="HomeTagline.Text" xml:space="preserve">
+    <value>流畅设计，无处不在。</value>
+  </data>
+  <data name="HomeSubtitle.Text" xml:space="preserve">
+    <value>共同成长，为民开发。</value>
+  </data>
+  <data name="HomeFeaturedApps.Text" xml:space="preserve">
+    <value>精选应用</value>
+  </data>
+  <data name="SettingsGeneralHeading.Text" xml:space="preserve">
+    <value>常规</value>
+  </data>
+  <data name="SettingsGlowCard.Header" xml:space="preserve">
+    <value>辉光与模糊</value>
+  </data>
+  <data name="SettingsGlowCard.Description" xml:space="preserve">
+    <value>在 Rebound 应用中显示模糊和辉光效果。</value>
+  </data>
+  <data name="SettingsStoreAppsCard.Header" xml:space="preserve">
+    <value>自动管理 Microsoft Store 应用</value>
+  </data>
+  <data name="SettingsStoreAppsCard.Description" xml:space="preserve">
+    <value>移除模组时卸载与该 Rebound 模组关联的 Microsoft Store 应用。需要这些应用的模组仍会安装它们。</value>
+  </data>
+  <data name="SettingsLegacyLaunchCard.Header" xml:space="preserve">
+    <value>旧版启动</value>
+  </data>
+  <data name="SettingsLegacyLaunchCard.Description" xml:space="preserve">
+    <value>在 Rebound 应用中显示旧版启动按钮，以便启动当前应用对应的旧版程序。</value>
+  </data>
+  <data name="SettingsVerboseCard.Header" xml:space="preserve">
+    <value>详细日志</value>
+  </data>
+  <data name="SettingsVerboseCard.Description" xml:space="preserve">
+    <value>记录 Rebound 内的所有操作，而不仅仅是警告和错误。</value>
+  </data>
+  <data name="SettingsOpenLogFileCard.Header" xml:space="preserve">
+    <value>打开日志文件</value>
+  </data>
+  <data name="ShellHomeItem.Content" xml:space="preserve">
+    <value>主页</value>
+  </data>
+  <data name="ShellReboundItem.Content" xml:space="preserve">
+    <value>Rebound</value>
+  </data>
+  <data name="ShellModStudioItem.Content" xml:space="preserve">
+    <value>Mod Studio（即将推出）</value>
+  </data>
+  <data name="ShellUpdateItem.Content" xml:space="preserve">
+    <value>有可用更新</value>
+  </data>
+  <data name="ShellFeedbackItem.Content" xml:space="preserve">
+    <value>反馈</value>
+  </data>
+  <data name="ShellTitleBar.Title" xml:space="preserve">
+    <value>Rebound Hub</value>
+  </data>
+  <data name="ShellSearchBox.PlaceholderText" xml:space="preserve">
+    <value>搜索...</value>
+  </data>
+  <data name="ModVariantCard.Header" xml:space="preserve">
+    <value>变体</value>
+  </data>
+  <data name="ModVariantCard.Description" xml:space="preserve">
+    <value>选择您要安装的此模组变体。</value>
+  </data>
+  <data name="ActionInstall.Text" xml:space="preserve">
+    <value>安装</value>
+  </data>
+  <data name="ActionUninstall.Text" xml:space="preserve">
+    <value>卸载</value>
+  </data>
+  <data name="ActionRepair.Text" xml:space="preserve">
+    <value>修复</value>
+  </data>
+  <data name="ActionOpen.Text" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="ModCorruptedTooltip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>此模组已损坏，需要修复。</value>
+  </data>
+  <data name="ModOpenButton.Content" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="ModInstallButton.Content" xml:space="preserve">
+    <value>安装</value>
+  </data>
+  <data name="ModRepairButton.Content" xml:space="preserve">
+    <value>修复</value>
+  </data>
+  <data name="ModTasksHeading.Title" xml:space="preserve">
+    <value>此模组将执行以下操作：</value>
+  </data>
+  <data name="ReboundModVariantHeader.Header" xml:space="preserve">
+    <value>模组变体</value>
+  </data>
+  <data name="CardActionInstall.Text" xml:space="preserve">
+    <value>安装</value>
+  </data>
+  <data name="CardActionUninstall.Text" xml:space="preserve">
+    <value>卸载</value>
+  </data>
+  <data name="CardActionRepair.Text" xml:space="preserve">
+    <value>修复</value>
+  </data>
+  <data name="CardActionOpen.Text" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="CardCorruptedTooltip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>此模组已损坏，需要修复。</value>
+  </data>
+  <data name="CardOpenButton.Content" xml:space="preserve">
+    <value>打开</value>
+  </data>
+  <data name="CardInstallButton.Content" xml:space="preserve">
+    <value>安装</value>
+  </data>
+  <data name="CardRepairButton.Content" xml:space="preserve">
+    <value>修复</value>
+  </data>
+  <data name="ReboundTagline.Text" xml:space="preserve">
+    <value>WinUI，无处不在。</value>
+  </data>
+  <data name="ReboundSubtitle.Text" xml:space="preserve">
+    <value>精心移植到 WinUI 的系统应用。</value>
+  </data>
+  <data name="ReboundInstalledTitle.Text" xml:space="preserve">
+    <value>Rebound 已安装</value>
+  </data>
+  <data name="ReboundUpToDate.Text" xml:space="preserve">
+    <value>Rebound 已是最新版本，尽情享用！</value>
+  </data>
+  <data name="ReboundUninstallButtonText.Text" xml:space="preserve">
+    <value>卸载</value>
+  </data>
+  <data name="ReboundRepairMenuItem.Text" xml:space="preserve">
+    <value>修复</value>
+  </data>
+  <data name="ReboundCopyVersionItem.Text" xml:space="preserve">
+    <value>复制 Rebound 版本</value>
+  </data>
+  <data name="ReboundTemplatesMenu.Text" xml:space="preserve">
+    <value>安装模板</value>
+  </data>
+  <data name="ReboundTemplatesWarning.Text" xml:space="preserve">
+    <value>选择其中任一选项&#10;都将覆盖您当前的&#10;Rebound 安装。</value>
+  </data>
+  <data name="TemplateBasicItem.Text" xml:space="preserve">
+    <value>基础</value>
+  </data>
+  <data name="TemplateRecommendedItem.Text" xml:space="preserve">
+    <value>推荐</value>
+  </data>
+  <data name="TemplateCompleteItem.Text" xml:space="preserve">
+    <value>完整</value>
+  </data>
+  <data name="TemplateExtrasItem.Text" xml:space="preserve">
+    <value>扩展</value>
+  </data>
+  <data name="ReboundNotInstalledTitle.Text" xml:space="preserve">
+    <value>Rebound 未安装</value>
+  </data>
+  <data name="ReboundInstallButtonText.Text" xml:space="preserve">
+    <value>安装</value>
+  </data>
+  <data name="ReboundUpdateAvailableTitle.Text" xml:space="preserve">
+    <value>有可用更新</value>
+  </data>
+  <data name="ReboundUpdateAvailableDesc.Text" xml:space="preserve">
+    <value>有可安装的新版 Rebound。</value>
+  </data>
+  <data name="ReboundUpdateNowText.Text" xml:space="preserve">
+    <value>立即更新</value>
+  </data>
+  <data name="ReboundCopyHubVersionItem.Text" xml:space="preserve">
+    <value>复制 Rebound Hub 版本</value>
+  </data>
+  <data name="ReboundCopyInstalledVersionItem.Text" xml:space="preserve">
+    <value>复制已安装的 Rebound 版本</value>
+  </data>
+  <data name="ReboundUninstallMenuItem.Text" xml:space="preserve">
+    <value>卸载</value>
+  </data>
+  <data name="ReboundMandatoryHeading.Text" xml:space="preserve">
+    <value>必需</value>
+  </data>
+  <data name="ReboundOptionalHeading.Text" xml:space="preserve">
+    <value>可选</value>
+  </data>
+  <data name="ReboundSideloadedHeading.Text" xml:space="preserve">
+    <value>侧载</value>
+  </data>
+  <data name="AppTitle" xml:space="preserve">
+    <value>Rebound Hub</value>
+  </data>
+  <data name="NavSettings" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="SearchNoResults" xml:space="preserve">
+    <value>未找到结果</value>
+  </data>
+  <data name="CategoryGeneral" xml:space="preserve">
+    <value>常规</value>
+  </data>
+  <data name="CategoryProductivity" xml:space="preserve">
+    <value>效率</value>
+  </data>
+  <data name="CategorySystemAdministration" xml:space="preserve">
+    <value>系统管理</value>
+  </data>
+  <data name="CategoryCustomization" xml:space="preserve">
+    <value>自定义</value>
+  </data>
+  <data name="CategoryExtras" xml:space="preserve">
+    <value>扩展</value>
+  </data>
+  <data name="CategorySideloaded" xml:space="preserve">
+    <value>侧载</value>
+  </data>
+  <data name="NoVariantSelected" xml:space="preserve">
+    <value>（未选择变体）</value>
+  </data>
+  <data name="ModTasksListTitle" xml:space="preserve">
+    <value>此模组将执行以下操作：</value>
+  </data>
+  <data name="CommonCancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="OldReboundDialogTitle" xml:space="preserve">
+    <value>检测到旧版 Rebound 安装</value>
+  </data>
+  <data name="OldReboundDialogContent" xml:space="preserve">
+    <value>系统中检测到旧版 Rebound 安装。若要继续，请先移除旧版安装。</value>
+  </data>
+  <data name="OldReboundDialogPrimary" xml:space="preserve">
+    <value>移除旧版 Rebound</value>
+  </data>
+  <data name="LogFileMissingContent" xml:space="preserve">
+    <value>您的计算机上不存在该日志文件。</value>
+  </data>
+  <data name="LogFileMissingTitle" xml:space="preserve">
+    <value>未找到日志文件</value>
+  </data>
+  <data name="HomeTextEditorDesc" xml:space="preserve">
+    <value>适用于 Windows 10 和 11 的流畅 WordPad 应用。</value>
+  </data>
+  <data name="HomeTextEditorPlusDesc" xml:space="preserve">
+    <value>功能丰富、界面精美的流畅 WordPad 应用。</value>
+  </data>
+  <data name="HomeReboundDesc" xml:space="preserve">
+    <value>首个旨在为操作系统带来一致性的 WinUI Windows 模组。</value>
+  </data>
+  <data name="HomeDocsTitle" xml:space="preserve">
+    <value>文档</value>
+  </data>
+  <data name="HomeDocsDesc" xml:space="preserve">
+    <value>了解如何使用 Ivirius 应用以及如何为项目做出贡献。</value>
+  </data>
+  <data name="HomeDiscordTitle" xml:space="preserve">
+    <value>Discord 服务器</value>
+  </data>
+  <data name="HomeDiscordDesc" xml:space="preserve">
+    <value>在我们的 Discord 服务器中与开发者交流、提供反馈并共度美好时光！</value>
+  </data>
+  <data name="HomeAppAmbieDesc" xml:space="preserve">
+    <value>专注、学习或放松，适合每种心情的声音。</value>
+  </data>
+  <data name="HomeAppCharacterMapDesc" xml:space="preserve">
+    <value>Win32 字符映射表的现代原生 UWP 替代品。</value>
+  </data>
+  <data name="HomeAppFairmarkDesc" xml:space="preserve">
+    <value>注重隐私、本地优先的笔记应用，专为掌控与简约而打造。</value>
+  </data>
+  <data name="HomeAppFilesDesc" xml:space="preserve">
+    <value>适用于 Windows 10 和 11 的流畅文件资源管理器应用。</value>
+  </data>
+  <data name="HomeAppFluentStoreDesc" xml:space="preserve">
+    <value>统一 Windows 应用商店和包管理器的前端。</value>
+  </data>
+  <data name="HomeAppFluentHubDesc" xml:space="preserve">
+    <value>时尚而强大的 Windows GitHub 客户端。</value>
+  </data>
+  <data name="HomeAppFluetroDesc" xml:space="preserve">
+    <value>专为 Windows 11 设计的现代 PDF 阅读器。</value>
+  </data>
+  <data name="HomeAppPowerToysDesc" xml:space="preserve">
+    <value>为高级用户提供的一系列实用工具，用于调整 Windows 体验。</value>
+  </data>
+  <data name="HomeAppScannerDesc" xml:space="preserve">
+    <value>为通用 Windows 平台打造的一体化扫描仪应用。</value>
+  </data>
+  <data name="HomeAppScreenboxDesc" xml:space="preserve">
+    <value>适用于所有设备的现代媒体播放器。</value>
+  </data>
+  <data name="HomeAppSecureFolderFSDesc" xml:space="preserve">
+    <value>SecureFolderFS 让您安全地访问文件。</value>
+  </data>
+  <data name="HomeAppWindowSillDesc" xml:space="preserve">
+    <value>面向高级用户的可自定义命令栏。</value>
+  </data>
+  <data name="HomeAppWinoMailDesc" xml:space="preserve">
+    <value>适用于 Windows 设备系列的原生邮件客户端。</value>
+  </data>
+  <data name="HomeAppWintoysDesc" xml:space="preserve">
+    <value>释放操作系统的全部潜力。</value>
+  </data>
+  <data name="CardGetStartedTitle" xml:space="preserve">
+    <value>入门</value>
+  </data>
+  <data name="CardGetStartedDesc" xml:space="preserve">
+    <value>观看简短教程，了解如何使用 Rebound。</value>
+  </data>
+  <data name="CardWinUIAppsTitle" xml:space="preserve">
+    <value>WinUI 应用</value>
+  </data>
+  <data name="CardWinUIAppsDesc" xml:space="preserve">
+    <value>Rebound 仅使用 WinUI 应用，以确保一致的体验。</value>
+  </data>
+  <data name="CardWindowsUpdatesTitle" xml:space="preserve">
+    <value>Windows 更新</value>
+  </data>
+  <data name="CardWindowsUpdatesDesc" xml:space="preserve">
+    <value>Rebound 不会禁用 Windows 更新，因此您可以享受最新的补丁和版本。</value>
+  </data>
+  <data name="CardReboundUpdatesTitle" xml:space="preserve">
+    <value>Rebound 更新</value>
+  </data>
+  <data name="CardReboundUpdatesDesc" xml:space="preserve">
+    <value>通过“全部更新或修复”选项，所有 Rebound 更新都可轻松安装。</value>
+  </data>
+  <data name="CardGitHubDesc" xml:space="preserve">
+    <value>为仓库点亮 Star，并为项目做出贡献！</value>
+  </data>
+  <data name="VersionTextCurrentNew" xml:space="preserve">
+    <value>当前版本：{0}  -  新版本：{1}</value>
+  </data>
+  <data name="VersionCheckFailed" xml:space="preserve">
+    <value>无法检查更新</value>
+  </data>
+  <data name="DialogProcessLauncherTitle" xml:space="preserve">
+    <value>进程启动</value>
+  </data>
+  <data name="DialogProcessLauncherText" xml:space="preserve">
+    <value>是否允许 {0} 在后台启动进程？</value>
+  </data>
+  <data name="DialogProcessKillTitle" xml:space="preserve">
+    <value>结束进程</value>
+  </data>
+  <data name="DialogProcessKillText" xml:space="preserve">
+    <value>是否允许 {0} 结束当前正在运行的进程？</value>
+  </data>
+  <data name="DialogStorePackageTitle" xml:space="preserve">
+    <value>Microsoft Store 应用包管理</value>
+  </data>
+  <data name="DialogStorePackageText" xml:space="preserve">
+    <value>是否还要从系统中移除与 {0} 关联的 Microsoft Store 应用？</value>
+  </data>
+  <data name="DialogDoNotAskAgain" xml:space="preserve">
+    <value>不再询问</value>
+  </data>
+  <data name="ButtonAllow" xml:space="preserve">
+    <value>允许</value>
+  </data>
+  <data name="ButtonDoNotAllow" xml:space="preserve">
+    <value>不允许</value>
+  </data>
+  <data name="ButtonRemove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="ButtonKeep" xml:space="preserve">
+    <value>保留</value>
+  </data>
+  <data name="DialogCogTitle" xml:space="preserve">
+    <value>操作确认</value>
+  </data>
+  <data name="DialogCogText" xml:space="preserve">
+    <value>此模组需要您的同意才能执行某项操作。</value>
+  </data>
+</root>

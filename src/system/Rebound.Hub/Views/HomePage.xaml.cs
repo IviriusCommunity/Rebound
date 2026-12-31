@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 using Rebound.Core;
+using Rebound.Core.UI;
 using Rebound.Forge;
 using Rebound.Hub.Cards;
 
@@ -28,35 +29,35 @@ internal sealed partial class HomePage : Page
         new LinkCard
         {
             Title = "Ivirius Text Editor",
-            Description = "Fluent WordPad app for Windows 10 and 11.",
+            Description = LocalizedResource.GetLocalizedString("HomeTextEditorDesc"),
             IconPath = "/Assets/AppIcons/IviriusTextEditor.png",
             Link = "https://ivirius.com/ivirius-text-editor/"
         },
         new LinkCard
         {
             Title = "Ivirius Text Editor Plus",
-            Description = "Fluent WordPad app with advanced features and beautiful UI.",
+            Description = LocalizedResource.GetLocalizedString("HomeTextEditorPlusDesc"),
             IconPath = "/Assets/AppIcons/IviriusTextEditorPlus.png",
             Link = "https://ivirius.com/ivirius-text-editor-plus/"
         },
         new LinkCard
         {
             Title = "Rebound",
-            Description = "The first WinUI Windows mod that aims to bring consistency to the OS.",
+            Description = LocalizedResource.GetLocalizedString("HomeReboundDesc"),
             IconPath = "/Assets/AppIcons/Rebound.ico",
             Link = "https://ivirius.com/rebound/"
         },
         new LinkCard
         {
-            Title = "Docs",
-            Description = "Learn more about how to use Ivirius apps and contribute to projects.",
+            Title = LocalizedResource.GetLocalizedString("HomeDocsTitle"),
+            Description = LocalizedResource.GetLocalizedString("HomeDocsDesc"),
             IconPath = "/Assets/Glyphs/Docs.png",
             Link = "https://ivirius.com/docs/"
         },
         new LinkCard
         {
-            Title = "Discord Server",
-            Description = "Talk with the developers, give feedback, and have a good time in our Discord server!",
+            Title = LocalizedResource.GetLocalizedString("HomeDiscordTitle"),
+            Description = LocalizedResource.GetLocalizedString("HomeDiscordDesc"),
             IconPath = "/Assets/Glyphs/DiscordLogo.png",
             Link = "https://ivirius.com/discord/"
         }
@@ -67,7 +68,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Ambie",
-            Description = "Focus, study, or relax. Sounds for every mood.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppAmbieDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Ambie.png",
             PicturePath = "/Assets/AppBanners/Ambie.png",
             Link = "https://ambieapp.com/",
@@ -78,7 +79,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Character Map UWP",
-            Description = "A modern, native UWP replacement for the Win32 Character Map.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppCharacterMapDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Character Map UWP.png",
             PicturePath = "/Assets/AppBanners/Character Map UWP.png",
             Link = "ms-windows-store://pdp/?ProductId=9wzdncrdxf41",
@@ -89,7 +90,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Fairmark",
-            Description = "Privacy-focused, local-first note-taking app built for control and simplicity.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppFairmarkDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Fairmark.png",
             PicturePath = "/Assets/AppBanners/Fairmark.png",
             Link = "ms-windows-store://pdp/?ProductId=9pdm2qk92715",
@@ -100,7 +101,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Files",
-            Description = "Fluent file explorer app for Windows 10 and 11.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppFilesDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Files.png",
             PicturePath = "/Assets/AppBanners/Files.png",
             Link = "https://files.community/",
@@ -111,7 +112,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Fluent Store",
-            Description = "A unifying frontend for Windows app stores and package managers.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppFluentStoreDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Fluent Store.png",
             PicturePath = "/Assets/AppBanners/Fluent Store.png",
             Link = "https://josh.askharoun.com/fluentstore",
@@ -122,7 +123,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "FluentHub",
-            Description = "Stylish yet powerful GitHub client for Windows.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppFluentHubDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/FluentHub.png",
             PicturePath = "/Assets/AppBanners/FluentHub.png",
             Link = "ms-windows-store://pdp/?ProductId=9nkb9hx8rjz3",
@@ -133,7 +134,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Fluetro PDF",
-            Description = "Modern pdf viewer designed for Windows 11.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppFluetroDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Fluetro.png",
             PicturePath = "/Assets/AppBanners/Fluetro.png",
             Link = "ms-windows-store://pdp/?ProductId=9nsr7b2lt6ln",
@@ -144,7 +145,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "PowerToys",
-            Description = "A set of utilities for power users to tune their Windows experience.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppPowerToysDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/PowerToys.png",
             PicturePath = "/Assets/AppBanners/PowerToys.png",
             Link = "https://learn.microsoft.com/en-us/windows/powertoys/",
@@ -155,7 +156,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Scanner",
-            Description = "An all-in-one scanner app built for the Universal Windows Platform.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppScannerDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Scanner.png",
             PicturePath = "/Assets/AppBanners/Scanner.png",
             Link = "https://simon-knuth.github.io/scanner/",
@@ -166,7 +167,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Screenbox",
-            Description = "Modern media player for all your devices.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppScreenboxDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Screenbox.png",
             PicturePath = "/Assets/AppBanners/Screenbox.png",
             Link = "ms-windows-store://pdp/?ProductId=9ntsnmsvcb5l",
@@ -177,7 +178,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "SecureFolderFS",
-            Description = "SecureFolderFS lets you securely access your files.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppSecureFolderFSDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/SecureFolderFS.png",
             PicturePath = "/Assets/AppBanners/SecureFolderFS.png",
             Link = "ms-windows-store://pdp/?ProductId=9NZ7CZRN7GG8",
@@ -188,7 +189,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "WindowSill",
-            Description = "Customizable command bar for power users.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppWindowSillDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/WindowSill.png",
             PicturePath = "/Assets/AppBanners/WindowSill.png",
             Link = "https://getwindowsill.app/",
@@ -199,7 +200,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Wino Mail",
-            Description = "Native mail client for Windows device families.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppWinoMailDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/WinoMail.png",
             PicturePath = "/Assets/AppBanners/Wino Mail.png",
             Link = "ms-windows-store://pdp/?ProductId=9ncrcvjc50wl",
@@ -210,7 +211,7 @@ internal sealed partial class HomePage : Page
         new AppCard
         {
             Title = "Wintoys",
-            Description = "Unlock the full potential of the operating system.",
+            Description = LocalizedResource.GetLocalizedString("HomeAppWintoysDesc"),
             IconPath = "/Assets/AppIcons/PartnerApps/Wintoys.png",
             PicturePath = "/Assets/AppBanners/Wintoys.png",
             Link = "ms-windows-store://pdp/?ProductId=9p8ltpgcbzxd",
@@ -246,10 +247,10 @@ internal sealed partial class HomePage : Page
 
                     var dialog = new ContentDialog
                     {
-                        Title = "Old Rebound Installation Detected",
-                        Content = "An old installation of Rebound was detected on your system. In order to proceed, please remove the old installation.",
-                        PrimaryButtonText = "Remove Old Rebound",
-                        CloseButtonText = "Cancel",
+                        Title = LocalizedResource.GetLocalizedString("OldReboundDialogTitle"),
+                        Content = LocalizedResource.GetLocalizedString("OldReboundDialogContent"),
+                        PrimaryButtonText = LocalizedResource.GetLocalizedString("OldReboundDialogPrimary"),
+                        CloseButtonText = LocalizedResource.GetLocalizedString("CommonCancel"),
                         DefaultButton = ContentDialogButton.Primary,
                         XamlRoot = xamlRoot
                     };

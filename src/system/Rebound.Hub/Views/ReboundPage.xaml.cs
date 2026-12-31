@@ -192,7 +192,7 @@ internal partial class ModToTasksListConverter : IValueConverter
 
             tb.Inlines.Add(new Run()
             {
-                Text = "This mod does the following:\n",
+                Text = LocalizedResource.GetLocalizedString("ModTasksListTitle") + "\n",
                 FontWeight = FontWeights.SemiBold
             });
 
@@ -225,7 +225,7 @@ internal partial class ModToTasksListConverter : IValueConverter
                 // No variant selected - show a placeholder message
                 tb.Inlines.Add(new Run()
                 {
-                    Text = "\n(No variant selected)",
+                    Text = "\n" + LocalizedResource.GetLocalizedString("NoVariantSelected"),
                     FontStyle = FontStyle.Italic,
                 });
             }

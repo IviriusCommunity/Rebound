@@ -7,7 +7,7 @@
     xmlns:local="using:Rebound.Hub"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:winuiex="using:WinUIEx"
-    Title="MainWindow"
+    Title="Rebound Hub"
     mc:Ignorable="d">
     <winuiex:WindowEx.SystemBackdrop>
         <winuiex:TransparentTintBackdrop />

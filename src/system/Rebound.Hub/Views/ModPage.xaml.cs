@@ -82,7 +82,7 @@ internal partial class ModToTasksListConverter_Page : IValueConverter
         {
             tb.Inlines.Add(new Run()
             {
-                Text = "(No variant selected)",
+                Text = LocalizedResource.GetLocalizedString("NoVariantSelected"),
                 FontStyle = FontStyle.Italic,
             });
         }
