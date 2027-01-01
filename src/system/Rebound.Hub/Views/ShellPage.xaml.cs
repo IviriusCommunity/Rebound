@@ -74,12 +74,12 @@ internal sealed partial class ShellPage : Page
             {
                 Content = categoryGroup.Key switch
                 {
-                    ModCategory.General => "General",
-                    ModCategory.Productivity => "Productivity",
-                    ModCategory.SystemAdministration => "System administration",
-                    ModCategory.Customization => "Customization",
-                    ModCategory.Extras => "Extras",
-                    ModCategory.Sideloaded => "Sideloaded",
+                    ModCategory.General => LocalizedResource.GetLocalizedString("CategoryGeneral"),
+                    ModCategory.Productivity => LocalizedResource.GetLocalizedString("CategoryProductivity"),
+                    ModCategory.SystemAdministration => LocalizedResource.GetLocalizedString("CategorySystemAdministration"),
+                    ModCategory.Customization => LocalizedResource.GetLocalizedString("CategoryCustomization"),
+                    ModCategory.Extras => LocalizedResource.GetLocalizedString("CategoryExtras"),
+                    ModCategory.Sideloaded => LocalizedResource.GetLocalizedString("CategorySideloaded"),
                     _ => "\uE897"
                 },
                 Tag = categoryGroup.Key.ToString(),
@@ -134,9 +134,9 @@ internal sealed partial class ShellPage : Page
         }
 
         // Add static items to SearchResults directly
-        SearchResults.Add(new SearchResult { Title = "Home", PageType = typeof(HomePage) });
-        SearchResults.Add(new SearchResult { Title = "Rebound", PageType = typeof(ReboundPage) });
-        SearchResults.Add(new SearchResult { Title = "Settings", PageType = typeof(SettingsPage) });
+        SearchResults.Add(new SearchResult { Title = LocalizedResource.GetLocalizedString("ShellHomeItem.Content"), PageType = typeof(HomePage) });
+        SearchResults.Add(new SearchResult { Title = LocalizedResource.GetLocalizedString("ShellReboundItem.Content"), PageType = typeof(ReboundPage) });
+        SearchResults.Add(new SearchResult { Title = LocalizedResource.GetLocalizedString("NavSettings"), PageType = typeof(SettingsPage) });
 
         Loaded += ShellPage_Loaded;
 
@@ -547,7 +547,7 @@ internal sealed partial class ShellPage : Page
         {
             suitableItems.Add(new SearchResult
             {
-                Title = "No results found",
+                Title = LocalizedResource.GetLocalizedString("SearchNoResults"),
                 PageType = null,
                 Parameter = null
             });

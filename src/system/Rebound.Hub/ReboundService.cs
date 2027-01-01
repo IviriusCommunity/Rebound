@@ -9,6 +9,7 @@ using Microsoft.Windows.BadgeNotifications;
 
 using Rebound.Core;
 using Rebound.Core.Settings;
+using Rebound.Core.UI;
 using Rebound.Forge;
 using Rebound.Forge.Engines;
 using Rebound.Forge.Mods;
@@ -35,36 +36,36 @@ internal partial class ReboundService : ObservableObject
     [
         new LinkCard
         {
-            Title = "Get Started",
-            Description = "See a short tutorial on how to use Rebound.",
+            Title = LocalizedResource.GetLocalizedString("CardGetStartedTitle"),
+            Description = LocalizedResource.GetLocalizedString("CardGetStartedDesc"),
             IconPath = "/Assets/Glyphs/DesktopVerify.ico",
             Link = "https://www.youtube.com/watch?v=Ut7WfF-Q4e8"
         },
         new LinkCard
         {
-            Title = "WinUI apps",
-            Description = "Rebound uses only WinUI apps to ensure a consistent experience.",
+            Title = LocalizedResource.GetLocalizedString("CardWinUIAppsTitle"),
+            Description = LocalizedResource.GetLocalizedString("CardWinUIAppsDesc"),
             IconPath = "/Assets/Glyphs/WinUI.png",
             Link = "https://learn.microsoft.com/en-us/windows/apps/winui/winui3/"
         },
         new LinkCard
         {
-            Title = "Windows updates",
-            Description = "Rebound does not disable Windows updates so you can enjoy fresh patches and releases.",
+            Title = LocalizedResource.GetLocalizedString("CardWindowsUpdatesTitle"),
+            Description = LocalizedResource.GetLocalizedString("CardWindowsUpdatesDesc"),
             IconPath = "/Assets/Glyphs/Update.ico",
             Link = "https://support.microsoft.com/en-us/windows/install-windows-updates-3c5ae7fc-9fb6-9af1-1984-b5e0412c556a"
         },
         new LinkCard
         {
-            Title = "Rebound updates",
-            Description = "All Rebound updates are easy to install via the \"Update or Repair all\" option.",
+            Title = LocalizedResource.GetLocalizedString("CardReboundUpdatesTitle"),
+            Description = LocalizedResource.GetLocalizedString("CardReboundUpdatesDesc"),
             IconPath = "/Assets/Glyphs/Restart.ico",
             Link = "https://ivirius.com/rebound"
         },
         new LinkCard
         {
             Title = "GitHub",
-            Description = "Star the repo and contribute to the project!",
+            Description = LocalizedResource.GetLocalizedString("CardGitHubDesc"),
             IconPath = "/Assets/Glyphs/GitHub.png",
             Link = "https://github.com/IviriusCommunity/Rebound"
         }
@@ -324,7 +325,7 @@ internal partial class ReboundService : ObservableObject
                     var version = (await File.ReadAllTextAsync(Variables.ReboundCurrentVersionFile).ConfigureAwait(false)).Trim();
 
                     updateAvailable = !string.Equals(Variables.ReboundVersion, version, StringComparison.Ordinal);
-                    var versionText = $"Current version: {version}  -  New version: {Variables.ReboundVersion}";
+                    var versionText = LocalizedResource.GetLocalizedStringFromTemplate("VersionTextCurrentNew", version, Variables.ReboundVersion);
 
                     RunOnUiThread(() =>
                     {
@@ -398,7 +399,7 @@ internal partial class ReboundService : ObservableObject
             RunOnUiThread(() =>
             {
                 IsUpdateAvailable = false;
-                VersionText = "Unable to check for updates";
+                VersionText = LocalizedResource.GetLocalizedString("VersionCheckFailed");
             });
 
             ReboundLogger.WriteToLog(
@@ -798,60 +799,60 @@ internal partial class ReboundService : ObservableObject
             {
                 case "ProcessLaunchCog":
                     {
-                        title = "Process Launcher";
+                        title = LocalizedResource.GetLocalizedString("DialogProcessLauncherTitle");
                         contentPanel.Children.Add(new TextBlock
                         {
-                            Text = $"Allow {mod?.Name} to launch a process in the background?",
+                            Text = LocalizedResource.GetLocalizedStringFromTemplate("DialogProcessLauncherText", mod?.Name ?? string.Empty),
                             TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
                         });
-                        primaryButtonText = "Allow";
-                        closeButtonText = "Do not allow";
+                        primaryButtonText = LocalizedResource.GetLocalizedString("ButtonAllow");
+                        closeButtonText = LocalizedResource.GetLocalizedString("ButtonDoNotAllow");
                         defaultButton = ContentDialogButton.Primary;
                         break;
                     }
                 case "ProcessKillCog":
                     {
-                        title = "Process Kill";
+                        title = LocalizedResource.GetLocalizedString("DialogProcessKillTitle");
                         contentPanel.Children.Add(new TextBlock
                         {
-                            Text = $"Allow {mod?.Name} to kill a currently running process?",
+                            Text = LocalizedResource.GetLocalizedStringFromTemplate("DialogProcessKillText", mod?.Name ?? string.Empty),
                             TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
                         });
-                        primaryButtonText = "Allow";
-                        closeButtonText = "Do not allow";
+                        primaryButtonText = LocalizedResource.GetLocalizedString("ButtonAllow");
+                        closeButtonText = LocalizedResource.GetLocalizedString("ButtonDoNotAllow");
                         defaultButton = ContentDialogButton.Primary;
                         break;
                     }
                 case "PackageCog":
                     {
-                        title = "Store Package Management";
+                        title = LocalizedResource.GetLocalizedString("DialogStorePackageTitle");
                         contentPanel.Children.Add(new TextBlock
                         {
-                            Text = $"Do you also want to remove the Microsoft Store app associated with {mod?.Name} from your system?",
+                            Text = LocalizedResource.GetLocalizedStringFromTemplate("DialogStorePackageText", mod?.Name ?? string.Empty),
                             TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
                         });
                         var checkBox = new CheckBox
                         {
-                            Content = "Do not ask again"
+                            Content = LocalizedResource.GetLocalizedString("DialogDoNotAskAgain")
                         };
                         checkBox.Checked += (s, args) => SettingsManager.SetValue("DoNotAskAgain_PackageCog", "rebound", true);
                         checkBox.Unchecked += (s, args) => SettingsManager.SetValue("DoNotAskAgain_PackageCog", "rebound", false);
                         contentPanel.Children.Add(checkBox);
-                        primaryButtonText = "Remove";
-                        closeButtonText = "Keep";
+                        primaryButtonText = LocalizedResource.GetLocalizedString("ButtonRemove");
+                        closeButtonText = LocalizedResource.GetLocalizedString("ButtonKeep");
                         defaultButton = ContentDialogButton.Primary;
                         break;
                     }
                 default:
                     {
-                        title = "Cog Operation";
+                        title = LocalizedResource.GetLocalizedString("DialogCogTitle");
                         contentPanel.Children.Add(new TextBlock
                         {
-                            Text = "This mod requires your consent to perform an operation.",
+                            Text = LocalizedResource.GetLocalizedString("DialogCogText"),
                             TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
                         });
-                        primaryButtonText = "Allow";
-                        closeButtonText = "Do not allow";
+                        primaryButtonText = LocalizedResource.GetLocalizedString("ButtonAllow");
+                        closeButtonText = LocalizedResource.GetLocalizedString("ButtonDoNotAllow");
                         defaultButton = ContentDialogButton.Primary;
                         break;
                     }

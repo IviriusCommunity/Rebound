@@ -121,7 +121,7 @@ public partial class App : Application
             MinWidth = 440,
             MinHeight = 400,
             PersistenceId = "Rebound.Hub.MainWindow",
-            Title = "Rebound Hub"
+            Title = LocalizedResource.GetLocalizedString("AppTitle")
         };
 
         // Default window size

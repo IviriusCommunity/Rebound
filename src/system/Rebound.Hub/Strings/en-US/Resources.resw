@@ -1,0 +1,381 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="HomeTagline.Text" xml:space="preserve">
+    <value>Fluent design, brought to you everywhere.</value>
+  </data>
+  <data name="HomeSubtitle.Text" xml:space="preserve">
+    <value>Grow together, develop for the people.</value>
+  </data>
+  <data name="HomeFeaturedApps.Text" xml:space="preserve">
+    <value>Featured Apps</value>
+  </data>
+  <data name="SettingsGeneralHeading.Text" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="SettingsGlowCard.Header" xml:space="preserve">
+    <value>Glow and blur</value>
+  </data>
+  <data name="SettingsGlowCard.Description" xml:space="preserve">
+    <value>Display blur and glow effects in Rebound apps.</value>
+  </data>
+  <data name="SettingsStoreAppsCard.Header" xml:space="preserve">
+    <value>Automatically manage Microsoft Store apps</value>
+  </data>
+  <data name="SettingsStoreAppsCard.Description" xml:space="preserve">
+    <value>Uninstall Microsoft Store apps associated with Rebound mods when removing a mod. Apps will still be installed by mods that require them.</value>
+  </data>
+  <data name="SettingsLegacyLaunchCard.Header" xml:space="preserve">
+    <value>Legacy launch</value>
+  </data>
+  <data name="SettingsLegacyLaunchCard.Description" xml:space="preserve">
+    <value>Show the legacy launch button in Rebound apps to allow launching the legacy counterpart of the active app.</value>
+  </data>
+  <data name="SettingsVerboseCard.Header" xml:space="preserve">
+    <value>Verbose logging</value>
+  </data>
+  <data name="SettingsVerboseCard.Description" xml:space="preserve">
+    <value>Log every action inside Rebound rather than only warnings and errors.</value>
+  </data>
+  <data name="SettingsOpenLogFileCard.Header" xml:space="preserve">
+    <value>Open log file</value>
+  </data>
+  <data name="ShellHomeItem.Content" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="ShellReboundItem.Content" xml:space="preserve">
+    <value>Rebound</value>
+  </data>
+  <data name="ShellModStudioItem.Content" xml:space="preserve">
+    <value>Mod Studio (Coming Soon)</value>
+  </data>
+  <data name="ShellUpdateItem.Content" xml:space="preserve">
+    <value>Update available</value>
+  </data>
+  <data name="ShellFeedbackItem.Content" xml:space="preserve">
+    <value>Feedback</value>
+  </data>
+  <data name="ShellTitleBar.Title" xml:space="preserve">
+    <value>Rebound Hub</value>
+  </data>
+  <data name="ShellSearchBox.PlaceholderText" xml:space="preserve">
+    <value>Search...</value>
+  </data>
+  <data name="ModVariantCard.Header" xml:space="preserve">
+    <value>Variant</value>
+  </data>
+  <data name="ModVariantCard.Description" xml:space="preserve">
+    <value>Pick what variant of this mod you want to install.</value>
+  </data>
+  <data name="ActionInstall.Text" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="ActionUninstall.Text" xml:space="preserve">
+    <value>Uninstall</value>
+  </data>
+  <data name="ActionRepair.Text" xml:space="preserve">
+    <value>Repair</value>
+  </data>
+  <data name="ActionOpen.Text" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="ModCorruptedTooltip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>This mod is corrupted and needs to be repaired.</value>
+  </data>
+  <data name="ModOpenButton.Content" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="ModInstallButton.Content" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="ModRepairButton.Content" xml:space="preserve">
+    <value>Repair</value>
+  </data>
+  <data name="ModTasksHeading.Title" xml:space="preserve">
+    <value>This mod does the following:</value>
+  </data>
+  <data name="ReboundModVariantHeader.Header" xml:space="preserve">
+    <value>Mod variant</value>
+  </data>
+  <data name="CardActionInstall.Text" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="CardActionUninstall.Text" xml:space="preserve">
+    <value>Uninstall</value>
+  </data>
+  <data name="CardActionRepair.Text" xml:space="preserve">
+    <value>Repair</value>
+  </data>
+  <data name="CardActionOpen.Text" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="CardCorruptedTooltip.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>This mod is corrupted and needs to be repaired.</value>
+  </data>
+  <data name="CardOpenButton.Content" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="CardInstallButton.Content" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="CardRepairButton.Content" xml:space="preserve">
+    <value>Repair</value>
+  </data>
+  <data name="ReboundTagline.Text" xml:space="preserve">
+    <value>WinUI, brought to you everywhere.</value>
+  </data>
+  <data name="ReboundSubtitle.Text" xml:space="preserve">
+    <value>System apps ported to WinUI with attention to detail.</value>
+  </data>
+  <data name="ReboundInstalledTitle.Text" xml:space="preserve">
+    <value>Rebound is installed</value>
+  </data>
+  <data name="ReboundUpToDate.Text" xml:space="preserve">
+    <value>Rebound is up to date. Enjoy!</value>
+  </data>
+  <data name="ReboundUninstallButtonText.Text" xml:space="preserve">
+    <value>Uninstall</value>
+  </data>
+  <data name="ReboundRepairMenuItem.Text" xml:space="preserve">
+    <value>Repair</value>
+  </data>
+  <data name="ReboundCopyVersionItem.Text" xml:space="preserve">
+    <value>Copy Rebound version</value>
+  </data>
+  <data name="ReboundTemplatesMenu.Text" xml:space="preserve">
+    <value>Installation templates</value>
+  </data>
+  <data name="ReboundTemplatesWarning.Text" xml:space="preserve">
+    <value>Selecting one of these options&#10;will overwrite your current&#10;Rebound installation.</value>
+  </data>
+  <data name="TemplateBasicItem.Text" xml:space="preserve">
+    <value>Basic</value>
+  </data>
+  <data name="TemplateRecommendedItem.Text" xml:space="preserve">
+    <value>Recommended</value>
+  </data>
+  <data name="TemplateCompleteItem.Text" xml:space="preserve">
+    <value>Complete</value>
+  </data>
+  <data name="TemplateExtrasItem.Text" xml:space="preserve">
+    <value>Extras</value>
+  </data>
+  <data name="ReboundNotInstalledTitle.Text" xml:space="preserve">
+    <value>Rebound is not installed</value>
+  </data>
+  <data name="ReboundInstallButtonText.Text" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="ReboundUpdateAvailableTitle.Text" xml:space="preserve">
+    <value>Update available</value>
+  </data>
+  <data name="ReboundUpdateAvailableDesc.Text" xml:space="preserve">
+    <value>A new version of Rebound is available to install.</value>
+  </data>
+  <data name="ReboundUpdateNowText.Text" xml:space="preserve">
+    <value>Update Now</value>
+  </data>
+  <data name="ReboundCopyHubVersionItem.Text" xml:space="preserve">
+    <value>Copy Rebound Hub version</value>
+  </data>
+  <data name="ReboundCopyInstalledVersionItem.Text" xml:space="preserve">
+    <value>Copy Installed Rebound version</value>
+  </data>
+  <data name="ReboundUninstallMenuItem.Text" xml:space="preserve">
+    <value>Uninstall</value>
+  </data>
+  <data name="ReboundMandatoryHeading.Text" xml:space="preserve">
+    <value>Mandatory</value>
+  </data>
+  <data name="ReboundOptionalHeading.Text" xml:space="preserve">
+    <value>Optional</value>
+  </data>
+  <data name="ReboundSideloadedHeading.Text" xml:space="preserve">
+    <value>Sideloaded</value>
+  </data>
+  <data name="AppTitle" xml:space="preserve">
+    <value>Rebound Hub</value>
+  </data>
+  <data name="NavSettings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="SearchNoResults" xml:space="preserve">
+    <value>No results found</value>
+  </data>
+  <data name="CategoryGeneral" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="CategoryProductivity" xml:space="preserve">
+    <value>Productivity</value>
+  </data>
+  <data name="CategorySystemAdministration" xml:space="preserve">
+    <value>System administration</value>
+  </data>
+  <data name="CategoryCustomization" xml:space="preserve">
+    <value>Customization</value>
+  </data>
+  <data name="CategoryExtras" xml:space="preserve">
+    <value>Extras</value>
+  </data>
+  <data name="CategorySideloaded" xml:space="preserve">
+    <value>Sideloaded</value>
+  </data>
+  <data name="NoVariantSelected" xml:space="preserve">
+    <value>(No variant selected)</value>
+  </data>
+  <data name="ModTasksListTitle" xml:space="preserve">
+    <value>This mod does the following:</value>
+  </data>
+  <data name="CommonCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="OldReboundDialogTitle" xml:space="preserve">
+    <value>Old Rebound Installation Detected</value>
+  </data>
+  <data name="OldReboundDialogContent" xml:space="preserve">
+    <value>An old installation of Rebound was detected on your system. In order to proceed, please remove the old installation.</value>
+  </data>
+  <data name="OldReboundDialogPrimary" xml:space="preserve">
+    <value>Remove Old Rebound</value>
+  </data>
+  <data name="LogFileMissingContent" xml:space="preserve">
+    <value>The log file does not exist on your machine.</value>
+  </data>
+  <data name="LogFileMissingTitle" xml:space="preserve">
+    <value>Log file not found</value>
+  </data>
+  <data name="HomeTextEditorDesc" xml:space="preserve">
+    <value>Fluent WordPad app for Windows 10 and 11.</value>
+  </data>
+  <data name="HomeTextEditorPlusDesc" xml:space="preserve">
+    <value>Fluent WordPad app with advanced features and beautiful UI.</value>
+  </data>
+  <data name="HomeReboundDesc" xml:space="preserve">
+    <value>The first WinUI Windows mod that aims to bring consistency to the OS.</value>
+  </data>
+  <data name="HomeDocsTitle" xml:space="preserve">
+    <value>Docs</value>
+  </data>
+  <data name="HomeDocsDesc" xml:space="preserve">
+    <value>Learn more about how to use Ivirius apps and contribute to projects.</value>
+  </data>
+  <data name="HomeDiscordTitle" xml:space="preserve">
+    <value>Discord Server</value>
+  </data>
+  <data name="HomeDiscordDesc" xml:space="preserve">
+    <value>Talk with the developers, give feedback, and have a good time in our Discord server!</value>
+  </data>
+  <data name="HomeAppAmbieDesc" xml:space="preserve">
+    <value>Focus, study, or relax. Sounds for every mood.</value>
+  </data>
+  <data name="HomeAppCharacterMapDesc" xml:space="preserve">
+    <value>A modern, native UWP replacement for the Win32 Character Map.</value>
+  </data>
+  <data name="HomeAppFairmarkDesc" xml:space="preserve">
+    <value>Privacy-focused, local-first note-taking app built for control and simplicity.</value>
+  </data>
+  <data name="HomeAppFilesDesc" xml:space="preserve">
+    <value>Fluent file explorer app for Windows 10 and 11.</value>
+  </data>
+  <data name="HomeAppFluentStoreDesc" xml:space="preserve">
+    <value>A unifying frontend for Windows app stores and package managers.</value>
+  </data>
+  <data name="HomeAppFluentHubDesc" xml:space="preserve">
+    <value>Stylish yet powerful GitHub client for Windows.</value>
+  </data>
+  <data name="HomeAppFluetroDesc" xml:space="preserve">
+    <value>Modern pdf viewer designed for Windows 11.</value>
+  </data>
+  <data name="HomeAppPowerToysDesc" xml:space="preserve">
+    <value>A set of utilities for power users to tune their Windows experience.</value>
+  </data>
+  <data name="HomeAppScannerDesc" xml:space="preserve">
+    <value>An all-in-one scanner app built for the Universal Windows Platform.</value>
+  </data>
+  <data name="HomeAppScreenboxDesc" xml:space="preserve">
+    <value>Modern media player for all your devices.</value>
+  </data>
+  <data name="HomeAppSecureFolderFSDesc" xml:space="preserve">
+    <value>SecureFolderFS lets you securely access your files.</value>
+  </data>
+  <data name="HomeAppWindowSillDesc" xml:space="preserve">
+    <value>Customizable command bar for power users.</value>
+  </data>
+  <data name="HomeAppWinoMailDesc" xml:space="preserve">
+    <value>Native mail client for Windows device families.</value>
+  </data>
+  <data name="HomeAppWintoysDesc" xml:space="preserve">
+    <value>Unlock the full potential of the operating system.</value>
+  </data>
+  <data name="CardGetStartedTitle" xml:space="preserve">
+    <value>Get Started</value>
+  </data>
+  <data name="CardGetStartedDesc" xml:space="preserve">
+    <value>See a short tutorial on how to use Rebound.</value>
+  </data>
+  <data name="CardWinUIAppsTitle" xml:space="preserve">
+    <value>WinUI apps</value>
+  </data>
+  <data name="CardWinUIAppsDesc" xml:space="preserve">
+    <value>Rebound uses only WinUI apps to ensure a consistent experience.</value>
+  </data>
+  <data name="CardWindowsUpdatesTitle" xml:space="preserve">
+    <value>Windows updates</value>
+  </data>
+  <data name="CardWindowsUpdatesDesc" xml:space="preserve">
+    <value>Rebound does not disable Windows updates so you can enjoy fresh patches and releases.</value>
+  </data>
+  <data name="CardReboundUpdatesTitle" xml:space="preserve">
+    <value>Rebound updates</value>
+  </data>
+  <data name="CardReboundUpdatesDesc" xml:space="preserve">
+    <value>All Rebound updates are easy to install via the "Update or Repair all" option.</value>
+  </data>
+  <data name="CardGitHubDesc" xml:space="preserve">
+    <value>Star the repo and contribute to the project!</value>
+  </data>
+  <data name="VersionTextCurrentNew" xml:space="preserve">
+    <value>Current version: {0}  -  New version: {1}</value>
+  </data>
+  <data name="VersionCheckFailed" xml:space="preserve">
+    <value>Unable to check for updates</value>
+  </data>
+  <data name="DialogProcessLauncherTitle" xml:space="preserve">
+    <value>Process Launcher</value>
+  </data>
+  <data name="DialogProcessLauncherText" xml:space="preserve">
+    <value>Allow {0} to launch a process in the background?</value>
+  </data>
+  <data name="DialogProcessKillTitle" xml:space="preserve">
+    <value>Process Kill</value>
+  </data>
+  <data name="DialogProcessKillText" xml:space="preserve">
+    <value>Allow {0} to kill a currently running process?</value>
+  </data>
+  <data name="DialogStorePackageTitle" xml:space="preserve">
+    <value>Store Package Management</value>
+  </data>
+  <data name="DialogStorePackageText" xml:space="preserve">
+    <value>Do you also want to remove the Microsoft Store app associated with {0} from your system?</value>
+  </data>
+  <data name="DialogDoNotAskAgain" xml:space="preserve">
+    <value>Do not ask again</value>
+  </data>
+  <data name="ButtonAllow" xml:space="preserve">
+    <value>Allow</value>
+  </data>
+  <data name="ButtonDoNotAllow" xml:space="preserve">
+    <value>Do not allow</value>
+  </data>
+  <data name="ButtonRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="ButtonKeep" xml:space="preserve">
+    <value>Keep</value>
+  </data>
+  <data name="DialogCogTitle" xml:space="preserve">
+    <value>Cog Operation</value>
+  </data>
+  <data name="DialogCogText" xml:space="preserve">
+    <value>This mod requires your consent to perform an operation.</value>
+  </data>
+</root>

@@ -494,7 +494,7 @@
                             Visibility="{x:Bind Variants.Count, Converter={StaticResource VariantsNumberToVisibilityConverter}}">
                             <ComboBox
                                 HorizontalAlignment="Stretch"
-                                Header="Mod variant"
+                                x:Uid="ReboundModVariantHeader"
                                 ItemsSource="{x:Bind Variants, Mode=OneWay}"
                                 SelectedIndex="{x:Bind SelectedVariantIndex, Mode=OneWay}"
                                 SelectionChanged="VariantComboBox_SelectionChanged"
@@ -564,7 +564,7 @@
                                         <MenuFlyoutItem
                                             Command="{x:Bind InstallCommand}"
                                             IsEnabled="{x:Bind IsInstalled, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
-                                            Text="Install">
+                                            x:Uid="CardActionInstall">
                                             <MenuFlyoutItem.Icon>
                                                 <FontIcon Glyph="&#xE896;" />
                                             </MenuFlyoutItem.Icon>
@@ -574,7 +574,7 @@
                                         <MenuFlyoutItem
                                             Command="{x:Bind UninstallCommand}"
                                             IsEnabled="{x:Bind IsInstalled, Mode=OneWay}"
-                                            Text="Uninstall">
+                                            x:Uid="CardActionUninstall">
                                             <MenuFlyoutItem.Icon>
                                                 <FontIcon Glyph="&#xE74D;" />
                                             </MenuFlyoutItem.Icon>
@@ -584,7 +584,7 @@
                                         <MenuFlyoutItem
                                             Command="{x:Bind RepairCommand}"
                                             IsEnabled="{x:Bind IsIntact, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
-                                            Text="Repair">
+                                            x:Uid="CardActionRepair">
                                             <MenuFlyoutItem.Icon>
                                                 <FontIcon Glyph="&#xE90F;" />
                                             </MenuFlyoutItem.Icon>
@@ -594,7 +594,7 @@
                                         <MenuFlyoutItem
                                             Command="{x:Bind OpenCommand}"
                                             IsEnabled="{x:Bind IsInstalled, Mode=OneWay}"
-                                            Text="Open">
+                                            x:Uid="CardActionOpen">
                                             <MenuFlyoutItem.Icon>
                                                 <FontIcon Glyph="&#xE8A7;" />
                                             </MenuFlyoutItem.Icon>
@@ -609,7 +609,7 @@
                                 Padding="8"
                                 HorizontalAlignment="Left"
                                 Background="Transparent"
-                                ToolTipService.ToolTip="This mod is corrupted and needs to be repaired."
+                                x:Uid="CardCorruptedTooltip"
                                 Visibility="{x:Bind IsIntact, Mode=OneWay, Converter={StaticResource BoolToReverseVisibilityConverter}}">
                                 <FontIcon
                                     FontSize="16"
@@ -636,7 +636,7 @@
                                         Width="100"
                                         HorizontalAlignment="Stretch"
                                         Command="{x:Bind OpenCommand}"
-                                        Content="Open"
+                                        x:Uid="CardOpenButton"
                                         IsEnabled="{x:Bind IsLoading, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
                                         Visibility="{x:Bind IsInstalled, Mode=OneWay}" />
 
@@ -645,7 +645,7 @@
                                         Width="100"
                                         HorizontalAlignment="Stretch"
                                         Command="{x:Bind InstallCommand}"
-                                        Content="Install"
+                                        x:Uid="CardInstallButton"
                                         IsEnabled="{x:Bind IsLoading, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
                                         Style="{StaticResource AccentButtonStyle}"
                                         Visibility="{x:Bind IsInstalled, Mode=OneWay, Converter={StaticResource BoolToReverseVisibilityConverter}}" />
@@ -658,7 +658,7 @@
                                     Width="100"
                                     HorizontalAlignment="Stretch"
                                     Command="{x:Bind RepairCommand}"
-                                    Content="Repair"
+                                    x:Uid="CardRepairButton"
                                     Style="{StaticResource RepairButtonStyle}"
                                     Visibility="{x:Bind IsIntact, Mode=OneWay, Converter={StaticResource BoolToReverseVisibilityConverter}}" />
                             </Grid>
@@ -712,8 +712,8 @@
                                 FontSize="20"
                                 FontWeight="SemiBold"
                                 Foreground="White"
-                                Text="WinUI, brought to you everywhere." />
-                            <TextBlock Foreground="LightGray" Text="System apps ported to WinUI with attention to detail." />
+                                x:Uid="ReboundTagline" />
+                            <TextBlock Foreground="LightGray" x:Uid="ReboundSubtitle" />
                         </StackPanel>
                     </userControls:LightSceneHeader.SceneContent>
                 </userControls:LightSceneHeader>
@@ -833,8 +833,8 @@
                                 <TextBlock
                                     FontSize="24"
                                     FontWeight="SemiBold"
-                                    Text="Rebound is installed" />
-                                <TextBlock Text="Rebound is up to date. Enjoy!" />
+                                    x:Uid="ReboundInstalledTitle" />
+                                <TextBlock x:Uid="ReboundUpToDate" />
                             </StackPanel>
                             <SplitButton
                                 Grid.Column="2"
@@ -843,14 +843,14 @@
                                 IsEnabled="{x:Bind app:App.ReboundService.IsLoading, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon FontSize="16" Glyph="&#xEC91;" />
-                                    <TextBlock Text="Uninstall" />
+                                    <TextBlock x:Uid="ReboundUninstallButtonText" />
                                 </StackPanel>
                                 <SplitButton.Flyout>
                                     <MenuFlyout>
                                         <MenuFlyoutItem
                                             Command="{x:Bind app:App.ReboundService.UpdateOrRepairAllCommand}"
                                             IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}"
-                                            Text="Repair">
+                                            x:Uid="ReboundRepairMenuItem">
                                             <MenuFlyoutItem.Icon>
                                                 <FontIcon Glyph="&#xE90F;" />
                                             </MenuFlyoutItem.Icon>
@@ -858,33 +858,33 @@
                                         <MenuFlyoutItem
                                             Command="{x:Bind app:App.ReboundService.CopyInstalledReboundVersionCommand}"
                                             IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}"
-                                            Text="Copy Rebound version">
+                                            x:Uid="ReboundCopyVersionItem">
                                             <MenuFlyoutItem.Icon>
                                                 <FontIcon Glyph="&#xE8C8;" />
                                             </MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
-                                        <MenuFlyoutSubItem IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}" Text="Installation templates">
+                                        <MenuFlyoutSubItem IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}" x:Uid="ReboundTemplatesMenu">
                                             <MenuFlyoutSubItem.Icon>
                                                 <FontIcon Glyph="&#xF158;" />
                                             </MenuFlyoutSubItem.Icon>
-                                            <MenuFlyoutItem IsEnabled="False" Text="Selecting one of these options&#x0a;will overwrite your current&#x0a;Rebound installation." />
+                                            <MenuFlyoutItem IsEnabled="False" x:Uid="ReboundTemplatesWarning" />
                                             <MenuFlyoutSeparator />
                                             <MenuFlyoutItem
                                                 Command="{x:Bind app:App.ReboundService.InstallTemplateCommand}"
                                                 CommandParameter="Basic"
-                                                Text="Basic" />
+                                                x:Uid="TemplateBasicItem" />
                                             <MenuFlyoutItem
                                                 Command="{x:Bind app:App.ReboundService.InstallTemplateCommand}"
                                                 CommandParameter="Recommended"
-                                                Text="Recommended" />
+                                                x:Uid="TemplateRecommendedItem" />
                                             <MenuFlyoutItem
                                                 Command="{x:Bind app:App.ReboundService.InstallTemplateCommand}"
                                                 CommandParameter="Complete"
-                                                Text="Complete" />
+                                                x:Uid="TemplateCompleteItem" />
                                             <MenuFlyoutItem
                                                 Command="{x:Bind app:App.ReboundService.InstallTemplateCommand}"
                                                 CommandParameter="Extras"
-                                                Text="Extras" />
+                                                x:Uid="TemplateExtrasItem" />
                                         </MenuFlyoutSubItem>
                                     </MenuFlyout>
                                 </SplitButton.Flyout>
@@ -911,7 +911,7 @@
                                 <TextBlock
                                     FontSize="24"
                                     FontWeight="SemiBold"
-                                    Text="Rebound is not installed" />
+                                    x:Uid="ReboundNotInstalledTitle" />
                             </StackPanel>
                             <Button
                                 Grid.Column="2"
@@ -921,7 +921,7 @@
                                 Style="{StaticResource AccentButtonStyle}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon FontSize="16" Glyph="&#xE896;" />
-                                    <TextBlock Text="Install" />
+                                    <TextBlock x:Uid="ReboundInstallButtonText" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -947,8 +947,8 @@
                             <TextBlock
                                 FontSize="24"
                                 FontWeight="SemiBold"
-                                Text="Update available" />
-                            <TextBlock Text="A new version of Rebound is available to install." />
+                                x:Uid="ReboundUpdateAvailableTitle" />
+                            <TextBlock x:Uid="ReboundUpdateAvailableDesc" />
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
@@ -964,11 +964,11 @@
                             Style="{StaticResource AccentSplitButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon FontSize="16" Glyph="&#xE895;" />
-                                <TextBlock Text="Update Now" />
+                                <TextBlock x:Uid="ReboundUpdateNowText" />
                             </StackPanel>
                             <SplitButton.Flyout>
                                 <MenuFlyout>
-                                    <MenuFlyoutItem Command="{x:Bind app:App.ReboundService.CopyReboundHubVersionCommand}" Text="Copy Rebound Hub version">
+                                    <MenuFlyoutItem Command="{x:Bind app:App.ReboundService.CopyReboundHubVersionCommand}" x:Uid="ReboundCopyHubVersionItem">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE8C8;" />
                                         </MenuFlyoutItem.Icon>
@@ -976,12 +976,12 @@
                                     <MenuFlyoutItem
                                         Command="{x:Bind app:App.ReboundService.CopyInstalledReboundVersionCommand}"
                                         IsEnabled="{x:Bind app:App.ReboundService.IsReboundEnabled, Mode=OneWay}"
-                                        Text="Copy Installed Rebound version">
+                                        x:Uid="ReboundCopyInstalledVersionItem">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xE8C8;" />
                                         </MenuFlyoutItem.Icon>
                                     </MenuFlyoutItem>
-                                    <MenuFlyoutItem Command="{x:Bind app:App.ReboundService.DisableReboundCommand}" Text="Uninstall">
+                                    <MenuFlyoutItem Command="{x:Bind app:App.ReboundService.DisableReboundCommand}" x:Uid="ReboundUninstallMenuItem">
                                         <MenuFlyoutItem.Icon>
                                             <FontIcon Glyph="&#xEC91;" />
                                         </MenuFlyoutItem.Icon>
@@ -999,7 +999,7 @@
                     HorizontalAlignment="Stretch"
                     FontSize="20"
                     FontWeight="SemiBold"
-                    Text="Mandatory" />
+                    x:Uid="ReboundMandatoryHeading" />
 
                 <Grid
                     Grid.Row="6"
@@ -1031,7 +1031,7 @@
                     HorizontalAlignment="Stretch"
                     FontSize="20"
                     FontWeight="SemiBold"
-                    Text="Optional" />
+                    x:Uid="ReboundOptionalHeading" />
 
                 <Grid
                     Grid.Row="8"
@@ -1063,7 +1063,7 @@
                     HorizontalAlignment="Stretch"
                     FontSize="20"
                     FontWeight="SemiBold"
-                    Text="Sideloaded"
+                    x:Uid="ReboundSideloadedHeading"
                     Visibility="{x:Bind app:App.ReboundService.HasSideloadedMods, Mode=OneWay}" />
 
                 <Grid

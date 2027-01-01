@@ -233,8 +233,7 @@
                                 Grid.ColumnSpan="3"
                                 Margin="0,8,0,0"
                                 HorizontalAlignment="Stretch"
-                                Description="Pick what variant of this mod you want to install."
-                                Header="Variant"
+                                x:Uid="ModVariantCard"
                                 Visibility="{x:Bind Variants.Count, Mode=OneWay, Converter={StaticResource VariantCountToVisibilityConverter}}">
                                 <toolkitControls:SettingsCard.HeaderIcon>
                                     <FontIcon Glyph="&#xE713;" />
@@ -275,7 +274,7 @@
                                             <MenuFlyoutItem
                                                 Command="{x:Bind InstallCommand}"
                                                 IsEnabled="{x:Bind IsInstalled, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
-                                                Text="Install">
+                                                x:Uid="ActionInstall">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE896;" />
                                                 </MenuFlyoutItem.Icon>
@@ -285,7 +284,7 @@
                                             <MenuFlyoutItem
                                                 Command="{x:Bind UninstallCommand}"
                                                 IsEnabled="{x:Bind IsInstalled, Mode=OneWay}"
-                                                Text="Uninstall">
+                                                x:Uid="ActionUninstall">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE74D;" />
                                                 </MenuFlyoutItem.Icon>
@@ -295,7 +294,7 @@
                                             <MenuFlyoutItem
                                                 Command="{x:Bind RepairCommand}"
                                                 IsEnabled="{x:Bind IsIntact, Mode=OneWay, Converter={StaticResource BoolNegationConverter}}"
-                                                Text="Repair">
+                                                x:Uid="ActionRepair">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE90F;" />
                                                 </MenuFlyoutItem.Icon>
@@ -305,7 +304,7 @@
                                             <MenuFlyoutItem
                                                 Command="{x:Bind OpenCommand}"
                                                 IsEnabled="{x:Bind IsInstalled, Mode=OneWay}"
-                                                Text="Open">
+                                                x:Uid="ActionOpen">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE8A7;" />
                                                 </MenuFlyoutItem.Icon>
@@ -320,7 +319,7 @@
                                     Padding="8"
                                     HorizontalAlignment="Left"
                                     Background="Transparent"
-                                    ToolTipService.ToolTip="This mod is corrupted and needs to be repaired."
+                                    x:Uid="ModCorruptedTooltip"
                                     Visibility="{x:Bind IsIntact, Mode=OneWay, Converter={StaticResource BoolToReverseVisibilityConverter}}">
                                     <FontIcon
                                         FontSize="16"
@@ -335,7 +334,7 @@
                                         Width="120"
                                         HorizontalAlignment="Stretch"
                                         Command="{x:Bind OpenCommand}"
-                                        Content="Open"
+                                        x:Uid="ModOpenButton"
                                         Visibility="{x:Bind IsInstalled, Mode=OneWay}" />
 
                                     <!--  Install button (visible if not installed)  -->
@@ -343,7 +342,7 @@
                                         Width="120"
                                         HorizontalAlignment="Stretch"
                                         Command="{x:Bind InstallCommand}"
-                                        Content="Install"
+                                        x:Uid="ModInstallButton"
                                         Style="{StaticResource AccentButtonStyle}"
                                         Visibility="{x:Bind IsInstalled, Mode=OneWay, Converter={StaticResource BoolToReverseVisibilityConverter}}" />
                                 </Grid>
@@ -354,7 +353,7 @@
                                     Width="120"
                                     HorizontalAlignment="Stretch"
                                     Command="{x:Bind RepairCommand}"
-                                    Content="Repair"
+                                    x:Uid="ModRepairButton"
                                     Style="{StaticResource RepairButtonStyle}"
                                     Visibility="{x:Bind IsIntact, Mode=OneWay, Converter={StaticResource BoolToReverseVisibilityConverter}}" />
                             </Grid>
@@ -363,7 +362,7 @@
                                 Grid.ColumnSpan="3"
                                 Margin="0,8,0,0">
                                 <muxc:InfoBar
-                                    Title="This mod does the following:"
+                                    x:Uid="ModTasksHeading"
                                     HorizontalAlignment="Stretch"
                                     IsClosable="False"
                                     IsOpen="True">

@@ -4,6 +4,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml.Controls;
 using Rebound.Core;
+using Rebound.Core.UI;
 using Rebound.Hub.ViewModels;
 using System;
 using System.IO;
@@ -33,8 +34,8 @@ internal partial class SettingsPage : Page
         else
         {
             await App.MainWindow!.ShowMessageDialogAsync(
-                "The log file does not exist on your machine.", 
-                "Log file not found").ConfigureAwait(true);
+                LocalizedResource.GetLocalizedString("LogFileMissingContent"), 
+                LocalizedResource.GetLocalizedString("LogFileMissingTitle")).ConfigureAwait(true);
         }
     }
 }

@@ -35,33 +35,33 @@
                     Grid.ColumnSpan="3"
                     Margin="0,8,0,0"
                     Spacing="4">
-                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="General" />
-                    <toolkitControls:SettingsCard Description="Display blur and glow effects in Rebound apps." Header="Glow and blur">
+                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" x:Uid="SettingsGeneralHeading" />
+                    <toolkitControls:SettingsCard x:Uid="SettingsGlowCard">
                         <toolkitControls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xEABC;" />
                         </toolkitControls:SettingsCard.HeaderIcon>
                         <ToggleSwitch IsOn="{x:Bind ViewModel.ShowBlurAndGlow, Mode=TwoWay}" />
                     </toolkitControls:SettingsCard>
-                    <toolkitControls:SettingsCard Description="Uninstall Microsoft Store apps associated with Rebound mods when removing a mod. Apps will still be installed by mods that require them." Header="Automatically manage Microsoft Store apps">
+                    <toolkitControls:SettingsCard x:Uid="SettingsStoreAppsCard">
                         <toolkitControls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xE719;" />
                         </toolkitControls:SettingsCard.HeaderIcon>
                         <ToggleSwitch IsOn="{x:Bind ViewModel.ManageStoreApps, Mode=TwoWay}" />
                     </toolkitControls:SettingsCard>
-                    <toolkitControls:SettingsCard Description="Show the legacy launch button in Rebound apps to allow launching the legacy counterpart of the active app." Header="Legacy launch">
+                    <toolkitControls:SettingsCard x:Uid="SettingsLegacyLaunchCard">
                         <toolkitControls:SettingsCard.HeaderIcon>
                             <FontIcon Glyph="&#xED56;" />
                         </toolkitControls:SettingsCard.HeaderIcon>
                         <ToggleSwitch IsOn="{x:Bind ViewModel.EnableLegacyLaunch, Mode=TwoWay}" />
                     </toolkitControls:SettingsCard>
-                    <toolkitControls:SettingsExpander Description="Log every action inside Rebound rather than only warnings and errors." Header="Verbose logging">
+                    <toolkitControls:SettingsExpander x:Uid="SettingsVerboseCard">
                         <toolkitControls:SettingsExpander.HeaderIcon>
                             <FontIcon Glyph="&#xE90A;" />
                         </toolkitControls:SettingsExpander.HeaderIcon>
                         <toolkitControls:SettingsExpander.Items>
                             <toolkitControls:SettingsCard
                                 Command="{x:Bind OpenLogFileCommand}"
-                                Header="Open log file"
+                                x:Uid="SettingsOpenLogFileCard"
                                 IsClickEnabled="True">
                                 <toolkitControls:SettingsCard.ActionIcon>
                                     <FontIcon Glyph="&#xE8A7;" />

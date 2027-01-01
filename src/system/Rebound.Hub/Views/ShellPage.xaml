@@ -118,7 +118,7 @@
             <NavigationView.MenuItems>
                 <NavigationViewItem
                     x:Name="HomeItem"
-                    Content="Home"
+                    x:Uid="ShellHomeItem"
                     Tag="Home">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE80F;" />
@@ -126,7 +126,7 @@
                 </NavigationViewItem>
                 <NavigationViewItem
                     x:Name="ReboundItem"
-                    Content="Rebound"
+                    x:Uid="ShellReboundItem"
                     Tag="Rebound">
                     <NavigationViewItem.InfoBadge>
                         <InfoBadge
@@ -141,7 +141,7 @@
                 </NavigationViewItem>
                 <NavigationViewItem
                     x:Name="ModStudioItem"
-                    Content="Mod Studio (Coming Soon)"
+                    x:Uid="ShellModStudioItem"
                     IsEnabled="False"
                     SelectsOnInvoked="False">
                     <NavigationViewItem.Icon>
@@ -150,7 +150,7 @@
                 </NavigationViewItem>
                 <NavigationViewItem
                     x:Name="UpdateItem"
-                    Content="Update available"
+                    x:Uid="ShellUpdateItem"
                     SelectsOnInvoked="False"
                     Tag="Update"
                     Visibility="Collapsed">
@@ -163,7 +163,7 @@
             <NavigationView.FooterMenuItems>
                 <NavigationViewItem
                     x:Name="FeedbackItem"
-                    Content="Feedback"
+                    x:Uid="ShellFeedbackItem"
                     SelectsOnInvoked="False"
                     Tag="Feedback">
                     <NavigationViewItem.Icon>
@@ -176,7 +176,7 @@
             </NavigationView.Content>
         </NavigationView>
         <TitleBar
-            Title="Rebound Hub"
+            x:Uid="ShellTitleBar"
             VerticalAlignment="Top"
             IsPaneToggleButtonVisible="True"
             PaneToggleRequested="TitleBar_PaneToggleRequested"
@@ -205,7 +205,7 @@
                     BorderBrush="{ThemeResource ControlElevationBorderBrush}"
                     CornerRadius="16"
                     ItemsSource="{x:Bind Suggestions}"
-                    PlaceholderText="Search..."
+                    x:Uid="ShellSearchBox"
                     QueryIcon="Find"
                     QuerySubmitted="AutoSuggestBox_QuerySubmitted"
                     Style="{StaticResource RoundedAutoSuggestBoxStyle}"

@@ -49,8 +49,8 @@
                             FontSize="20"
                             FontWeight="SemiBold"
                             Foreground="White"
-                            Text="Fluent design, brought to you everywhere." />
-                        <TextBlock Foreground="LightGray" Text="Grow together, develop for the people." />
+                            x:Uid="HomeTagline" />
+                        <TextBlock Foreground="LightGray" x:Uid="HomeSubtitle" />
                     </StackPanel>
                 </userControls:LightSceneHeader.SceneContent>
             </userControls:LightSceneHeader>
@@ -148,7 +148,7 @@
                 Margin="48,0,0,24"
                 FontSize="28"
                 Style="{ThemeResource SubtitleTextBlockStyle}"
-                Text="Featured Apps" />
+                x:Uid="HomeFeaturedApps" />
 
             <ItemsRepeater
                 Grid.Row="3"
