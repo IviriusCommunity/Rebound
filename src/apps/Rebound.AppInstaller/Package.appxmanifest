@@ -36,6 +36,14 @@
 				<uap:Extension Category="windows.protocol">
 					<uap:Protocol Name="rebound-appinstaller"/>
 				</uap:Extension>
+				<uap:Extension Category="windows.fileTypeAssociation">
+				  <uap:FileTypeAssociation Name="msixpackage">
+				    <uap:DisplayName>MSIX Package</uap:DisplayName>
+				    <uap:SupportedFileTypes>
+				      <uap:FileType>.msix</uap:FileType>
+				    </uap:SupportedFileTypes>
+				  </uap:FileTypeAssociation>
+				</uap:Extension>
 			</Extensions>
 		</Application>
 	</Applications>

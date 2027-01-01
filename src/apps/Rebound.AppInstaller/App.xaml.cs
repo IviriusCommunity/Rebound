@@ -4,19 +4,13 @@
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 using Rebound.Core;
-using Rebound.Core.IPC;
-using Rebound.Core.UI;
-using Rebound.Core.UI.Application;
-using Rebound.Core.UI.Localizer;
 using Rebound.Core.UI.Windowing;
-using Rebound.Forge.Engines;
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
+using Windows.Storage;
 using Windows.UI;
 using WinUIEx;
 
@@ -29,8 +23,6 @@ namespace Rebound.AppInstaller;
 public partial class App : Application
 #pragma warning restore CA1515 // Consider making public types internal
 {
-    private SingleInstanceAppService SingleInstanceAppService { get; } = new("Rebound.AppInstaller");
-
     public static DispatcherQueue? UIDispatcher { get; private set; }
 
     public App()
@@ -51,12 +43,6 @@ public partial class App : Application
             Current.Exit();
         };
 
-        SingleInstanceAppService.Launched += OnSingleInstanceLaunched;
-        SingleInstanceAppService.Launch();
-    }
-
-    private async void OnSingleInstanceLaunched(object? sender, SingleInstanceLaunchEventArgs e)
-    {
         try
         {
             ReboundLogger.WriteToLog(
@@ -74,11 +60,20 @@ public partial class App : Application
                 "Displaying the UI...",
                 LogMessageSeverity.Message);
 
+        AppActivationArguments appActivationArguments = AppInstance.GetCurrent().GetActivatedEventArgs();
+
+            if (appActivationArguments.Kind is ExtendedActivationKind.File &&
+                appActivationArguments.Data is Windows.ApplicationModel.Activation.IFileActivatedEventArgs fileActivatedEventArgs &&
+                fileActivatedEventArgs.Files.FirstOrDefault() is IStorageFile storageFile)
+            {
+                File.AppendAllText("C:\\Users\\Ivirius\\Desktop\\a.txt", storageFile.Path + Environment.NewLine);
+            }
+
             // Spawn or activate the main window regardless of whether a prior launch created it
             if (MainWindow != null)
                 MainWindow.BringToFront();
             else
-                CreateMainWindow();
+                CreateMainWindow(string.Empty);
         }
         catch (Exception ex)
         {
@@ -93,25 +88,15 @@ public partial class App : Application
         }
     }
 
-    public static void CreateMainWindow()
+    public static void CreateMainWindow(string? packagePath)
     {
         try
         {
             MainWindow = new MainWindow
             {
-                //MinWidth = 440,
-                //MinHeight = 360,
                 PersistenceId = "Rebound.AppInstaller.MainWindow",
                 Title = "Rebound App Installer"
             };
-
-            // Default window size
-            /*if (WindowManager.PersistenceStorage?.TryGetValue("Rebound.AppInstaller.MainWindow", out _) != true)
-            {
-                MainWindow.Width = 500;
-                MainWindow.Height = 764;
-                MainWindow.Move(50, 50);
-            }*/
 
             // Spawn the window
             MainWindow.Activate();
@@ -122,7 +107,7 @@ public partial class App : Application
             MainWindow.AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
             MainWindow.AppWindow.TitleBar.ButtonHoverBackgroundColor = Color.FromArgb(80, 120, 120, 120);
             MainWindow.AppWindow.TitleBar.ButtonPressedBackgroundColor = Color.FromArgb(40, 120, 120, 120);
-            //MainWindow.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AboutWindows.ico"));
+            MainWindow.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppInstaller.ico"));
 
             ReboundWindowBackdrop.Register(MainWindow);
             ReboundWindowTheme.Register(MainWindow);

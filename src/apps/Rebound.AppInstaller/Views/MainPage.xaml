@@ -1,13 +1,81 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<Page
-    x:Class="Rebound.AppInstaller.Views.MainPage"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d">
+<Page x:Class="Rebound.AppInstaller.Views.MainPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+      mc:Ignorable="d">
     <Grid RowDefinitions="Auto,*">
         <TitleBar Title="App Installer"
-                Subtitle="BETA"/>
+                  Subtitle="BETA"/>
+        <ScrollView
+            HorizontalAlignment="Stretch"
+            Padding="40, 16, 40, 0"
+            Grid.Row="1">
+            <StackPanel MaxWidth="1000"
+                        Spacing="4"
+                        Margin="0,0,0,40">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <ImageIcon Width="80"
+                               Source="/Assets/AppInstaller.ico"
+                               Height="80"/>
+                    <StackPanel VerticalAlignment="Center"
+                                Grid.Column="1"
+                                Spacing="4"
+                                Margin="16, 0, 0, 0">
+                        <TextBlock Text="App name"
+                                   FontSize="24"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                   Text="Publisher: Mica Cult"/>
+                    </StackPanel>
+                    <Button VerticalAlignment="Center"
+                            Width="120"
+                            Grid.Column="2"
+                            Style="{StaticResource AccentButtonStyle}">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="8">
+                            <FontIcon Glyph="&#xE896;"/>
+                            <TextBlock Text="Install"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <CheckBox Margin="0,16,0,0"
+                          Content="Launch when ready"/>
+                <controls:SettingsExpander
+                    Header="Application information"
+                    Description="General information about the application package.">
+                    <controls:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE946;"/>
+                    </controls:SettingsExpander.HeaderIcon>
+                    <controls:SettingsExpander.Items>
+                        <controls:SettingsCard Header="Package version">
+                            <TextBlock Text="1.2.3.4"
+                                       IsTextSelectionEnabled="True"/>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard Header="Source">
+                            <TextBlock Text="ivirius.com"
+                                       IsTextSelectionEnabled="True"/>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard Header="Architecture">
+                            <TextBlock Text="x64, ARM64"
+                                       IsTextSelectionEnabled="True"/>
+                        </controls:SettingsCard>
+                    </controls:SettingsExpander.Items>
+                </controls:SettingsExpander>
+                <controls:SettingsExpander
+                    Header="Capabilities"
+                    Description="A list of capabilities the application declares in its manifest, along with descriptions.">
+                    <controls:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xF32A;"/>
+                    </controls:SettingsExpander.HeaderIcon>
+                    <controls:SettingsExpander.Items>
+                        <controls:SettingsCard Header="Unvirtualized resources"
+                                               Description="Allow the application to write directly to the file system without being virtualized to its own directories."/>
+                    </controls:SettingsExpander.Items>
+                </controls:SettingsExpander>
+            </StackPanel>
+        </ScrollView>
     </Grid>
 </Page>

@@ -124,6 +124,7 @@
 		<PackageReference Include="CommunityToolkit.WinUI.Converters" Version="8.3.261208" />
 		<PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.3.261208" />
 		<PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.3.261208" />
+		<PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
 		<PackageReference Include="CommunityToolkit.WinUI.Media" Version="8.3.261208" />
 		<PackageReference Include="CommunityToolkit.WinUI.Triggers" Version="8.3.261208" />
 		<PackageReference Include="CommunityToolkit.Labs.WinUI.DependencyPropertyGenerator" Version="0.1.261207-build.2773" />
