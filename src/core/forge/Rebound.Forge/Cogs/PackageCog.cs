@@ -263,6 +263,9 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
 
             var result = await op.AsTask(cancellationToken).ConfigureAwait(false);
 
+            // Nothing else roots the operation. If it's collected mid-deployment, its completion never arrives and the await hangs.
+            GC.KeepAlive(op);
+
             if (result.ExtendedErrorCode is not null)
             {
                 ReboundLogger.WriteToLog(
@@ -325,7 +328,11 @@ public partial class PackageCog : ObservableObject, IConfirmationPromptCog
             // Remove all versions in the family before polling family-level unregistration.
             foreach (var package in packages)
             {
-                var result = await pm.RemovePackageAsync(package.Id.FullName).AsTask(cancellationToken).ConfigureAwait(false);
+                var op = pm.RemovePackageAsync(package.Id.FullName);
+                var result = await op.AsTask(cancellationToken).ConfigureAwait(false);
+
+                // See ApplyLocalAsync: the operation must stay referenced until it completes.
+                GC.KeepAlive(op);
 
                 if (result.ExtendedErrorCode is not null)
                 {
