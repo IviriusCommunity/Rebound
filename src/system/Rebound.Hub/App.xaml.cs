@@ -139,10 +139,11 @@ public partial class App : Application
         MainWindow.AppWindow.TitleBar.ButtonHoverBackgroundColor = Color.FromArgb(80, 120, 120, 120);
         MainWindow.AppWindow.TitleBar.ButtonPressedBackgroundColor = Color.FromArgb(40, 120, 120, 120);
         MainWindow.AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcons", HubIconFileName));
-        MainWindow.Show();
 
         ReboundWindowBackdrop.Register(MainWindow);
         ReboundWindowTheme.Register(MainWindow);
+        
+        MainWindow.Activate();
     }
 
     public static WindowEx? MainWindow { get; set; }

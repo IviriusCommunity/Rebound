@@ -310,9 +310,6 @@ public partial class App : Application
                 MainWindow.Height = 640;
             }
 
-            // Spawn the window
-            MainWindow.Activate();
-
             // Window properties
             MainWindow.AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
             MainWindow.AppWindow.TitleBar.ButtonBackgroundColor =
@@ -323,6 +320,9 @@ public partial class App : Application
 
             ReboundWindowBackdrop.Register(MainWindow);
             ReboundWindowTheme.Register(MainWindow);
+
+            // Spawn the window
+            MainWindow.Activate();
         }
         catch (Exception ex)
         {

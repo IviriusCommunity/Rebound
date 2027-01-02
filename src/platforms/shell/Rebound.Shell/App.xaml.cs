@@ -297,12 +297,12 @@ public partial class App : Application
                     };
                     RunWindow.SystemBackdrop = new TransparentTintBackdrop();
                     _activeRunUi = ActiveRunUi.Window;
-                    RunWindow.Show();
-                    BringToForeground(new(RunWindow.GetWindowHandle()));
-                    RunWindow.BringToFront();
 
                     ReboundWindowBackdrop.Register(RunWindow);
                     ReboundWindowTheme.Register(RunWindow);
+                    RunWindow.Show();
+                    BringToForeground(new(RunWindow.GetWindowHandle()));
+                    RunWindow.BringToFront();
                 }
             }
         });

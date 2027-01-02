@@ -388,9 +388,6 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
                 MainWindow.CenterOnScreen();
             }
 
-            // Spawn the window
-            MainWindow.Activate();
-
             // Window properties
             MainWindow.AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
             MainWindow.AppWindow.TitleBar.ButtonBackgroundColor =
@@ -401,6 +398,9 @@ public partial class App : Application, IReboundLegacySupportApp, IReboundPipeCl
 
             ReboundWindowBackdrop.Register(MainWindow);
             ReboundWindowTheme.Register(MainWindow);
+
+            // Spawn the window
+            MainWindow.Activate();
         }
         catch (Exception ex)
         {
